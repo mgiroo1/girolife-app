@@ -1,0 +1,74 @@
+// Datos de ejemplo de la primera ejecución (relativos al momento actual para que
+// el check-in, el Inbox con aviso de +24h y las estadísticas se vean al instante).
+import { emptyState, uid } from '../services/storage.js';
+import { addDays, startOfDay, startOfWeek } from './dates.js';
+
+export function seedData() {
+  const s = emptyState();
+  const now = new Date();
+  const weekStart = startOfWeek(now).getTime();
+  const hours = (h) => new Date(now.getTime() - h * 3600000);
+  const onTheHour = (d) => {
+    const x = new Date(d);
+    x.setMinutes(0, 0, 0);
+    return x.toISOString();
+  };
+  const at = (h) => new Date(Math.max(now.getTime() - h * 3600000, weekStart)).toISOString();
+  const tomorrow = addDays(startOfDay(now), 1);
+  const tomorrowAt = (h, m = 0) => {
+    const x = new Date(tomorrow);
+    x.setHours(h, m, 0, 0);
+    return x.toISOString();
+  };
+
+  const mk = (o) => ({
+    id: uid(),
+    title: '',
+    category: null,
+    start: null,
+    duration: null,
+    priority: 2,
+    status: 'inbox',
+    createdAt: hours(1).toISOString(),
+    completedAt: null,
+    postponedCount: 0,
+    ...o,
+  });
+
+  s.tasks = [
+    // Vencida -> dispara la tarjeta de check-in del Dictador
+    mk({ title: 'Estudiar Álgebra (tema 4)', category: 'uni', status: 'planned', priority: 1,
+         start: onTheHour(hours(2)), duration: 60, createdAt: hours(30).toISOString() }),
+    mk({ title: 'Llamar a la abuela', category: 'social', status: 'planned',
+         start: onTheHour(new Date(now.getTime() + 3600000)), duration: 15 }),
+    mk({ title: 'Entreno de pierna', category: 'gym', status: 'planned', priority: 1,
+         start: onTheHour(new Date(now.getTime() + 2 * 3600000)), duration: 60 }),
+    mk({ title: 'Leer 20 páginas', category: 'personal', status: 'done',
+         start: onTheHour(hours(4)), duration: 30, completedAt: hours(3).toISOString() }),
+    mk({ title: 'Entregar práctica de Física', category: 'uni', status: 'planned', priority: 1,
+         start: tomorrowAt(10), duration: 30 }),
+    // Enquistada (pospuesta más de 2 veces)
+    mk({ title: 'Preparar la compra semanal', category: 'personal', status: 'planned',
+         start: tomorrowAt(18), duration: 30, postponedCount: 3, createdAt: hours(90).toISOString() }),
+    // Inbox
+    mk({ title: 'comprar pilas', createdAt: hours(1).toISOString() }),
+    mk({ title: 'pedir cita en el dentista', duration: 5, createdAt: hours(5).toISOString() }),
+    mk({ title: 'lavar ropa', createdAt: hours(30).toISOString() }), // +24h -> aviso
+  ];
+
+  const entry = (type, title, category, h, extra = {}) => ({
+    id: uid(), taskId: uid(), title, category, type, at: at(h), ...extra,
+  });
+  s.log = [
+    entry('done', 'Leer 20 páginas', 'personal', 3, { firstTry: true }),
+    entry('done', 'Entreno de espalda', 'gym', 20, { firstTry: true }),
+    entry('done', 'Resumen de Historia', 'uni', 26, { firstTry: true }),
+    entry('done', 'Pagar el recibo', 'personal', 40, { firstTry: false }),
+    entry('done', 'Cardio 30 min', 'gym', 48, { firstTry: true }),
+    entry('failed', 'Ordenar el escritorio', 'personal', 10, { reason: 'Pereza' }),
+    entry('failed', 'Repasar apuntes', 'uni', 28, { reason: 'Pereza' }),
+    entry('failed', 'Preparar la compra semanal', 'personal', 50, { reason: 'Me faltó tiempo' }),
+    entry('postponed', 'Preparar la compra semanal', 'personal', 12),
+  ];
+  return s;
+}

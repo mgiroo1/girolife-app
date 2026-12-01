@@ -1,0 +1,76 @@
+import { useEffect, useState } from 'react';
+import { Settings } from 'lucide-react';
+import { useStore } from './store/StoreProvider.jsx';
+import { BottomNav, Sidebar } from './components/Nav.jsx';
+import CheckInCard from './components/CheckInCard.jsx';
+import DayCloseModal from './components/DayCloseModal.jsx';
+import DictatorMascot from './components/DictatorMascot.jsx';
+import QuickCapture from './components/QuickCapture.jsx';
+import TodayPage from './pages/TodayPage.jsx';
+import InboxPage from './pages/InboxPage.jsx';
+import DictatorPage from './pages/DictatorPage.jsx';
+import SettingsPage from './pages/SettingsPage.jsx';
+import ComingSoonPage from './pages/ComingSoonPage.jsx';
+import { cancelAll, syncNotifications } from './services/notifications.js';
+
+export default function App() {
+  const { tasks, settings } = useStore();
+  const [tab, setTab] = useState('today');
+  const [closeOpen, setCloseOpen] = useState(false);
+
+  // Tema
+  useEffect(() => {
+    document.documentElement.classList.toggle('light', settings.theme === 'light');
+    document
+      .querySelector('meta[name="theme-color"]')
+      ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#09090b');
+  }, [settings.theme]);
+
+  // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
+  useEffect(() => {
+    if (settings.notifications) syncNotifications(tasks);
+    else cancelAll();
+  }, [tasks, settings.notifications]);
+
+  const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
+  const openClose = () => setCloseOpen(true);
+
+  let page;
+  if (tab === 'today') page = <TodayPage onCloseDay={openClose} />;
+  else if (tab === 'inbox') page = <InboxPage />;
+  else if (tab === 'dictator') page = <DictatorPage onCloseDay={openClose} />;
+  else if (tab === 'settings') page = <SettingsPage />;
+  else page = <ComingSoonPage id={tab} />;
+
+  return (
+    <div className="h-dvh flex bg-bg text-ink">
+      <Sidebar tab={tab} setTab={setTab} inboxCount={inboxCount} />
+
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Cabecera móvil */}
+        <header className="md:hidden flex items-center justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] border-b border-line bg-surface">
+          <div className="flex items-center gap-2">
+            <DictatorMascot size={26} mood="angry" />
+            <span className="font-semibold tracking-tight">GiroLife</span>
+          </div>
+          <button
+            onClick={() => setTab('settings')}
+            aria-label="Ajustes"
+            className={`p-2 rounded-lg ${tab === 'settings' ? 'text-red-500' : 'text-muted'}`}
+          >
+            <Settings size={20} />
+          </button>
+        </header>
+
+        <main className="flex-1 overflow-y-auto pb-32 md:pb-10">
+          <CheckInCard />
+          {page}
+        </main>
+      </div>
+
+      <BottomNav tab={tab} setTab={setTab} inboxCount={inboxCount} />
+      <QuickCapture />
+      <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
+    </div>
+  );
+}

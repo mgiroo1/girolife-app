@@ -1,0 +1,94 @@
+import { useEffect, useRef, useState } from 'react';
+import { X } from 'lucide-react';
+
+export const inputCls =
+  'w-full rounded-xl bg-raised border border-line px-3 py-2.5 text-ink placeholder:text-muted focus:outline-none focus:border-red-500';
+
+export function Chip({
+  active,
+  onClick,
+  children,
+  className = '',
+  activeClass = 'bg-red-600 border-red-600 text-white',
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      className={`px-3 py-1.5 rounded-full text-sm border transition-colors ${
+        active ? activeClass : 'bg-raised border-line text-muted hover:text-ink'
+      } ${className}`}
+    >
+      {children}
+    </button>
+  );
+}
+
+export function Field({ label, children }) {
+  return (
+    <div>
+      <div className="text-[11px] uppercase tracking-wider text-muted mb-1.5">{label}</div>
+      {children}
+    </div>
+  );
+}
+
+// Botón de doble toque: el primero arma, el segundo confirma (se desarma a los 3 s)
+export function ConfirmButton({ onConfirm, children, confirmLabel = '¿Seguro?', className = '', icon }) {
+  const [armed, setArmed] = useState(false);
+  const timer = useRef();
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const click = () => {
+    if (armed) {
+      clearTimeout(timer.current);
+      setArmed(false);
+      onConfirm();
+    } else {
+      setArmed(true);
+      timer.current = setTimeout(() => setArmed(false), 3000);
+    }
+  };
+  return (
+    <button
+      type="button"
+      onClick={click}
+      className={`inline-flex items-center justify-center gap-1.5 rounded-xl px-3 py-2 text-sm border ${
+        armed ? 'bg-red-600 border-red-600 text-white' : 'border-line text-muted hover:text-red-500'
+      } ${className}`}
+    >
+      {icon}
+      {armed ? confirmLabel : children}
+    </button>
+  );
+}
+
+export function Card({ className = '', children }) {
+  return <div className={`rounded-2xl border border-line bg-surface p-4 ${className}`}>{children}</div>;
+}
+
+// Hoja inferior en móvil, diálogo centrado en pantallas grandes
+export function Modal({ open, onClose, title, children, wide = false }) {
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => e.key === 'Escape' && onClose();
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  if (!open) return null;
+  return (
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
+      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
+      <div
+        className={`relative w-full ${wide ? 'md:max-w-2xl' : 'md:max-w-md'} max-h-[90dvh] overflow-y-auto rounded-t-2xl md:rounded-2xl bg-surface border border-line safe-bottom`}
+      >
+        <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-surface border-b border-line">
+          <h2 className="font-semibold">{title}</h2>
+          <button onClick={onClose} aria-label="Cerrar" className="p-1 text-muted hover:text-ink">
+            <X size={20} />
+          </button>
+        </div>
+        <div className="p-4">{children}</div>
+      </div>
+    </div>
+  );
+}

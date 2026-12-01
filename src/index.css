@@ -1,0 +1,52 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* Oscuro por defecto; la clase .light en <html> activa el tema claro */
+:root {
+  --c-bg: 9 9 11;
+  --c-surface: 20 20 23;
+  --c-raised: 30 30 35;
+  --c-line: 42 42 49;
+  --c-ink: 244 244 245;
+  --c-muted: 140 140 152;
+  color-scheme: dark;
+}
+:root.light {
+  --c-bg: 244 244 245;
+  --c-surface: 255 255 255;
+  --c-raised: 244 244 245;
+  --c-line: 225 225 230;
+  --c-ink: 24 24 27;
+  --c-muted: 113 113 122;
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+body {
+  margin: 0;
+  background: rgb(var(--c-bg));
+  color: rgb(var(--c-ink));
+  font-family: Inter, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  overscroll-behavior: none;
+  -webkit-tap-highlight-color: transparent;
+}
+button {
+  touch-action: manipulation;
+}
+
+.safe-bottom {
+  padding-bottom: env(safe-area-inset-bottom);
+}
+
+@keyframes eyeGlow {
+  0%, 100% { filter: drop-shadow(0 0 3px #ff1f1f); }
+  50% { filter: drop-shadow(0 0 9px #ff1f1f); }
+}
+.eye-glow {
+  animation: eyeGlow 2.4s ease-in-out infinite;
+}

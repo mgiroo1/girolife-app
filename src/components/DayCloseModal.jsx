@@ -1,0 +1,132 @@
+import { CalendarClock, Check } from 'lucide-react';
+import { useStore } from '../store/StoreProvider.jsx';
+import { useNow } from '../hooks/useNow.js';
+import { CATEGORIES } from '../lib/constants.js';
+import { addDays, ageLabel, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+import { isStale, tasksOnDay } from '../lib/selectors.js';
+import { Modal } from './ui.jsx';
+
+function Section({ title, count, children }) {
+  return (
+    <section className="mb-5">
+      <h3 className="text-[11px] uppercase tracking-wider text-muted mb-2">
+        {title} {count != null && <span className="text-ink">({count})</span>}
+      </h3>
+      {children}
+    </section>
+  );
+}
+const Empty = ({ children }) => <p className="text-sm text-muted">{children}</p>;
+
+function Row({ task, right }) {
+  const cat = CATEGORIES[task.category];
+  return (
+    <li className="flex items-center gap-2 py-1.5">
+      <span className={`h-2 w-2 rounded-full shrink-0 ${cat ? cat.dot : 'bg-muted'}`} />
+      <span className="flex-1 min-w-0 truncate text-sm">{task.title}</span>
+      {task.start && <span className="text-xs text-muted">{fmtTime(task.start)}</span>}
+      {right}
+    </li>
+  );
+}
+
+export default function DayCloseModal({ open, onClose }) {
+  const { tasks, actions } = useStore();
+  const now = useNow(60000);
+  const today = startOfDay(now);
+  const tomorrow = addDays(today, 1);
+
+  const doneToday = tasks.filter(
+    (t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now),
+  );
+  // Pendiente: planificadas hasta hoy (incluye vencidas de días anteriores)
+  const pending = tasks
+    .filter((t) => t.status === 'planned' && t.start && new Date(t.start) < tomorrow)
+    .sort((a, b) => new Date(a.start) - new Date(b.start));
+  const stale = tasks.filter((t) => isStale(t, now));
+  const tomorrowTasks = tasksOnDay(tasks, tomorrow).sort((a, b) => new Date(a.start) - new Date(b.start));
+
+  return (
+    <Modal open={open} onClose={onClose} title="Cierre del día" wide>
+      <Section title="Completado hoy" count={doneToday.length}>
+        {doneToday.length ? (
+          <ul>
+            {doneToday.map((t) => (
+              <Row
+                key={t.id}
+                task={t}
+                right={<Check size={15} className="text-emerald-500 shrink-0" />}
+              />
+            ))}
+          </ul>
+        ) : (
+          <Empty>Nada. Un día en blanco no es un día neutro: es un día perdido.</Empty>
+        )}
+      </Section>
+
+      <Section title="Pendiente" count={pending.length}>
+        {pending.length ? (
+          <>
+            <ul>
+              {pending.map((t) => (
+                <Row
+                  key={t.id}
+                  task={t}
+                  right={
+                    <button
+                      onClick={() => actions.rescheduleTask(t.id)}
+                      className="shrink-0 inline-flex items-center gap-1 text-xs rounded-lg border border-line px-2 py-1 text-muted hover:text-ink"
+                    >
+                      <CalendarClock size={13} /> Mañana
+                    </button>
+                  }
+                />
+              ))}
+            </ul>
+            {pending.length > 1 && (
+              <button
+                onClick={() => pending.forEach((t) => actions.rescheduleTask(t.id))}
+                className="mt-2 text-sm rounded-xl border border-red-500/50 text-red-500 px-3 py-2"
+              >
+                Reprogramar todo a mañana
+              </button>
+            )}
+          </>
+        ) : (
+          <Empty>Todo cerrado. Bien.</Empty>
+        )}
+      </Section>
+
+      <Section title="Inbox sin clasificar (+24 h)" count={stale.length}>
+        {stale.length ? (
+          <ul>
+            {stale.map((t) => (
+              <li key={t.id} className="flex items-center gap-2 py-1.5 text-sm">
+                <span className="flex-1 truncate">{t.title}</span>
+                <span className="text-xs text-red-500">{ageLabel(now - new Date(t.createdAt))}</span>
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <Empty>Inbox al día.</Empty>
+        )}
+      </Section>
+
+      <Section title="Mañana" count={tomorrowTasks.length}>
+        {tomorrowTasks.length ? (
+          <ul>
+            {tomorrowTasks.map((t) => (
+              <Row key={t.id} task={t} />
+            ))}
+          </ul>
+        ) : (
+          <Empty>Mañana no tienes nada planificado. Eso también es una forma de fallar.</Empty>
+        )}
+      </Section>
+
+      <button onClick={onClose} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
+        Cerrar el día
+      </button>
+    </Modal>
+  );
+}

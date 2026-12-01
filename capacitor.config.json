@@ -1,0 +1,13 @@
+{
+  "appId": "com.girolife.app",
+  "appName": "GiroLife",
+  "webDir": "dist",
+  "android": {
+    "backgroundColor": "#09090b"
+  },
+  "plugins": {
+    "LocalNotifications": {
+      "iconColor": "#EF4444"
+    }
+  }
+}
