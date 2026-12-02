@@ -1,9 +1,9 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus, Repeat } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus, Repeat, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { CATEGORIES, PRIORITIES } from '../lib/constants.js';
-import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+import { endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import FixedEditor from '../components/FixedEditor.jsx';
@@ -15,7 +15,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 const MINUTE_FILTERS = [5, 15, 30];
 
 export default function TodayPage({ onCloseDay }) {
-  const { tasks, fixed, actions } = useStore();
+  const { tasks, fixed, fixedLog, actions } = useStore();
   const now = useNow(30000);
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -25,6 +25,7 @@ export default function TodayPage({ onCloseDay }) {
   const [editor, setEditor] = useState(null); // { task, start, key }
   const [fixedEditor, setFixedEditor] = useState(null); // { fixed, key }
   const fixedToday = useMemo(() => fixedOnDay(fixed, anchor), [fixed, anchor]);
+  const dayKey = localDateStamp(anchor);
 
   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
@@ -75,7 +76,7 @@ export default function TodayPage({ onCloseDay }) {
         <ChevronRight size={18} className="text-muted" />
       </button>
 
-      {/* Horario fijo del día (sin casilla, no cuenta para las estadísticas) */}
+      {/* Horario fijo del día (con casilla solo si el Dictador lo vigila) */}
       {fixedToday.length > 0 && (
         <Card>
           <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
@@ -84,22 +85,52 @@ export default function TodayPage({ onCloseDay }) {
           <ul className="space-y-1.5">
             {fixedToday.map((f) => {
               const cat = CATEGORIES[f.category];
+              const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === dayKey);
+              const dueNow = f.track && !rec && new Date(f.end) <= now;
+              const future = startOfDay(anchor) > startOfDay(now);
               return (
-                <li key={f.id}>
+                <li
+                  key={f.id}
+                  className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 ${
+                    cat ? cat.fixed : 'border-line'
+                  }`}
+                  style={{
+                    backgroundImage:
+                      'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
+                  }}
+                >
+                  {f.track && (
+                    <button
+                      onClick={() =>
+                        rec ? actions.undoFixed(f.id, dayKey) : actions.completeFixed(f.id, dayKey)
+                      }
+                      disabled={future && !rec}
+                      aria-label={rec ? 'Quitar la marca' : 'Marcar como hecho'}
+                      className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center disabled:opacity-40 ${
+                        rec?.status === 'done'
+                          ? 'bg-emerald-600 border-emerald-600 text-white'
+                          : rec?.status === 'failed'
+                            ? 'bg-red-600 border-red-600 text-white'
+                            : 'border-line hover:border-emerald-500'
+                      }`}
+                    >
+                      {rec?.status === 'done' && <Check size={14} />}
+                      {rec?.status === 'failed' && <X size={14} />}
+                    </button>
+                  )}
                   <button
                     onClick={() => setFixedEditor({ fixed: f, key: f.id })}
-                    className={`w-full flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 text-left ${
-                      cat ? cat.fixed : 'border-line'
-                    }`}
-                    style={{
-                      backgroundImage:
-                        'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
-                    }}
+                    className="flex-1 min-w-0 flex items-center gap-3 text-left"
                   >
                     <span className="text-xs tabular-nums text-muted w-[84px] shrink-0">
                       {minToHHMM(f.startMin)}–{minToHHMM(f.endMin)}
                     </span>
-                    <span className="flex-1 min-w-0 truncate text-sm">{f.title}</span>
+                    <span
+                      className={`flex-1 min-w-0 truncate text-sm ${rec?.status === 'done' ? 'line-through text-muted' : ''}`}
+                    >
+                      {f.title}
+                    </span>
+                    {dueNow && <span className="text-xs text-red-500 font-medium shrink-0">Vencida</span>}
                     {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
                   </button>
                 </li>

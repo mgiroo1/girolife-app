@@ -108,12 +108,57 @@ function reducer(s, a) {
     }
 
     case 'FIXED_SAVE': {
-      const f = a.fixed;
-      const exists = s.fixed.some((x) => x.id === f.id);
-      return { ...s, fixed: exists ? s.fixed.map((x) => (x.id === f.id ? f : x)) : [...s.fixed, f] };
+      const prev = s.fixed.find((x) => x.id === a.fixed.id);
+      // trackedSince: desde cuándo vigila el Dictador este bloque (no se piden cuentas de antes)
+      const trackedSince = a.fixed.track
+        ? prev?.track && prev.trackedSince
+          ? prev.trackedSince
+          : new Date().toISOString()
+        : null;
+      const f = { ...a.fixed, track: !!a.fixed.track, trackedSince };
+      return { ...s, fixed: prev ? s.fixed.map((x) => (x.id === f.id ? f : x)) : [...s.fixed, f] };
     }
     case 'FIXED_DELETE':
-      return { ...s, fixed: s.fixed.filter((x) => x.id !== a.id) };
+      return {
+        ...s,
+        fixed: s.fixed.filter((x) => x.id !== a.id),
+        fixedLog: s.fixedLog.filter((r) => r.fixedId !== a.id),
+      };
+
+    // Bloque fijo vigilado: marcar hecho / fallado un día concreto (cuenta en las estadísticas)
+    case 'FIXED_DONE':
+    case 'FIXED_FAIL': {
+      const f = s.fixed.find((x) => x.id === a.fixedId);
+      if (!f || s.fixedLog.some((r) => r.fixedId === f.id && r.date === a.date)) return s;
+      const done = a.type === 'FIXED_DONE';
+      const entry = {
+        id: uid(),
+        taskId: `fx-${f.id}`,
+        fixedId: f.id,
+        title: f.title,
+        category: f.category,
+        type: done ? 'done' : 'failed',
+        at: new Date().toISOString(),
+        ...(done ? { firstTry: true } : { reason: a.reason }),
+      };
+      return {
+        ...s,
+        fixedLog: [
+          ...s.fixedLog,
+          { id: uid(), fixedId: f.id, date: a.date, status: done ? 'done' : 'failed', logId: entry.id },
+        ],
+        log: [...s.log, entry],
+      };
+    }
+    case 'FIXED_UNDO': {
+      const rec = s.fixedLog.find((r) => r.fixedId === a.fixedId && r.date === a.date);
+      if (!rec) return s;
+      return {
+        ...s,
+        fixedLog: s.fixedLog.filter((r) => r.id !== rec.id),
+        log: s.log.filter((l) => l.id !== rec.logId),
+      };
+    }
 
     case 'SETTINGS':
       return { ...s, settings: { ...s.settings, ...a.patch } };
@@ -147,6 +192,9 @@ export function StoreProvider({ children }) {
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
       saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),
       deleteFixed: (id) => dispatch({ type: 'FIXED_DELETE', id }),
+      completeFixed: (fixedId, date) => dispatch({ type: 'FIXED_DONE', fixedId, date }),
+      failFixed: (fixedId, date, reason) => dispatch({ type: 'FIXED_FAIL', fixedId, date, reason }),
+      undoFixed: (fixedId, date) => dispatch({ type: 'FIXED_UNDO', fixedId, date }),
       setSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
       replaceAll: (next) => dispatch({ type: 'REPLACE', state: next }),
       reset: () => dispatch({ type: 'RESET' }),
@@ -156,7 +204,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, tasks: state.tasks, log: state.log, fixed: state.fixed, settings: state.settings, actions }),
+    () => ({ state, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

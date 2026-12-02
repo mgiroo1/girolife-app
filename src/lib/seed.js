@@ -76,7 +76,10 @@ export function seedData() {
   ];
   s.fixed = [
     { id: uid(), title: 'Clase de Álgebra', category: 'uni', days: [0, 2], startMin: 9 * 60, endMin: 11 * 60 },
-    { id: uid(), title: 'Entreno', category: 'gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30 },
+    {
+      id: uid(), title: 'Entreno', category: 'gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30,
+      track: true, trackedSince: now.toISOString(),
+    },
   ];
   return s;
 }

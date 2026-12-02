@@ -1,8 +1,10 @@
 // Notificaciones locales del Modo Dictador (solo en la app Android; en web no hace nada).
-// Se programa una notificación para el momento en que vence cada tarea planificada.
+// Se programa una notificación para el momento en que vence cada tarea planificada
+// y cada bloque fijo vigilado por el Dictador.
 import { Capacitor } from '@capacitor/core';
 import { LocalNotifications } from '@capacitor/local-notifications';
 import { endOf } from '../lib/dates.js';
+import { upcomingTracked } from '../lib/fixed.js';
 
 const isNative = () => Capacitor.isNativePlatform();
 const MAX_SCHEDULED = 60;
@@ -27,32 +29,34 @@ export async function cancelAll() {
   if (!isNative()) return;
   try {
     const { notifications } = await LocalNotifications.getPending();
-    if (notifications.length) {
-      const mine = notifications.filter((n) => n.id !== TEST_ID);
-      if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) });
-    }
+    const mine = notifications.filter((n) => n.id !== TEST_ID);
+    if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) });
   } catch (e) {
     console.warn('cancelAll', e);
   }
 }
 
-export async function syncNotifications(tasks) {
+export async function syncNotifications(tasks, fixed = [], fixedLog = []) {
   if (!isNative()) return;
   try {
     await cancelAll();
-    const now = Date.now();
-    const notifications = tasks
-      .filter((t) => t.status === 'planned' && t.start)
-      .map((t) => ({ t, at: endOf(t).getTime() }))
-      .filter((x) => x.at > now)
+    const now = new Date();
+    const items = [
+      ...tasks
+        .filter((t) => t.status === 'planned' && t.start)
+        .map((t) => ({ key: t.id, title: t.title, at: endOf(t) })),
+      ...upcomingTracked(fixed, fixedLog, now),
+    ]
+      .filter((x) => x.at.getTime() > now.getTime())
       .sort((a, b) => a.at - b.at)
-      .slice(0, MAX_SCHEDULED)
-      .map(({ t, at }) => ({
-        id: hashId(t.id),
-        title: 'El Dictador te vigila',
-        body: `¿Has hecho «${t.title}»?`,
-        schedule: { at: new Date(at), allowWhileIdle: true },
-      }));
+      .slice(0, MAX_SCHEDULED);
+
+    const notifications = items.map((x) => ({
+      id: hashId(x.key),
+      title: 'El Dictador te vigila',
+      body: `¿Has hecho «${x.title}»?`,
+      schedule: { at: x.at, allowWhileIdle: true },
+    }));
     if (notifications.length) await LocalNotifications.schedule({ notifications });
   } catch (e) {
     console.warn('syncNotifications', e);

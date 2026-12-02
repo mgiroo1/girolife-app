@@ -42,6 +42,28 @@ export function Segmented({ value, onChange, options }) {
   );
 }
 
+export function Switch({ checked, onChange, label, desc }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      onClick={() => onChange(!checked)}
+      className="w-full flex items-center gap-3 rounded-xl border border-line bg-raised px-3 py-3 text-left"
+    >
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm font-medium">{label}</span>
+        {desc && <span className="block text-xs text-muted mt-0.5">{desc}</span>}
+      </span>
+      <span className={`relative h-6 w-11 shrink-0 rounded-full transition-colors ${checked ? 'bg-red-600' : 'bg-line'}`}>
+        <span
+          className={`absolute top-0.5 h-5 w-5 rounded-full bg-white transition-all ${checked ? 'left-[22px]' : 'left-0.5'}`}
+        />
+      </span>
+    </button>
+  );
+}
+
 export function Field({ label, children }) {
   return (
     <div>

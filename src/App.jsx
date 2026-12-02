@@ -15,7 +15,7 @@ import ComingSoonPage from './pages/ComingSoonPage.jsx';
 import { cancelAll, syncNotifications } from './services/notifications.js';
 
 export default function App() {
-  const { tasks, settings } = useStore();
+  const { tasks, fixed, fixedLog, settings } = useStore();
   const [tab, setTab] = useState('today');
   const [closeOpen, setCloseOpen] = useState(false);
 
@@ -29,9 +29,9 @@ export default function App() {
 
   // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
   useEffect(() => {
-    if (settings.notifications) syncNotifications(tasks);
+    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog);
     else cancelAll();
-  }, [tasks, settings.notifications]);
+  }, [tasks, fixed, fixedLog, settings.notifications]);
 
   const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
   const openClose = () => setCloseOpen(true);

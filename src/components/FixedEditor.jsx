@@ -3,7 +3,7 @@ import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { CATEGORIES, CATEGORY_KEYS } from '../lib/constants.js';
 import { WEEKDAY_LABELS, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
-import { Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from './ui.jsx';
+import { Chip, ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
 // Crear / editar un bloque fijo semanal (clases, entrenos…): días, hora de inicio/fin y categoría.
 export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind }) {
@@ -16,11 +16,12 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
         days: fixed.days,
         start: minToHHMM(fixed.startMin),
         end: minToHHMM(fixed.endMin),
+        track: !!fixed.track,
       };
     }
     const s = initialStart ? new Date(initialStart) : new Date();
     const sm = Math.min(s.getHours() * 60 + (s.getMinutes() >= 30 ? 30 : 0), 22 * 60);
-    return { title: '', category: 'uni', days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60) };
+    return { title: '', category: 'uni', days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
   });
   const set = (patch) => setD((x) => ({ ...x, ...patch }));
 
@@ -39,6 +40,7 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
       days: [...d.days].sort((a, b) => a - b),
       startMin,
       endMin,
+      track: d.track,
     });
     onClose();
   };
@@ -108,6 +110,13 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
             <input type="time" value={d.end} onChange={(e) => set({ end: e.target.value })} className={inputCls} />
           </Field>
         </div>
+
+        <Switch
+          checked={d.track}
+          onChange={(v) => set({ track: v })}
+          label="Requiere confirmación (Modo Dictador)"
+          desc="Al terminar, el Dictador te preguntará si fuiste. Cuenta para tu disciplina."
+        />
       </div>
 
       <div className="flex items-center gap-2 mt-6">
@@ -134,7 +143,7 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
         <p className="text-xs text-muted mt-3">Necesita nombre, al menos un día y que termine después de empezar.</p>
       )}
       <p className="text-xs text-muted mt-2">
-        Los bloques fijos se repiten cada semana, no tienen casilla y no cuentan para las estadísticas del Dictador.
+        Se repite cada semana. Sin confirmación es solo informativo y no cuenta para las estadísticas.
       </p>
     </Modal>
   );
