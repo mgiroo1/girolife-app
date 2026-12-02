@@ -1,0 +1,132 @@
+diff --git a/.github/workflows/build-apk.yml b/.github/workflows/build-apk.yml
+index 75423eb..328dc32 100644
+--- a/.github/workflows/build-apk.yml
++++ b/.github/workflows/build-apk.yml
+@@ -1,16 +1,57 @@
+ name: Build APK
+ 
+-# Se compila y se publica el APK cada vez que PUBLICAS una release (tag tipo v1.1).
++# Cada push a main: si la versión de package.json es NUEVA, compila el APK,
++# crea la release (tag vX.Y) y le adjunta girolife-vX.Y.apk. Si esa versión ya
++# está publicada, no hace nada (sube "version" en package.json para sacar otra).
+ on:
+-  release:
+-    types: [published]
++  push:
++    branches: [main]
++  workflow_dispatch:
+ 
+ permissions:
+   contents: write
+ 
+ jobs:
++  check:
++    runs-on: ubuntu-latest
++    outputs:
++      new: ${{ steps.v.outputs.new }}
++      tag: ${{ steps.v.outputs.tag }}
++      name: ${{ steps.v.outputs.name }}
++      code: ${{ steps.v.outputs.code }}
++    steps:
++      - uses: actions/checkout@v4
++
++      - name: Calcular versión desde package.json
++        id: v
++        env:
++          HEAD_MSG: ${{ github.event.head_commit.message }}
++        run: |
++          V="$(node -p "require('./package.json').version")"
++          IFS=. read -r MAJ MIN PAT <<< "$V"
++          NAME="${MAJ}.${MIN:-0}"
++          if [ "${PAT:-0}" != "0" ]; then NAME="${NAME}.${PAT}"; fi
++          TAG="v${NAME}"
++          CODE=$(( ${MAJ:-0} * 10000 + ${MIN:-0} * 100 + ${PAT:-0} ))
++          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
++            NEW=false
++            echo "::notice::La versión ${TAG} ya está publicada. Sube 'version' en package.json para generar un APK nuevo."
++          else
++            NEW=true
++          fi
++          FIRST="$(printf '%s' "$HEAD_MSG" | head -n 1)"
++          echo "new=${NEW}" >> "$GITHUB_OUTPUT"
++          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
++          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
++          echo "name=${TAG} · ${FIRST}" >> "$GITHUB_OUTPUT"
++
+   build-apk:
++    needs: check
++    if: needs.check.outputs.new == 'true'
+     runs-on: ubuntu-latest
++    env:
++      TAG: ${{ needs.check.outputs.tag }}
++      VERSION_CODE: ${{ needs.check.outputs.code }}
+     steps:
+       - name: Checkout
+         uses: actions/checkout@v4
+@@ -26,14 +67,8 @@ jobs:
+           distribution: temurin
+           java-version: 17
+ 
+-      - name: Versión a partir del tag (v1.1 -> 1.1, versionCode 10100)
+-        run: |
+-          TAG="${{ github.event.release.tag_name }}"
+-          V="${TAG#v}"
+-          IFS=. read -r MAJ MIN PAT <<< "$V"
+-          echo "TAG=$TAG" >> "$GITHUB_ENV"
+-          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
+-          echo "VERSION_CODE=$(( ${MAJ:-0} * 10000 + ${MIN:-0} * 100 + ${PAT:-0} ))" >> "$GITHUB_ENV"
++      - name: Versión visible (v1.1 -> 1.1)
++        run: echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
+ 
+       - name: Instalar dependencias
+         run: npm install
+@@ -75,7 +110,11 @@ jobs:
+       - name: Renombrar APK
+         run: cp android/app/build/outputs/apk/debug/app-debug.apk "girolife-${TAG}.apk"
+ 
+-      - name: Adjuntar APK a la release
++      - name: Crear release con el APK
+         uses: softprops/action-gh-release@v2
+         with:
+-          files: girolife-${{ env.TAG }}.apk
++          tag_name: ${{ needs.check.outputs.tag }}
++          target_commitish: ${{ github.sha }}
++          name: ${{ needs.check.outputs.name }}
++          generate_release_notes: true
++          files: girolife-${{ needs.check.outputs.tag }}.apk
+diff --git a/README.md b/README.md
+index 6feb813..cc3772f 100644
+--- a/README.md
++++ b/README.md
+@@ -38,11 +38,14 @@ npm run dev
+ 
+ La primera vez se cargan datos de ejemplo. En Ajustes puedes hacer Reset para empezar de cero.
+ 
+-## Publicar versiones (GitHub Releases)
++## Publicar versiones (automático)
+ 
+-El APK se genera al **publicar una release** con tag `vMAJOR.MINOR` (p. ej. `v1.0`, `v1.1`).
+-El workflow toma la versión del tag (`v1.1` → versionName `1.1`, versionCode `10100`) y adjunta
+-`girolife-v1.1.apk` a la release. Los pushes normales no compilan nada.
++Cada `git push` a `main` ejecuta el workflow. Si el campo `version` de `package.json` es nuevo
++(p. ej. `1.1.0` → tag `v1.1`, `1.2.0` → `v1.2`), compila el APK, crea la release y le adjunta
++`girolife-v1.1.apk`. Si esa versión ya existe, no hace nada.
++
++Para sacar una versión nueva: sube `version` en `package.json`, commit y push. Si no la subes,
++el APK nuevo tendría el mismo versionCode y Android no lo instalaría encima.
+ 
+ ## Compilar en local (opcional)
+ 
+diff --git a/package.json b/package.json
+index ac2d487..6be1a51 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "1.0.0",
++  "version": "1.1.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",

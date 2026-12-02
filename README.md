@@ -38,11 +38,14 @@ npm run dev
 
 La primera vez se cargan datos de ejemplo. En Ajustes puedes hacer Reset para empezar de cero.
 
-## Publicar versiones (GitHub Releases)
+## Publicar versiones (automático)
 
-El APK se genera al **publicar una release** con tag `vMAJOR.MINOR` (p. ej. `v1.0`, `v1.1`).
-El workflow toma la versión del tag (`v1.1` → versionName `1.1`, versionCode `10100`) y adjunta
-`girolife-v1.1.apk` a la release. Los pushes normales no compilan nada.
+Cada `git push` a `main` ejecuta el workflow. Si el campo `version` de `package.json` es nuevo
+(p. ej. `1.1.0` → tag `v1.1`, `1.2.0` → `v1.2`), compila el APK, crea la release y le adjunta
+`girolife-v1.1.apk`. Si esa versión ya existe, no hace nada.
+
+Para sacar una versión nueva: sube `version` en `package.json`, commit y push. Si no la subes,
+el APK nuevo tendría el mismo versionCode y Android no lo instalaría encima.
 
 ## Compilar en local (opcional)
 

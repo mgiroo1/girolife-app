@@ -1,16 +1,57 @@
 name: Build APK
 
-# Se compila y se publica el APK cada vez que PUBLICAS una release (tag tipo v1.1).
+# Cada push a main: si la versión de package.json es NUEVA, compila el APK,
+# crea la release (tag vX.Y) y le adjunta girolife-vX.Y.apk. Si esa versión ya
+# está publicada, no hace nada (sube "version" en package.json para sacar otra).
 on:
-  release:
-    types: [published]
+  push:
+    branches: [main]
+  workflow_dispatch:
 
 permissions:
   contents: write
 
 jobs:
-  build-apk:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      new: ${{ steps.v.outputs.new }}
+      tag: ${{ steps.v.outputs.tag }}
+      name: ${{ steps.v.outputs.name }}
+      code: ${{ steps.v.outputs.code }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Calcular versión desde package.json
+        id: v
+        env:
+          HEAD_MSG: ${{ github.event.head_commit.message }}
+        run: |
+          V="$(node -p "require('./package.json').version")"
+          IFS=. read -r MAJ MIN PAT <<< "$V"
+          NAME="${MAJ}.${MIN:-0}"
+          if [ "${PAT:-0}" != "0" ]; then NAME="${NAME}.${PAT}"; fi
+          TAG="v${NAME}"
+          CODE=$(( ${MAJ:-0} * 10000 + ${MIN:-0} * 100 + ${PAT:-0} ))
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            NEW=false
+            echo "::notice::La versión ${TAG} ya está publicada. Sube 'version' en package.json para generar un APK nuevo."
+          else
+            NEW=true
+          fi
+          FIRST="$(printf '%s' "$HEAD_MSG" | head -n 1)"
+          echo "new=${NEW}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "code=${CODE}" >> "$GITHUB_OUTPUT"
+          echo "name=${TAG} · ${FIRST}" >> "$GITHUB_OUTPUT"
+
+  build-apk:
+    needs: check
+    if: needs.check.outputs.new == 'true'
+    runs-on: ubuntu-latest
+    env:
+      TAG: ${{ needs.check.outputs.tag }}
+      VERSION_CODE: ${{ needs.check.outputs.code }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -26,14 +67,8 @@ jobs:
           distribution: temurin
           java-version: 17
 
-      - name: Versión a partir del tag (v1.1 -> 1.1, versionCode 10100)
-        run: |
-          TAG="${{ github.event.release.tag_name }}"
-          V="${TAG#v}"
-          IFS=. read -r MAJ MIN PAT <<< "$V"
-          echo "TAG=$TAG" >> "$GITHUB_ENV"
-          echo "VERSION_NAME=$V" >> "$GITHUB_ENV"
-          echo "VERSION_CODE=$(( ${MAJ:-0} * 10000 + ${MIN:-0} * 100 + ${PAT:-0} ))" >> "$GITHUB_ENV"
+      - name: Versión visible (v1.1 -> 1.1)
+        run: echo "VERSION_NAME=${TAG#v}" >> "$GITHUB_ENV"
 
       - name: Instalar dependencias
         run: npm install
@@ -75,7 +110,11 @@ jobs:
       - name: Renombrar APK
         run: cp android/app/build/outputs/apk/debug/app-debug.apk "girolife-${TAG}.apk"
 
-      - name: Adjuntar APK a la release
+      - name: Crear release con el APK
         uses: softprops/action-gh-release@v2
         with:
-          files: girolife-${{ env.TAG }}.apk
+          tag_name: ${{ needs.check.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: ${{ needs.check.outputs.name }}
+          generate_release_notes: true
+          files: girolife-${{ needs.check.outputs.tag }}.apk
