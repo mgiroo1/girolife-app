@@ -5,24 +5,28 @@ export const CATEGORIES = {
     chip: 'bg-sky-500/15 text-sky-500 border-sky-500/40',
     dot: 'bg-sky-500',
     block: 'bg-sky-500/20 border-sky-500',
+    fixed: 'bg-sky-500/10 border-sky-500/60',
   },
   personal: {
     label: 'Personal',
     chip: 'bg-violet-500/15 text-violet-500 border-violet-500/40',
     dot: 'bg-violet-500',
     block: 'bg-violet-500/20 border-violet-500',
+    fixed: 'bg-violet-500/10 border-violet-500/60',
   },
   gym: {
     label: 'Gym',
     chip: 'bg-emerald-500/15 text-emerald-500 border-emerald-500/40',
     dot: 'bg-emerald-500',
     block: 'bg-emerald-500/20 border-emerald-500',
+    fixed: 'bg-emerald-500/10 border-emerald-500/60',
   },
   social: {
     label: 'Social',
     chip: 'bg-amber-500/15 text-amber-500 border-amber-500/40',
     dot: 'bg-amber-500',
     block: 'bg-amber-500/20 border-amber-500',
+    fixed: 'bg-amber-500/10 border-amber-500/60',
   },
 };
 export const CATEGORY_KEYS = Object.keys(CATEGORIES);

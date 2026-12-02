@@ -6,7 +6,7 @@ import CalendarView from './CalendarView.jsx';
 import { Chip, Segmented } from './ui.jsx';
 
 // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
-export default function ScheduleView({ tasks, now, anchor, setAnchor, onClose, onSlot, onTask, onNew }) {
+export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
   const [mode, setMode] = useState('day');
   const [cats, setCats] = useState(CATEGORY_KEYS);
   const toggleCat = (k) => setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
@@ -71,11 +71,13 @@ export default function ScheduleView({ tasks, now, anchor, setAnchor, onClose, o
       <div className="flex-1 min-h-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <CalendarView
           tasks={visible}
+          fixed={fixed.filter((f) => cats.includes(f.category))}
           mode={mode}
           anchor={anchor}
           now={now}
           onSlot={onSlot}
           onTask={onTask}
+          onFixed={onFixed}
           onPickDay={(d) => {
             setAnchor(d);
             if (mode === 'week') setMode('day');

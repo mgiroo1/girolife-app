@@ -107,6 +107,14 @@ function reducer(s, a) {
       };
     }
 
+    case 'FIXED_SAVE': {
+      const f = a.fixed;
+      const exists = s.fixed.some((x) => x.id === f.id);
+      return { ...s, fixed: exists ? s.fixed.map((x) => (x.id === f.id ? f : x)) : [...s.fixed, f] };
+    }
+    case 'FIXED_DELETE':
+      return { ...s, fixed: s.fixed.filter((x) => x.id !== a.id) };
+
     case 'SETTINGS':
       return { ...s, settings: { ...s.settings, ...a.patch } };
     case 'REPLACE':
@@ -137,6 +145,8 @@ export function StoreProvider({ children }) {
       completeTask: (id) => dispatch({ type: 'COMPLETE', id }),
       failTask: (id, reason, action) => dispatch({ type: 'FAIL', id, reason, action }),
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
+      saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),
+      deleteFixed: (id) => dispatch({ type: 'FIXED_DELETE', id }),
       setSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
       replaceAll: (next) => dispatch({ type: 'REPLACE', state: next }),
       reset: () => dispatch({ type: 'RESET' }),
@@ -146,7 +156,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, tasks: state.tasks, log: state.log, settings: state.settings, actions }),
+    () => ({ state, tasks: state.tasks, log: state.log, fixed: state.fixed, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

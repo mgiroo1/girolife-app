@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 
 // Revela el texto poco a poco (como si el Dictador lo fuese diciendo).
-export function useTypewriter(text, charsPerTick = 2, tickMs = 35) {
+export function useTypewriter(text, charsPerTick = 5, tickMs = 25) {
   const [n, setN] = useState(0);
   useEffect(() => {
     setN(0);

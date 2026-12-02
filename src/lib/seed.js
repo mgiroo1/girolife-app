@@ -74,5 +74,9 @@ export function seedData() {
     entry('failed', 'Preparar la compra semanal', 'personal', 50, { reason: 'Me faltó tiempo' }),
     entry('postponed', 'Preparar la compra semanal', 'personal', 12),
   ];
+  s.fixed = [
+    { id: uid(), title: 'Clase de Álgebra', category: 'uni', days: [0, 2], startMin: 9 * 60, endMin: 11 * 60 },
+    { id: uid(), title: 'Entreno', category: 'gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30 },
+  ];
   return s;
 }

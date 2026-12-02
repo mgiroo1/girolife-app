@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Bell, Download, Eye, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { exportBackup, readBackupFile } from '../services/backup.js';
-import { ensurePermission, notificationsAvailable } from '../services/notifications.js';
+import { ensurePermission, notificationsAvailable, sendTestNotification } from '../services/notifications.js';
 import { Card, ConfirmButton } from '../components/ui.jsx';
 
 function Row({ title, desc, children }) {
@@ -49,6 +49,14 @@ export default function SettingsPage() {
     }
   };
 
+  const testNotification = async () => {
+    const r = await sendTestNotification(5);
+    if (r.ok) say(true, 'Enviada: te llegará en 5 segundos. Si no la ves, minimiza la app y revisa los permisos de Android.');
+    else if (r.reason === 'web') say(false, 'Las notificaciones solo funcionan en la app Android (APK), no en el navegador.');
+    else if (r.reason === 'permission') say(false, 'Permiso denegado. Actívalo en Ajustes de Android → Apps → GiroLife → Notificaciones.');
+    else say(false, `No se pudo programar: ${r.error}`);
+  };
+
   const toggleNotifications = async () => {
     if (settings.notifications) {
       actions.setSettings({ notifications: false });
@@ -92,6 +100,11 @@ export default function SettingsPage() {
         >
           <button onClick={toggleNotifications} className={btn}>
             <Bell size={15} /> {settings.notifications ? 'Activadas' : 'Activar'}
+          </button>
+        </Row>
+        <Row title="Probar notificación" desc="Lanza un aviso del Dictador en 5 segundos para comprobar que funciona.">
+          <button onClick={testNotification} className={btn}>
+            <Bell size={15} /> Probar
           </button>
         </Row>
         <Row title="El Dictador asomándose" desc="Se asoma al azar por los bordes de la pantalla.">

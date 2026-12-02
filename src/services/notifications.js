@@ -6,6 +6,7 @@ import { endOf } from '../lib/dates.js';
 
 const isNative = () => Capacitor.isNativePlatform();
 const MAX_SCHEDULED = 60;
+const TEST_ID = 2147483001; // id reservado para la prueba (no lo toca la sincronización)
 
 const hashId = (s) => {
   let h = 0;
@@ -27,7 +28,8 @@ export async function cancelAll() {
   try {
     const { notifications } = await LocalNotifications.getPending();
     if (notifications.length) {
-      await LocalNotifications.cancel({ notifications: notifications.map((n) => ({ id: n.id })) });
+      const mine = notifications.filter((n) => n.id !== TEST_ID);
+      if (mine.length) await LocalNotifications.cancel({ notifications: mine.map((n) => ({ id: n.id })) });
     }
   } catch (e) {
     console.warn('cancelAll', e);
@@ -54,5 +56,27 @@ export async function syncNotifications(tasks) {
     if (notifications.length) await LocalNotifications.schedule({ notifications });
   } catch (e) {
     console.warn('syncNotifications', e);
+  }
+}
+
+// Prueba desde Ajustes: pide permiso y lanza una notificación del Dictador en unos segundos.
+export async function sendTestNotification(seconds = 5) {
+  if (!isNative()) return { ok: false, reason: 'web' };
+  const granted = await ensurePermission();
+  if (!granted) return { ok: false, reason: 'permission' };
+  try {
+    await LocalNotifications.schedule({
+      notifications: [
+        {
+          id: TEST_ID,
+          title: 'El Dictador te vigila',
+          body: '¿Has hecho lo que tenías que hacer? Esto es una prueba. De momento.',
+          schedule: { at: new Date(Date.now() + seconds * 1000), allowWhileIdle: true },
+        },
+      ],
+    });
+    return { ok: true };
+  } catch (e) {
+    return { ok: false, reason: 'error', error: String(e?.message || e) };
   }
 }

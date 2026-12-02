@@ -1,10 +1,12 @@
 import { useMemo, useState } from 'react';
-import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { CATEGORIES, PRIORITIES } from '../lib/constants.js';
 import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+import FixedEditor from '../components/FixedEditor.jsx';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import ScheduleView from '../components/ScheduleView.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
@@ -13,7 +15,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 const MINUTE_FILTERS = [5, 15, 30];
 
 export default function TodayPage({ onCloseDay }) {
-  const { tasks, actions } = useStore();
+  const { tasks, fixed, actions } = useStore();
   const now = useNow(30000);
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -21,6 +23,8 @@ export default function TodayPage({ onCloseDay }) {
   const [mins, setMins] = useState(null);
   const [sort, setSort] = useState('time');
   const [editor, setEditor] = useState(null); // { task, start, key }
+  const [fixedEditor, setFixedEditor] = useState(null); // { fixed, key }
+  const fixedToday = useMemo(() => fixedOnDay(fixed, anchor), [fixed, anchor]);
 
   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
@@ -71,43 +75,37 @@ export default function TodayPage({ onCloseDay }) {
         <ChevronRight size={18} className="text-muted" />
       </button>
 
-      {/* 3. Tengo X minutos */}
-      <div className="flex flex-wrap items-center gap-2">
-        <span className="text-xs text-muted inline-flex items-center gap-1">
-          <Clock size={13} /> Tengo
-        </span>
-        {MINUTE_FILTERS.map((m) => (
-          <Chip key={m} active={mins === m} onClick={() => setMins(mins === m ? null : m)}>
-            {m}m
-          </Chip>
-        ))}
-      </div>
-
-      {mins && (
+      {/* Horario fijo del día (sin casilla, no cuenta para las estadísticas) */}
+      {fixedToday.length > 0 && (
         <Card>
-          <h2 className="text-sm font-semibold mb-2">Con {mins} minutos puedes hacer:</h2>
-          {shortTasks.length ? (
-            <ul className="divide-y divide-line">
-              {shortTasks.map((t) => (
-                <li key={t.id} className="flex items-center gap-2 py-2">
+          <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
+            <Repeat size={12} /> Horario fijo
+          </h2>
+          <ul className="space-y-1.5">
+            {fixedToday.map((f) => {
+              const cat = CATEGORIES[f.category];
+              return (
+                <li key={f.id}>
                   <button
-                    onClick={() => actions.completeTask(t.id)}
-                    aria-label="Marcar hecha"
-                    className="h-6 w-6 rounded-full border border-line flex items-center justify-center hover:border-emerald-500"
+                    onClick={() => setFixedEditor({ fixed: f, key: f.id })}
+                    className={`w-full flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 text-left ${
+                      cat ? cat.fixed : 'border-line'
+                    }`}
+                    style={{
+                      backgroundImage:
+                        'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
+                    }}
                   >
-                    <Check size={13} className="text-muted" />
+                    <span className="text-xs tabular-nums text-muted w-[84px] shrink-0">
+                      {minToHHMM(f.startMin)}–{minToHHMM(f.endMin)}
+                    </span>
+                    <span className="flex-1 min-w-0 truncate text-sm">{f.title}</span>
+                    {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
                   </button>
-                  <span className="flex-1 min-w-0 truncate text-sm">{t.title}</span>
-                  <span className="text-xs text-muted">{t.duration} min</span>
-                  <span className="text-xs text-muted">
-                    {t.status === 'inbox' ? 'Inbox' : t.status === 'todo' ? 'Tareas' : fmtTime(t.start)}
-                  </span>
                 </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Nada tan corto pendiente. Sin excusas, entonces.</p>
-          )}
+              );
+            })}
+          </ul>
         </Card>
       )}
 
@@ -168,6 +166,46 @@ export default function TodayPage({ onCloseDay }) {
         )}
       </Card>
 
+      {/* 3. Tengo X minutos */}
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-xs text-muted inline-flex items-center gap-1">
+          <Clock size={13} /> Tengo
+        </span>
+        {MINUTE_FILTERS.map((m) => (
+          <Chip key={m} active={mins === m} onClick={() => setMins(mins === m ? null : m)}>
+            {m}m
+          </Chip>
+        ))}
+      </div>
+
+      {mins && (
+        <Card>
+          <h2 className="text-sm font-semibold mb-2">Con {mins} minutos puedes hacer:</h2>
+          {shortTasks.length ? (
+            <ul className="divide-y divide-line">
+              {shortTasks.map((t) => (
+                <li key={t.id} className="flex items-center gap-2 py-2">
+                  <button
+                    onClick={() => actions.completeTask(t.id)}
+                    aria-label="Marcar hecha"
+                    className="h-6 w-6 rounded-full border border-line flex items-center justify-center hover:border-emerald-500"
+                  >
+                    <Check size={13} className="text-muted" />
+                  </button>
+                  <span className="flex-1 min-w-0 truncate text-sm">{t.title}</span>
+                  <span className="text-xs text-muted">{t.duration} min</span>
+                  <span className="text-xs text-muted">
+                    {t.status === 'inbox' ? 'Inbox' : t.status === 'todo' ? 'Tareas' : fmtTime(t.start)}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Nada tan corto pendiente. Sin excusas, entonces.</p>
+          )}
+        </Card>
+      )}
+
       {/* 5. Cierre del día, abajo del todo */}
       <button
         onClick={onCloseDay}
@@ -179,17 +217,22 @@ export default function TodayPage({ onCloseDay }) {
       {scheduleOpen && (
         <ScheduleView
           tasks={tasks}
+          fixed={fixed}
           now={now}
           anchor={anchor}
           setAnchor={setAnchor}
           onClose={() => setScheduleOpen(false)}
           onSlot={(d) => openNew(d)}
           onTask={openEdit}
+          onFixed={(f) => setFixedEditor({ fixed: f, key: f.id })}
           onNew={() => openNew()}
         />
       )}
       {editor && (
         <TaskEditor key={editor.key} task={editor.task} initialStart={editor.start} onClose={() => setEditor(null)} />
+      )}
+      {fixedEditor && (
+        <FixedEditor key={fixedEditor.key} fixed={fixedEditor.fixed} onClose={() => setFixedEditor(null)} />
       )}
     </div>
   );

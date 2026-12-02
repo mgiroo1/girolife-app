@@ -4,11 +4,13 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { draftFromTask, patchFromDraft } from '../lib/draft.js';
 import { toLocalInput } from '../lib/dates.js';
 import TaskForm from './TaskForm.jsx';
-import { ConfirmButton, Modal } from './ui.jsx';
+import FixedEditor from './FixedEditor.jsx';
+import { ConfirmButton, Modal, Segmented } from './ui.jsx';
 
 // Crear / editar un bloque del calendario. Se monta con `key` para reiniciar el borrador.
 export default function TaskEditor({ task, initialStart, onClose }) {
   const { actions } = useStore();
+  const [kind, setKind] = useState('task');
   const [draft, setDraft] = useState(() =>
     task
       ? draftFromTask(task)
@@ -25,8 +27,24 @@ export default function TaskEditor({ task, initialStart, onClose }) {
     onClose();
   };
 
+  if (kind === 'fixed') {
+    return <FixedEditor fixed={null} initialStart={initialStart} onClose={onClose} onSwitchKind={setKind} />;
+  }
+
   return (
     <Modal open onClose={onClose} title={task ? 'Editar bloque' : 'Nuevo bloque'}>
+      {!task && initialStart && (
+        <div className="mb-4">
+          <Segmented
+            value="task"
+            onChange={setKind}
+            options={[
+              { v: 'task', l: 'Tarea' },
+              { v: 'fixed', l: 'Fijo semanal' },
+            ]}
+          />
+        </div>
+      )}
       <TaskForm draft={draft} onChange={setDraft} showTitle />
 
       <div className="flex flex-wrap items-center gap-2 mt-6">

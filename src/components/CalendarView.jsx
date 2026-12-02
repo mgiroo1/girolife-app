@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Check } from 'lucide-react';
+import { Check, Repeat } from 'lucide-react';
 import { CATEGORIES, DEFAULT_BLOCK_MIN } from '../lib/constants.js';
+import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const HOUR_H = 56; // px por hora
@@ -39,8 +40,9 @@ function layoutDay(items) {
   return out;
 }
 
-function DayColumn({ date, tasks, now, onSlot, onTask }) {
+function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
   const isToday = isSameDay(date, now);
+  const fx = fixedOnDay(fixed, date);
   const items = layoutDay(
     tasks
       .filter((t) => isSameDay(new Date(t.start), date))
@@ -72,6 +74,36 @@ function DayColumn({ date, tasks, now, onSlot, onTask }) {
           <span className="absolute -left-1 -top-[5px] h-2 w-2 rounded-full bg-red-500" />
         </div>
       )}
+
+      {fx.map((f) => {
+        const cat = CATEGORIES[f.category];
+        return (
+          <button
+            key={`fx-${f.id}`}
+            onClick={(ev) => {
+              ev.stopPropagation();
+              onFixed?.(f);
+            }}
+            className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight ${
+              cat ? cat.fixed : 'border-line'
+            }`}
+            style={{
+              top: (f.startMin / 60) * HOUR_H + 1,
+              height: Math.max(((f.endMin - f.startMin) / 60) * HOUR_H - 2, 20),
+              backgroundImage:
+                'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.06) 0 6px, transparent 6px 12px)',
+            }}
+          >
+            <span className="font-medium block truncate text-ink/80">
+              <Repeat size={10} className="inline mr-0.5" />
+              {f.title}
+            </span>
+            <span className="text-muted">
+              {minToHHMM(f.startMin)}–{minToHHMM(f.endMin)}
+            </span>
+          </button>
+        );
+      })}
 
       {items.map(({ t, s, e, lane, lanes }) => {
         const cat = CATEGORIES[t.category];
@@ -106,7 +138,7 @@ function DayColumn({ date, tasks, now, onSlot, onTask }) {
   );
 }
 
-export default function CalendarView({ tasks, mode, anchor, now, onSlot, onTask, onPickDay }) {
+export default function CalendarView({ tasks, fixed = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
   const days =
     mode === 'week'
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
@@ -160,7 +192,16 @@ export default function CalendarView({ tasks, mode, anchor, now, onSlot, onTask,
               ))}
             </div>
             {days.map((d) => (
-              <DayColumn key={d.toISOString()} date={d} tasks={tasks} now={now} onSlot={onSlot} onTask={onTask} />
+              <DayColumn
+                key={d.toISOString()}
+                date={d}
+                tasks={tasks}
+                fixed={fixed}
+                now={now}
+                onSlot={onSlot}
+                onTask={onTask}
+                onFixed={onFixed}
+              />
             ))}
           </div>
         </div>

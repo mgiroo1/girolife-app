@@ -1,27 +1,40 @@
 import { useEffect, useState } from 'react';
-import { ChevronLeft, ChevronRight } from 'lucide-react';
+import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
 import { addDays, fmtDay, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
-// Calendario mensual: solo números; hoy con círculo rojo; el día elegido con aro.
+// Por defecto: solo la semana (una fila). El botón "Mes" despliega el mes completo.
+// Solo números; hoy con círculo rojo; el día elegido con aro.
 export default function MonthCalendar({ value, now, onPick }) {
-  const [month, setMonth] = useState(() => new Date(value.getFullYear(), value.getMonth(), 1));
+  const [cursor, setCursor] = useState(value);
+  const [expanded, setExpanded] = useState(false);
   useEffect(() => {
-    setMonth(new Date(value.getFullYear(), value.getMonth(), 1));
+    setCursor(value);
   }, [value]);
 
-  const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const offset = (month.getDay() + 6) % 7;
-  const weeks = Math.ceil((offset + daysInMonth) / 7);
-  const gridStart = startOfWeek(month);
-  const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(gridStart, i));
-  const shift = (n) => setMonth(new Date(month.getFullYear(), month.getMonth() + n, 1));
+  const month = new Date(cursor.getFullYear(), cursor.getMonth(), 1);
+  let cells;
+  if (expanded) {
+    const daysInMonth = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+    const offset = (month.getDay() + 6) % 7;
+    const weeks = Math.ceil((offset + daysInMonth) / 7);
+    const gridStart = startOfWeek(month);
+    cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(gridStart, i));
+  } else {
+    const ws = startOfWeek(cursor);
+    cells = Array.from({ length: 7 }, (_, i) => addDays(ws, i));
+  }
+
+  const shift = (n) =>
+    expanded
+      ? setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + n, 1))
+      : setCursor(addDays(cursor, 7 * n));
 
   return (
     <div className="rounded-2xl border border-line bg-surface p-3">
-      <div className="flex items-center justify-between mb-2">
-        <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg text-muted hover:text-ink">
+      <div className="flex items-center justify-between mb-1">
+        <button onClick={() => shift(-1)} aria-label="Anterior" className="p-2 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={18} />
         </button>
         <button
@@ -31,12 +44,21 @@ export default function MonthCalendar({ value, now, onPick }) {
         >
           {fmtDay(month, { month: 'long', year: 'numeric' })}
         </button>
-        <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg text-muted hover:text-ink">
-          <ChevronRight size={18} />
-        </button>
+        <div className="flex items-center">
+          <button onClick={() => shift(1)} aria-label="Siguiente" className="p-2 rounded-lg text-muted hover:text-ink">
+            <ChevronRight size={18} />
+          </button>
+          <button
+            onClick={() => setExpanded((e) => !e)}
+            aria-label={expanded ? 'Mostrar solo la semana' : 'Desplegar el mes completo'}
+            className="ml-1 inline-flex items-center gap-0.5 rounded-lg border border-line px-2 py-1 text-xs text-muted hover:text-ink"
+          >
+            Mes {expanded ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </div>
       </div>
 
-      <div className="grid grid-cols-7 text-center mb-1">
+      <div className="grid grid-cols-7 text-center">
         {WEEKDAYS.map((w) => (
           <span key={w} className="text-[11px] text-muted py-1">
             {w}
@@ -46,7 +68,7 @@ export default function MonthCalendar({ value, now, onPick }) {
 
       <div className="grid grid-cols-7 gap-y-1 place-items-center">
         {cells.map((d) => {
-          const inMonth = d.getMonth() === month.getMonth();
+          const inMonth = !expanded || d.getMonth() === month.getMonth();
           const today = isSameDay(d, now);
           const selected = isSameDay(d, value);
           let cls = inMonth ? 'text-ink' : 'text-muted/40';

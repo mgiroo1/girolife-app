@@ -12,6 +12,7 @@ export const emptyState = () => ({
   version: SCHEMA_VERSION,
   tasks: [],
   log: [], // histórico del Dictador: done | failed | postponed
+  fixed: [], // bloques de horario fijo semanal (no cuentan para las estadísticas)
   settings: { theme: 'dark', notifications: false, peek: true },
   meta: { initialized: true, createdAt: new Date().toISOString() },
 });
@@ -23,6 +24,7 @@ export function normalize(raw) {
     ...raw,
     tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
     log: Array.isArray(raw.log) ? raw.log : [],
+    fixed: Array.isArray(raw.fixed) ? raw.fixed : [],
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
