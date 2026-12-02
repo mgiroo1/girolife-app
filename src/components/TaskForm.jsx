@@ -59,6 +59,9 @@ export default function TaskForm({ draft, onChange, showTitle = false }) {
           <Chip onClick={() => quick('hour')}>En 1 h</Chip>
           <Chip onClick={() => quick('tonight')}>Esta noche</Chip>
           <Chip onClick={() => quick('tomorrow')}>Mañana 9:00</Chip>
+          <Chip active={!draft.start} onClick={() => set({ start: '' })}>
+            Sin hora
+          </Chip>
         </div>
       </Field>
 

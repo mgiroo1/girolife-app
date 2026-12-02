@@ -24,7 +24,9 @@ function Row({ task, right }) {
     <li className="flex items-center gap-2 py-1.5">
       <span className={`h-2 w-2 rounded-full shrink-0 ${cat ? cat.dot : 'bg-muted'}`} />
       <span className="flex-1 min-w-0 truncate text-sm">{task.title}</span>
-      {task.start && <span className="text-xs text-muted">{fmtTime(task.start)}</span>}
+      {(task.start || task.completedAt) && (
+        <span className="text-xs text-muted">{fmtTime(task.start || task.completedAt)}</span>
+      )}
       {right}
     </li>
   );
@@ -36,9 +38,10 @@ export default function DayCloseModal({ open, onClose }) {
   const today = startOfDay(now);
   const tomorrow = addDays(today, 1);
 
-  const doneToday = tasks.filter(
-    (t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now),
-  );
+  // Completado hoy, ordenado de la hora más temprana a la más tardía
+  const doneToday = tasks
+    .filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now))
+    .sort((a, b) => new Date(a.start || a.completedAt) - new Date(b.start || b.completedAt));
   // Pendiente: planificadas hasta hoy (incluye vencidas de días anteriores)
   const pending = tasks
     .filter((t) => t.status === 'planned' && t.start && new Date(t.start) < tomorrow)

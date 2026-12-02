@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Bell, Download, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Bell, Download, Eye, Sparkles, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { exportBackup, readBackupFile } from '../services/backup.js';
 import { ensurePermission, notificationsAvailable } from '../services/notifications.js';
@@ -92,6 +92,11 @@ export default function SettingsPage() {
         >
           <button onClick={toggleNotifications} className={btn}>
             <Bell size={15} /> {settings.notifications ? 'Activadas' : 'Activar'}
+          </button>
+        </Row>
+        <Row title="El Dictador asomándose" desc="Se asoma al azar por los bordes de la pantalla.">
+          <button onClick={() => actions.setSettings({ peek: settings.peek === false })} className={btn}>
+            <Eye size={15} /> {settings.peek === false ? 'Desactivado' : 'Activado'}
           </button>
         </Row>
       </Card>

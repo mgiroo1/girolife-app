@@ -44,6 +44,9 @@ jobs:
       - name: Crear proyecto Android
         run: npx cap add android
 
+      - name: Generar icono y splash (el huevo)
+        run: npx capacitor-assets generate --android
+
       - name: Preparar firma fija (secretos)
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}

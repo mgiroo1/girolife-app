@@ -119,8 +119,8 @@ export default function CalendarView({ tasks, mode, anchor, now, onSlot, onTask,
   }, [mode]);
 
   return (
-    <div className="rounded-2xl border border-line bg-surface overflow-hidden">
-      <div ref={scroller} className="overflow-auto h-[56dvh] md:h-[62dvh]">
+    <div className="h-full flex flex-col rounded-2xl border border-line bg-surface overflow-hidden">
+      <div ref={scroller} className="flex-1 min-h-0 overflow-auto">
         <div className={mode === 'week' ? 'min-w-[680px] md:min-w-0' : ''}>
           <div className="sticky top-0 z-20 flex bg-surface border-b border-line">
             <div style={{ width: GUTTER }} className="shrink-0" />

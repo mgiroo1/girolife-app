@@ -1,76 +1,37 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Clock, Moon, Plus } from 'lucide-react';
+import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { CATEGORIES, CATEGORY_KEYS, PRIORITIES } from '../lib/constants.js';
-import { addDays, endOf, fmtDay, fmtTime, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
-import { sortTasks } from '../lib/selectors.js';
-import CalendarView from '../components/CalendarView.jsx';
+import { CATEGORIES, PRIORITIES } from '../lib/constants.js';
+import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+import MonthCalendar from '../components/MonthCalendar.jsx';
+import ScheduleView from '../components/ScheduleView.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
-import { Card, Chip } from '../components/ui.jsx';
+import { Card, Chip, Segmented } from '../components/ui.jsx';
 
 const MINUTE_FILTERS = [5, 15, 30];
-
-function Segmented({ value, onChange, options }) {
-  return (
-    <div className="inline-flex rounded-xl border border-line bg-raised p-0.5">
-      {options.map((o) => (
-        <button
-          key={o.v}
-          onClick={() => onChange(o.v)}
-          className={`px-3 py-1 text-sm rounded-[10px] ${value === o.v ? 'bg-red-600 text-white' : 'text-muted'}`}
-        >
-          {o.l}
-        </button>
-      ))}
-    </div>
-  );
-}
 
 export default function TodayPage({ onCloseDay }) {
   const { tasks, actions } = useStore();
   const now = useNow(30000);
 
-  const [mode, setMode] = useState('day');
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
-  const [cats, setCats] = useState(CATEGORY_KEYS);
+  const [scheduleOpen, setScheduleOpen] = useState(false);
   const [mins, setMins] = useState(null);
   const [sort, setSort] = useState('time');
   const [editor, setEditor] = useState(null); // { task, start, key }
 
-  const toggleCat = (k) => setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
-
-  const visible = useMemo(
-    () => tasks.filter((t) => (t.status === 'planned' || t.status === 'done') && t.start && cats.includes(t.category)),
-    [tasks, cats],
-  );
-  const dayList = useMemo(
-    () =>
-      sortTasks(
-        visible.filter((t) => isSameDay(new Date(t.start), anchor)),
-        sort,
-      ),
-    [visible, anchor, sort],
-  );
+  const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
     () =>
       mins
         ? tasks
-            .filter(
-              (t) =>
-                t.status !== 'done' && t.duration && t.duration <= mins && (!t.category || cats.includes(t.category)),
-            )
+            .filter((t) => t.status !== 'done' && t.duration && t.duration <= mins)
             .sort((a, b) => a.duration - b.duration)
         : [],
-    [tasks, mins, cats],
+    [tasks, mins],
   );
-
-  const step = mode === 'week' ? 7 : 1;
-  const weekStart = startOfWeek(anchor);
-  const label =
-    mode === 'week'
-      ? `${weekStart.getDate()} – ${addDays(weekStart, 6).getDate()} ${fmtDay(addDays(weekStart, 6), { month: 'long' })}`
-      : fmtDay(anchor, { weekday: 'long', day: 'numeric', month: 'long' });
 
   const openNew = (start) => {
     let s = start;
@@ -84,56 +45,34 @@ export default function TodayPage({ onCloseDay }) {
   const openEdit = (t) => setEditor({ task: t, start: null, key: t.id });
 
   return (
-    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+      <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Hoy</h1>
-        <div className="flex items-center gap-2">
-          <button
-            onClick={onCloseDay}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/50 text-red-500 px-3 py-1.5 text-sm"
-          >
-            <Moon size={15} /> Cierre del día
-          </button>
-          <button
-            onClick={() => openNew()}
-            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
-          >
-            <Plus size={15} /> Bloque
-          </button>
-        </div>
+        <button
+          onClick={() => openNew()}
+          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
+        >
+          <Plus size={15} /> Bloque
+        </button>
       </div>
 
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-1">
-          <button onClick={() => setAnchor(addDays(anchor, -step))} className="p-2 rounded-lg hover:bg-raised" aria-label="Anterior">
-            <ChevronLeft size={18} />
-          </button>
-          <button onClick={() => setAnchor(startOfDay(new Date()))} className="px-3 py-1 text-sm rounded-lg border border-line">
-            Hoy
-          </button>
-          <button onClick={() => setAnchor(addDays(anchor, step))} className="p-2 rounded-lg hover:bg-raised" aria-label="Siguiente">
-            <ChevronRight size={18} />
-          </button>
-          <span className="ml-2 text-sm font-medium capitalize">{label}</span>
-        </div>
-        <Segmented
-          value={mode}
-          onChange={setMode}
-          options={[
-            { v: 'day', l: 'Día' },
-            { v: 'week', l: 'Semana' },
-          ]}
-        />
-      </div>
+      {/* 1. Calendario mensual */}
+      <MonthCalendar value={anchor} now={now} onPick={setAnchor} />
 
-      {/* Filtros rápidos */}
+      {/* 2. Horario ampliado (se abre solo él) */}
+      <button
+        onClick={() => setScheduleOpen(true)}
+        className="w-full flex items-center gap-3 rounded-2xl border border-line bg-surface p-3.5 text-left active:scale-[0.99] transition-transform"
+      >
+        <span className="h-10 w-10 rounded-xl bg-red-600/15 text-red-500 flex items-center justify-center shrink-0">
+          <CalendarClock size={20} />
+        </span>
+        <span className="flex-1 font-semibold tracking-widest">SEMANAL</span>
+        <ChevronRight size={18} className="text-muted" />
+      </button>
+
+      {/* 3. Tengo X minutos */}
       <div className="flex flex-wrap items-center gap-2">
-        {CATEGORY_KEYS.map((k) => (
-          <Chip key={k} active={cats.includes(k)} activeClass={CATEGORIES[k].chip} onClick={() => toggleCat(k)}>
-            {CATEGORIES[k].label}
-          </Chip>
-        ))}
-        <span className="mx-1 h-5 w-px bg-line" />
         <span className="text-xs text-muted inline-flex items-center gap-1">
           <Clock size={13} /> Tengo
         </span>
@@ -160,7 +99,9 @@ export default function TodayPage({ onCloseDay }) {
                   </button>
                   <span className="flex-1 min-w-0 truncate text-sm">{t.title}</span>
                   <span className="text-xs text-muted">{t.duration} min</span>
-                  <span className="text-xs text-muted">{t.status === 'inbox' ? 'Inbox' : t.start && fmtTime(t.start)}</span>
+                  <span className="text-xs text-muted">
+                    {t.status === 'inbox' ? 'Inbox' : t.status === 'todo' ? 'Tareas' : fmtTime(t.start)}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -170,24 +111,13 @@ export default function TodayPage({ onCloseDay }) {
         </Card>
       )}
 
-      <CalendarView
-        tasks={visible}
-        mode={mode}
-        anchor={anchor}
-        now={now}
-        onSlot={(d) => openNew(d)}
-        onTask={openEdit}
-        onPickDay={(d) => {
-          setAnchor(d);
-          if (mode === 'week') setMode('day');
-        }}
-      />
-
-      {/* Lista del día */}
+      {/* 4. Lista del día seleccionado */}
       <Card>
-        <div className="flex items-center justify-between mb-2">
+        <div className="flex items-center justify-between gap-2 mb-2">
           <h2 className="text-sm font-semibold capitalize">
-            {isSameDay(anchor, now) ? 'Tareas de hoy' : `Tareas · ${fmtDay(anchor, { weekday: 'long', day: 'numeric', month: 'short' })}`}
+            {isSameDay(anchor, now)
+              ? 'Tareas de hoy'
+              : `Tareas · ${fmtDay(anchor, { weekday: 'long', day: 'numeric', month: 'short' })}`}
           </h2>
           <Segmented
             value={sort}
@@ -234,10 +164,30 @@ export default function TodayPage({ onCloseDay }) {
             })}
           </ul>
         ) : (
-          <p className="text-sm text-muted">Nada planificado este día (con los filtros actuales).</p>
+          <p className="text-sm text-muted">Nada planificado este día.</p>
         )}
       </Card>
 
+      {/* 5. Cierre del día, abajo del todo */}
+      <button
+        onClick={onCloseDay}
+        className="w-full inline-flex items-center justify-center gap-2 rounded-2xl border border-red-500/50 text-red-500 py-3 font-medium"
+      >
+        <Moon size={17} /> Cierre del día
+      </button>
+
+      {scheduleOpen && (
+        <ScheduleView
+          tasks={tasks}
+          now={now}
+          anchor={anchor}
+          setAnchor={setAnchor}
+          onClose={() => setScheduleOpen(false)}
+          onSlot={(d) => openNew(d)}
+          onTask={openEdit}
+          onNew={() => openNew()}
+        />
+      )}
       {editor && (
         <TaskEditor key={editor.key} task={editor.task} initialStart={editor.start} onClose={() => setEditor(null)} />
       )}

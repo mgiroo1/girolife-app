@@ -31,7 +31,8 @@ export const DURATIONS = [
   { v: 5, l: '5 min' },
   { v: 15, l: '15 min' },
   { v: 30, l: '30 min' },
-  { v: 60, l: '+1h' },
+  { v: 60, l: '1 h' },
+  { v: 120, l: '2 h' },
 ];
 
 export const PRIORITIES = [

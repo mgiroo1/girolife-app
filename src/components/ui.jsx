@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 
 export const inputCls =
-  'w-full rounded-xl bg-raised border border-line px-3 py-2.5 text-ink placeholder:text-muted focus:outline-none focus:border-red-500';
+  'w-full rounded-xl bg-raised border border-line px-3 py-2.5 text-ink placeholder:text-muted focus:outline-none focus:border-red-500 shadow-[inset_0_1px_3px_rgb(0_0_0/0.35)]';
 
 export function Chip({
   active,
@@ -21,6 +21,24 @@ export function Chip({
     >
       {children}
     </button>
+  );
+}
+
+export function Segmented({ value, onChange, options }) {
+  return (
+    <div className="inline-flex rounded-xl border border-line bg-raised p-0.5">
+      {options.map((o) => (
+        <button
+          key={o.v}
+          onClick={() => onChange(o.v)}
+          className={`px-3 py-1 text-sm rounded-[10px] transition-colors ${
+            value === o.v ? 'bg-red-600 text-white' : 'text-muted'
+          }`}
+        >
+          {o.l}
+        </button>
+      ))}
+    </div>
   );
 }
 

@@ -1,4 +1,7 @@
 // "Veredicto del Dictador": mensaje directo generado por reglas sobre los datos actuales.
+// period: 'day' | 'week' | 'month'
+const WHEN = { day: 'hoy', week: 'esta semana', month: 'este mes' };
+
 const EXCUSE_LINES = {
   Pereza: (p) =>
     `Tu excusa favorita es la pereza (${p}%). La pereza no es un motivo, es una decisión. Y la estás tomando tú.`,
@@ -10,31 +13,32 @@ const EXCUSE_LINES = {
     `Se te olvida (${p}% de tus fallos). Para eso existen las notificaciones y el calendario. Úsalos.`,
 };
 
-export function buildVerdict(s) {
+export function buildVerdict(s, period = 'week') {
+  const when = WHEN[period] || WHEN.week;
   const parts = [];
   let tone = 'neutral';
   let title;
 
   if (s.discipline === null) {
     title = 'Sin datos, sin excusas';
-    parts.push('Todavía no hay nada que juzgar. Planifica tu día y cúmplelo. Mañana te pediré cuentas.');
+    parts.push(`Todavía no hay nada que juzgar ${when}. Planifica y cumple. Cuando haya datos, te pediré cuentas.`);
   } else if (s.discipline > 80) {
     tone = 'good';
     title = 'Aceptable. No te relajes.';
     parts.push(
-      `${s.discipline}% de cumplimiento. Bien. Pero un buen resultado solo es el listón de mañana: mantén la racha o se acabó el trato.`,
+      `${s.discipline}% de cumplimiento ${when}. Bien. Pero un buen resultado solo es el listón de lo siguiente: mantén la racha o se acabó el trato.`,
     );
   } else if (s.discipline >= 50) {
     tone = 'warn';
     title = 'Mediocre';
     parts.push(
-      `${s.discipline}%. Cumples más o menos la mitad y te quedas tan tranquilo. Eso no me vale. Quiero más del 80%.`,
+      `${s.discipline}% ${when}. Cumples más o menos la mitad y te quedas tan tranquilo. Eso no me vale. Quiero más del 80%.`,
     );
   } else {
     tone = 'bad';
     title = 'Inaceptable';
     parts.push(
-      `${s.discipline}%. Eso no es disciplina, es decoración. Se acabaron las contemplaciones: o cumples, o dejas de planificar por postureo.`,
+      `${s.discipline}% ${when}. Eso no es disciplina, es decoración. Se acabaron las contemplaciones: o cumples, o dejas de planificar por postureo.`,
     );
   }
 

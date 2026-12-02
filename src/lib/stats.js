@@ -1,10 +1,13 @@
 import { REASONS } from './constants.js';
-import { startOfWeek } from './dates.js';
+import { startOfDay, startOfWeek } from './dates.js';
 import { isStale, overdueTasks } from './selectors.js';
 
-// range: 'week' (lunes a hoy) | 'all'
+// range: 'day' (hoy) | 'week' (lunes a hoy) | 'month' (desde el día 1) | 'all'
 export function computeStats({ tasks, log }, now, range = 'week') {
-  const from = range === 'week' ? startOfWeek(now).getTime() : 0;
+  let from = 0;
+  if (range === 'day') from = startOfDay(now).getTime();
+  else if (range === 'week') from = startOfWeek(now).getTime();
+  else if (range === 'month') from = new Date(now.getFullYear(), now.getMonth(), 1).getTime();
   const entries = log.filter((l) => new Date(l.at).getTime() >= from);
 
   const done = entries.filter((l) => l.type === 'done');

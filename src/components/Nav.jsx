@@ -3,7 +3,7 @@ import {
   Dumbbell,
   Gavel,
   GraduationCap,
-  Inbox,
+  ListChecks,
   Repeat,
   Settings,
   Users,
@@ -12,7 +12,7 @@ import DictatorMascot from './DictatorMascot.jsx';
 
 export const NAV_ITEMS = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
-  { id: 'inbox', label: 'Inbox', icon: Inbox },
+  { id: 'tasks', label: 'Tareas', icon: ListChecks },
   { id: 'dictator', label: 'Dictador', icon: Gavel },
   { id: 'uni', label: 'Uni', icon: GraduationCap, soon: true },
   { id: 'habits', label: 'Hábitos', icon: Repeat, soon: true },
@@ -46,7 +46,7 @@ export function BottomNav({ tab, setTab, inboxCount }) {
             >
               <span className="relative">
                 <Icon size={21} />
-                {id === 'inbox' && <Badge n={inboxCount} />}
+                {id === 'tasks' && <Badge n={inboxCount} />}
               </span>
               <span className="text-[10px] leading-none">{label}</span>
             </button>
@@ -69,7 +69,7 @@ export function Sidebar({ tab, setTab, inboxCount }) {
       >
         <Icon size={19} />
         <span className="flex-1">{label}</span>
-        {id === 'inbox' && inboxCount > 0 && (
+        {id === 'tasks' && inboxCount > 0 && (
           <span className="min-w-[20px] h-5 px-1.5 rounded-full bg-red-600 text-white text-[11px] font-bold flex items-center justify-center">
             {inboxCount}
           </span>

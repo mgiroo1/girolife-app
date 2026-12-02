@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { AlertTriangle, SlidersHorizontal, Trash2 } from 'lucide-react';
+import { AlertTriangle, ChevronLeft, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { CATEGORIES, DURATIONS } from '../lib/constants.js';
@@ -20,15 +20,14 @@ function InboxRow({ task, now }) {
 
   const save = () => {
     if (!draft.title.trim()) return;
-    actions.updateTask(task.id, patchFromDraft(draft)); // con categoría + fecha pasa a planificada
+    // Con categoría pasa a la lista de Tareas; con categoría + fecha, al calendario.
+    actions.updateTask(task.id, patchFromDraft(draft));
     setOpen(false);
   };
 
   return (
     <li
-      className={`rounded-2xl border p-3 ${
-        stale ? 'border-red-500 bg-red-500/10' : 'border-line bg-surface'
-      }`}
+      className={`rounded-2xl border p-3 bg-surface ${stale ? 'border-red-500 !bg-red-500/10' : 'border-line'}`}
     >
       {stale && (
         <div className="mb-2 inline-flex items-center gap-1.5 rounded-full bg-red-600 text-white text-xs font-semibold px-2.5 py-1 animate-pulse">
@@ -80,7 +79,7 @@ function InboxRow({ task, now }) {
             </button>
           </div>
           <p className="text-xs text-muted mt-2">
-            Con categoría y fecha, la nota pasa al calendario y sale del Inbox.
+            Con categoría pasa a la lista de Tareas. Si además le pones fecha y hora, va al calendario.
           </p>
         </div>
       )}
@@ -88,7 +87,7 @@ function InboxRow({ task, now }) {
   );
 }
 
-export default function InboxPage() {
+export default function InboxPage({ onBack }) {
   const { tasks } = useStore();
   const now = useNow(60000);
   const list = inboxTasks(tasks, now);
@@ -97,6 +96,11 @@ export default function InboxPage() {
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto">
       <div className="flex items-center gap-2 mb-1">
+        {onBack && (
+          <button onClick={onBack} aria-label="Volver a Tareas" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
+            <ChevronLeft size={22} />
+          </button>
+        )}
         <h1 className="text-xl font-semibold">Inbox</h1>
         {list.length > 0 && (
           <span className="min-w-[24px] h-6 px-2 rounded-full bg-red-600 text-white text-xs font-bold flex items-center justify-center">
@@ -108,7 +112,7 @@ export default function InboxPage() {
         {list.length
           ? staleCount
             ? `${staleCount} llevan más de 24 h sin clasificar. Eso no se hace.`
-            : 'Notas sin clasificar. Dales categoría y hora, o bórralas.'
+            : 'Notas sin clasificar. Dales categoría, o bórralas.'
           : 'Todo lo que captures con el botón + aterriza aquí.'}
       </p>
 

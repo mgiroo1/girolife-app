@@ -5,9 +5,10 @@ import { BottomNav, Sidebar } from './components/Nav.jsx';
 import CheckInCard from './components/CheckInCard.jsx';
 import DayCloseModal from './components/DayCloseModal.jsx';
 import DictatorMascot from './components/DictatorMascot.jsx';
+import PeekingDictator from './components/PeekingDictator.jsx';
 import QuickCapture from './components/QuickCapture.jsx';
 import TodayPage from './pages/TodayPage.jsx';
-import InboxPage from './pages/InboxPage.jsx';
+import TasksPage from './pages/TasksPage.jsx';
 import DictatorPage from './pages/DictatorPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ComingSoonPage from './pages/ComingSoonPage.jsx';
@@ -23,7 +24,7 @@ export default function App() {
     document.documentElement.classList.toggle('light', settings.theme === 'light');
     document
       .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#09090b');
+      ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#060608');
   }, [settings.theme]);
 
   // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
@@ -37,13 +38,13 @@ export default function App() {
 
   let page;
   if (tab === 'today') page = <TodayPage onCloseDay={openClose} />;
-  else if (tab === 'inbox') page = <InboxPage />;
+  else if (tab === 'tasks') page = <TasksPage />;
   else if (tab === 'dictator') page = <DictatorPage onCloseDay={openClose} />;
   else if (tab === 'settings') page = <SettingsPage />;
   else page = <ComingSoonPage id={tab} />;
 
   return (
-    <div className="h-dvh flex bg-bg text-ink">
+    <div className="h-dvh flex text-ink">
       <Sidebar tab={tab} setTab={setTab} inboxCount={inboxCount} />
 
       <div className="flex-1 min-w-0 flex flex-col">
@@ -71,6 +72,7 @@ export default function App() {
       <BottomNav tab={tab} setTab={setTab} inboxCount={inboxCount} />
       <QuickCapture />
       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
+      {settings.peek !== false && <PeekingDictator />}
     </div>
   );
 }

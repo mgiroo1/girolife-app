@@ -50,6 +50,10 @@ export function seedData() {
     // Enquistada (pospuesta más de 2 veces)
     mk({ title: 'Preparar la compra semanal', category: 'personal', status: 'planned',
          start: tomorrowAt(18), duration: 30, postponedCount: 3, createdAt: hours(90).toISOString() }),
+    // Lista de tareas (sin hora)
+    mk({ title: 'Ordenar ropa', category: 'personal', status: 'todo', createdAt: hours(8).toISOString() }),
+    mk({ title: 'Renovar el abono de transporte', category: 'personal', status: 'todo', duration: 15, priority: 1 }),
+    mk({ title: 'Repasar apuntes de Física', category: 'uni', status: 'todo', duration: 60 }),
     // Inbox
     mk({ title: 'comprar pilas', createdAt: hours(1).toISOString() }),
     mk({ title: 'pedir cita en el dentista', duration: 5, createdAt: hours(5).toISOString() }),

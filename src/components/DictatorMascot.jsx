@@ -1,6 +1,6 @@
 // El Dictador: un huevo negro de ojos rojos que te mira mal.
-// mood: 'neutral' | 'angry' | 'pleased'
-export default function DictatorMascot({ mood = 'neutral', size = 96, className = '' }) {
+// mood: 'neutral' | 'angry' | 'pleased'   ·   talking: mueve la boca
+export default function DictatorMascot({ mood = 'neutral', size = 96, talking = false, className = '' }) {
   const angry = mood === 'angry';
   const pleased = mood === 'pleased';
   return (
@@ -14,8 +14,8 @@ export default function DictatorMascot({ mood = 'neutral', size = 96, className 
     >
       <defs>
         <radialGradient id="dmEgg" cx="38%" cy="28%" r="85%">
-          <stop offset="0" stopColor="#3f3f46" />
-          <stop offset="0.45" stopColor="#141417" />
+          <stop offset="0" stopColor="#4a4a52" />
+          <stop offset="0.45" stopColor="#16161a" />
           <stop offset="1" stopColor="#050506" />
         </radialGradient>
       </defs>
@@ -66,7 +66,18 @@ export default function DictatorMascot({ mood = 'neutral', size = 96, className 
       )}
 
       {/* Boca */}
-      {pleased ? (
+      {talking ? (
+        <ellipse
+          className="mouth-talk"
+          cx="60"
+          cy="110"
+          rx="9"
+          ry="6.5"
+          fill="#1a0000"
+          stroke="#7f1d1d"
+          strokeWidth="2"
+        />
+      ) : pleased ? (
         <path d="M48 106Q60 116 74 104" fill="none" stroke="#7f1d1d" strokeWidth="3" strokeLinecap="round" />
       ) : angry ? (
         <path d="M46 113Q60 102 74 113" fill="none" stroke="#7f1d1d" strokeWidth="3" strokeLinecap="round" />

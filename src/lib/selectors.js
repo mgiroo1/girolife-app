@@ -21,6 +21,12 @@ export const overdueTasks = (tasks, now) =>
     .filter((t) => t.status === 'planned' && t.start && endOf(t) <= now)
     .sort((a, b) => new Date(a.start) - new Date(b.start));
 
+// Lista general: tareas clasificadas pero SIN hora
+export const todoTasks = (tasks) =>
+  tasks
+    .filter((t) => t.status === 'todo')
+    .sort((a, b) => a.priority - b.priority || new Date(a.createdAt) - new Date(b.createdAt));
+
 export const tasksOnDay = (tasks, day) =>
   tasks.filter(
     (t) => (t.status === 'planned' || t.status === 'done') && t.start && isSameDay(new Date(t.start), day),

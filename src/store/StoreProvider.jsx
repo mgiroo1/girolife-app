@@ -19,10 +19,12 @@ const newTask = (title) => ({
   postponedCount: 0,
 });
 
-// Una tarea sin categoría o sin fecha sigue en el Inbox; con ambas pasa a "planned".
+// Sin categoría -> Inbox · con categoría y sin hora -> "todo" (lista de Tareas) · con hora -> "planned".
 const normalizeTask = (t) => {
   if (t.status === 'done') return t;
-  return { ...t, status: t.category && t.start ? 'planned' : 'inbox' };
+  if (t.category && t.start) return { ...t, status: 'planned' };
+  if (t.category) return { ...t, status: 'todo' };
+  return { ...t, status: 'inbox' };
 };
 
 const tomorrowSameTime = (start) =>

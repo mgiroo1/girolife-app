@@ -15,7 +15,7 @@ export default function TaskEditor({ task, initialStart, onClose }) {
       : { ...draftFromTask(null), category: 'personal', start: toLocalInput(initialStart) },
   );
 
-  const valid = draft.title.trim() && draft.category && draft.start;
+  const valid = draft.title.trim() && draft.category;
 
   const save = () => {
     if (!valid) return;
@@ -71,7 +71,10 @@ export default function TaskEditor({ task, initialStart, onClose }) {
           </ConfirmButton>
         )}
       </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita título, categoría y fecha.</p>}
+      {!valid && <p className="text-xs text-muted mt-3">Necesita título y categoría.</p>}
+      {valid && !draft.start && (
+        <p className="text-xs text-muted mt-3">Sin hora: se guardará en la lista de Tareas.</p>
+      )}
     </Modal>
   );
 }

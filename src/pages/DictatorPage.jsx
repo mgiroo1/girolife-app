@@ -2,68 +2,116 @@ import { useMemo, useState } from 'react';
 import { Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
+import { useTypewriter } from '../hooks/useTypewriter.js';
 import { computeStats } from '../lib/stats.js';
 import { buildVerdict } from '../lib/verdict.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
-import { Card } from '../components/ui.jsx';
+import { Card, Segmented } from '../components/ui.jsx';
 
-const TONE = {
+const PERIODS = [
+  { v: 'day', l: 'Día' },
+  { v: 'week', l: 'Semana' },
+  { v: 'month', l: 'Mes' },
+];
+const LABEL = { day: 'diaria', week: 'semanal', month: 'mensual' };
+const WHEN = { day: 'de hoy', week: 'de la semana', month: 'del mes' };
+const TONE_BORDER = {
   good: 'border-emerald-500/60',
   warn: 'border-amber-500/60',
   bad: 'border-red-500/70',
   neutral: 'border-line',
 };
+const TONE_TEXT = {
+  good: 'text-emerald-500',
+  warn: 'text-amber-500',
+  bad: 'text-red-500',
+  neutral: 'text-line',
+};
 
 export default function DictatorPage({ onCloseDay }) {
   const { tasks, log } = useStore();
   const now = useNow(60000);
-  const [range, setRange] = useState('week');
-  const stats = useMemo(() => computeStats({ tasks, log }, now, range), [tasks, log, now, range]);
-  const verdict = useMemo(() => buildVerdict(stats), [stats]);
+  const [period, setPeriod] = useState('week');
+  const stats = useMemo(() => computeStats({ tasks, log }, now, period), [tasks, log, now, period]);
+  const verdict = useMemo(() => buildVerdict(stats, period), [stats, period]);
+  const { shown, done: spoken } = useTypewriter(verdict.message);
   const d = stats.discipline;
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2">
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+      <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">El Dictador</h1>
-        <div className="flex items-center gap-2">
-          <div className="inline-flex rounded-xl border border-line bg-raised p-0.5">
-            {[
-              { v: 'week', l: 'Semana' },
-              { v: 'all', l: 'Todo' },
-            ].map((o) => (
-              <button
-                key={o.v}
-                onClick={() => setRange(o.v)}
-                className={`px-3 py-1 text-sm rounded-[10px] ${range === o.v ? 'bg-red-600 text-white' : 'text-muted'}`}
-              >
-                {o.l}
-              </button>
-            ))}
-          </div>
-          <button
-            onClick={onCloseDay}
-            className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/50 text-red-500 px-3 py-1.5 text-sm"
-          >
-            <Moon size={15} /> Cierre del día
-          </button>
-        </div>
+        <button
+          onClick={onCloseDay}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-red-500/50 text-red-500 px-3 py-1.5 text-sm"
+        >
+          <Moon size={15} /> Cierre del día
+        </button>
       </div>
 
-      {/* Veredicto */}
-      <div className={`rounded-2xl border-2 bg-surface p-4 flex gap-4 items-center ${TONE[verdict.tone]}`}>
-        <DictatorMascot mood={verdict.mood} size={72} className="shrink-0" />
-        <div className="min-w-0">
-          <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">Veredicto del Dictador</p>
-          <p className="text-lg font-bold leading-tight mb-1">{verdict.title}</p>
-          <p className="text-sm text-muted leading-relaxed">{verdict.message}</p>
-        </div>
+      <div className="flex justify-center">
+        <Segmented value={period} onChange={setPeriod} options={PERIODS} />
       </div>
+
+      {/* El Dictador en el centro, dentro de un círculo, hablando */}
+      <section className="flex flex-col items-center">
+        <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold mb-3">
+          Veredicto del Dictador · {WHEN[period]}
+        </p>
+
+        <div
+          className="relative rounded-full"
+          style={{
+            width: 220,
+            height: 220,
+            background:
+              'radial-gradient(circle at 50% 42%, rgb(220 38 38 / 0.30), rgb(220 38 38 / 0.07) 55%, transparent 72%)',
+            boxShadow: 'inset 0 0 0 1px rgb(var(--c-line)), 0 24px 60px -24px rgb(220 38 38 / 0.45)',
+          }}
+        >
+          <div className="absolute inset-3 rounded-full border border-line/70" />
+          <div className="absolute left-1/2 -translate-x-1/2" style={{ top: 27 }}>
+            <DictatorMascot mood={verdict.mood} size={132} talking={!spoken} />
+          </div>
+          {/* Cola del globo: sale de la boca */}
+          <svg
+            className={`absolute left-1/2 -translate-x-1/2 z-30 ${TONE_TEXT[verdict.tone]}`}
+            style={{ top: 156 }}
+            width="30"
+            height="42"
+            viewBox="0 0 30 42"
+            aria-hidden
+          >
+            <path
+              d="M1 42 L15 0 L29 42"
+              fill="rgb(var(--c-surface))"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinejoin="round"
+            />
+          </svg>
+        </div>
+
+        <div
+          className={`relative z-20 -mt-9 w-full max-w-lg rounded-2xl border-2 bg-surface p-4 pt-5 ${TONE_BORDER[verdict.tone]}`}
+        >
+          <p className="font-bold text-base mb-1">{verdict.title}</p>
+          <div className="relative">
+            <p className="invisible text-sm leading-relaxed" aria-hidden>
+              {verdict.message}
+            </p>
+            <p className="absolute inset-0 text-sm leading-relaxed text-ink/90">
+              {shown}
+              {!spoken && <span className="caret ml-0.5">▍</span>}
+            </p>
+          </div>
+        </div>
+      </section>
 
       {/* Disciplina */}
       <Card>
         <div className="flex items-end justify-between mb-2">
-          <h2 className="text-sm font-semibold">Disciplina {range === 'week' ? 'semanal' : 'total'}</h2>
+          <h2 className="text-sm font-semibold">Disciplina {LABEL[period]}</h2>
           <span className="text-3xl font-bold tabular-nums">{d === null ? '—' : `${d}%`}</span>
         </div>
         <div className="h-3 rounded-full bg-raised overflow-hidden">
@@ -127,7 +175,7 @@ export default function DictatorPage({ onCloseDay }) {
             ))}
           </ul>
         ) : (
-          <p className="text-sm text-muted">Sin fallos registrados. Ya llegará la primera excusa.</p>
+          <p className="text-sm text-muted">Sin fallos registrados en este periodo. Ya llegará la primera excusa.</p>
         )}
       </Card>
     </div>

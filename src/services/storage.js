@@ -12,7 +12,7 @@ export const emptyState = () => ({
   version: SCHEMA_VERSION,
   tasks: [],
   log: [], // histórico del Dictador: done | failed | postponed
-  settings: { theme: 'dark', notifications: false },
+  settings: { theme: 'dark', notifications: false, peek: true },
   meta: { initialized: true, createdAt: new Date().toISOString() },
 });
 
