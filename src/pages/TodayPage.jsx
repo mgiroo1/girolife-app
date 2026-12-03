@@ -3,11 +3,11 @@ import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus, Repeat, X } from
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { PRIORITIES } from '../lib/constants.js';
-import { endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
 import { resolveCat } from '../lib/categories.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
-import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
-import FixedEditor from '../components/FixedEditor.jsx';
+import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
+import OccurrenceModal from '../components/OccurrenceModal.jsx';
 import UpcomingUni from '../components/UpcomingUni.jsx';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import ScheduleView from '../components/ScheduleView.jsx';
@@ -25,9 +25,8 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
   const [mins, setMins] = useState(null);
   const [sort, setSort] = useState('time');
   const [editor, setEditor] = useState(null); // { task, start, key }
-  const [fixedEditor, setFixedEditor] = useState(null); // { fixed, key }
+  const [occModal, setOccModal] = useState(null); // { occ, key }
   const fixedToday = useMemo(() => fixedOnDay(fixed, anchor), [fixed, anchor]);
-  const dayKey = localDateStamp(anchor);
 
   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
@@ -81,60 +80,73 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
         <ChevronRight size={18} className="text-muted" />
       </button>
 
-      {/* Horario fijo del día (con casilla solo si el Dictador lo vigila) */}
+      {/* Agenda / Bloques del día: recurrentes y puntuales (casilla solo si el Dictador lo vigila) */}
       {fixedToday.length > 0 && (
         <Card>
           <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
-            <Repeat size={12} /> Horario fijo
+            <Repeat size={12} /> Agenda / Bloques
           </h2>
           <ul className="space-y-1.5">
             {fixedToday.map((f) => {
               const cat = resolveCat(categories, f.category, f.subcategory);
-              const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === dayKey);
-              const dueNow = f.track && !rec && new Date(f.end) <= now;
+              const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === f.occKey);
+              const markable = f.track && !f.cancelled;
+              const dueNow = markable && !rec && new Date(f.end) <= now;
               const future = startOfDay(anchor) > startOfDay(now);
               return (
                 <li
-                  key={f.id}
+                  key={`${f.id}-${f.occKey}`}
                   className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 ${
                     cat ? cat.fixed : 'border-line'
-                  }`}
+                  } ${f.cancelled ? 'opacity-55' : ''}`}
                   style={{
                     backgroundImage:
                       'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
                   }}
                 >
-                  {f.track && (
-                    <button
-                      onClick={() =>
-                        rec ? actions.undoFixed(f.id, dayKey) : actions.completeFixed(f.id, dayKey)
-                      }
-                      disabled={future && !rec}
-                      aria-label={rec ? 'Quitar la marca' : 'Marcar como hecho'}
-                      className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center disabled:opacity-40 ${
-                        rec?.status === 'done'
-                          ? 'bg-emerald-600 border-emerald-600 text-white'
-                          : rec?.status === 'failed'
-                            ? 'bg-red-600 border-red-600 text-white'
-                            : 'border-line hover:border-emerald-500'
-                      }`}
-                    >
-                      {rec?.status === 'done' && <Check size={14} />}
-                      {rec?.status === 'failed' && <X size={14} />}
-                    </button>
-                  )}
-                  <button
-                    onClick={() => setFixedEditor({ fixed: f, key: f.id })}
-                    className="flex-1 min-w-0 flex items-center gap-3 text-left"
-                  >
+                  {/* Hueco fijo a la izquierda: misma alineación con o sin casilla */}
+                  <span className="h-7 w-7 shrink-0 flex items-center justify-center">
+                    {markable ? (
+                      <button
+                        onClick={() => (rec ? actions.undoFixed(f.id, f.occKey) : actions.completeFixed(f.id, f.occKey))}
+                        disabled={future && !rec}
+                        aria-label={rec ? 'Quitar la marca' : 'Marcar como hecho'}
+                        className={`h-7 w-7 rounded-full border-2 flex items-center justify-center disabled:opacity-40 ${
+                          rec?.status === 'done'
+                            ? 'bg-emerald-600 border-emerald-600 text-white'
+                            : rec?.status === 'failed'
+                              ? 'bg-red-600 border-red-600 text-white'
+                              : 'border-ink/60 bg-bg/40 hover:border-emerald-500'
+                        }`}
+                      >
+                        {rec?.status === 'done' && <Check size={15} />}
+                        {rec?.status === 'failed' && <X size={15} />}
+                      </button>
+                    ) : (
+                      <span
+                        title={f.cancelled ? 'Cancelado' : 'Informativo: no requiere confirmación'}
+                        className="h-2 w-2 rounded-full bg-muted/50"
+                      />
+                    )}
+                  </span>
+                  <button onClick={() => setOccModal({ occ: f, key: `${f.id}-${f.occKey}` })} className="flex-1 min-w-0 flex items-center gap-3 text-left">
                     <span className="text-xs tabular-nums text-muted w-[84px] shrink-0">
                       {minToHHMM(f.startMin)}–{minToHHMM(f.endMin)}
                     </span>
                     <span
-                      className={`flex-1 min-w-0 truncate text-sm ${rec?.status === 'done' ? 'line-through text-muted' : ''}`}
+                      className={`flex-1 min-w-0 truncate text-sm ${
+                        rec?.status === 'done' || f.cancelled ? 'line-through text-muted' : ''
+                      }`}
                     >
                       {f.title}
                     </span>
+                    {blockKind(f) === 'once' && !f.cancelled && (
+                      <span className="text-[10px] uppercase tracking-wide text-muted border border-line rounded-full px-1.5 py-0.5 shrink-0">
+                        Puntual
+                      </span>
+                    )}
+                    {f.cancelled && <span className="text-xs text-red-500 font-medium shrink-0">Cancelado</span>}
+                    {f.modified && !f.cancelled && <span className="text-xs text-amber-500 shrink-0">Cambiado</span>}
                     {dueNow && <span className="text-xs text-red-500 font-medium shrink-0">Vencida</span>}
                     {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
                   </button>
@@ -260,16 +272,14 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
           onClose={() => setScheduleOpen(false)}
           onSlot={(d) => openNew(d)}
           onTask={openEdit}
-          onFixed={(f) => setFixedEditor({ fixed: f, key: f.id })}
+          onFixed={(f) => setOccModal({ occ: f, key: `${f.id}-${f.occKey}` })}
           onNew={() => openNew()}
         />
       )}
       {editor && (
         <TaskEditor key={editor.key} task={editor.task} initialStart={editor.start} onClose={() => setEditor(null)} />
       )}
-      {fixedEditor && (
-        <FixedEditor key={fixedEditor.key} fixed={fixedEditor.fixed} onClose={() => setFixedEditor(null)} />
-      )}
+      {occModal && <OccurrenceModal key={occModal.key} occ={occModal.occ} onClose={() => setOccModal(null)} />}
     </div>
   );
 }

@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react';
-import { Check, GraduationCap, Repeat } from 'lucide-react';
+import { Check, Flag, GraduationCap, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
-import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const HOUR_H = 56; // px por hora
@@ -82,14 +82,14 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
         const cat = resolveCat(categories, f.category, f.subcategory);
         return (
           <button
-            key={`fx-${f.id}`}
+            key={`fx-${f.id}-${f.occKey}`}
             onClick={(ev) => {
               ev.stopPropagation();
               onFixed?.(f);
             }}
             className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight ${
               cat ? cat.fixed : 'border-line'
-            }`}
+            } ${f.cancelled ? 'opacity-45' : ''}`}
             style={{
               top: (f.startMin / 60) * HOUR_H + 1,
               height: Math.max(((f.endMin - f.startMin) / 60) * HOUR_H - 2, 20),
@@ -97,12 +97,12 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
                 'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.06) 0 6px, transparent 6px 12px)',
             }}
           >
-            <span className="font-medium block truncate text-ink/80">
-              <Repeat size={10} className="inline mr-0.5" />
+            <span className={`font-medium block truncate text-ink/80 ${f.cancelled ? 'line-through' : ''}`}>
+              {blockKind(f) === 'once' ? <Flag size={10} className="inline mr-0.5" /> : <Repeat size={10} className="inline mr-0.5" />}
               {f.title}
             </span>
             <span className="text-muted">
-              {minToHHMM(f.startMin)}–{minToHHMM(f.endMin)}
+              {f.cancelled ? 'Cancelado' : `${minToHHMM(f.startMin)}–${minToHHMM(f.endMin)}`}
             </span>
           </button>
         );

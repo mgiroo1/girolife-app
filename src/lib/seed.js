@@ -81,6 +81,12 @@ export function seedData() {
       id: uid(), title: 'Entreno', category: 'deporte', subcategory: 'deporte-gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30,
       track: true, trackedSince: now.toISOString(),
     },
+    // Bloque puntual vigilado: un torneo dentro de 5 días
+    {
+      id: uid(), kind: 'once', date: localDateStamp(addDays(startOfDay(now), 5)), title: 'Torneo de ping pong',
+      category: 'deporte', subcategory: 'deporte-pingpong', days: [], startMin: 10 * 60, endMin: 14 * 60,
+      track: true, trackedSince: now.toISOString(),
+    },
   ];
   // --- Uni ---
   const alg = uid();

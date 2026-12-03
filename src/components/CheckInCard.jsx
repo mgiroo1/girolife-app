@@ -45,7 +45,7 @@ function Ask({ item, extra, onEngage, onHide }) {
             {isAssign ? `¿Has entregado «${item.title}»?` : `¿Has hecho «${item.title}»?`}
           </p>
           <p className="text-xs text-muted">
-            {isFixed ? 'Horario fijo · ' : isAssign ? 'Entrega · ' : ''}
+            {isFixed ? 'Bloque · ' : isAssign ? 'Entrega · ' : ''}
             {isAssign ? 'Vencía' : 'Estaba prevista para'} {when}
           </p>
         </div>

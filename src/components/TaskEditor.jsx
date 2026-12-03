@@ -27,8 +27,8 @@ export default function TaskEditor({ task, initialStart, onClose }) {
     onClose();
   };
 
-  if (kind === 'fixed') {
-    return <FixedEditor fixed={null} initialStart={initialStart} onClose={onClose} onSwitchKind={setKind} />;
+  if (kind !== 'task') {
+    return <FixedEditor fixed={null} initialStart={initialStart} initialKind={kind} onClose={onClose} onSwitchKind={setKind} />;
   }
 
   return (
@@ -40,7 +40,8 @@ export default function TaskEditor({ task, initialStart, onClose }) {
             onChange={setKind}
             options={[
               { v: 'task', l: 'Tarea' },
-              { v: 'fixed', l: 'Fijo semanal' },
+              { v: 'weekly', l: 'Recurrente' },
+              { v: 'once', l: 'Puntual' },
             ]}
           />
         </div>

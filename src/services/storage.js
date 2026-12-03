@@ -43,7 +43,7 @@ export function normalize(raw) {
     categories,
     tasks,
     log: list(raw.log),
-    fixed: list(raw.fixed),
+    fixed: list(raw.fixed).map((f) => ({ ...f, kind: f.kind || 'weekly', days: Array.isArray(f.days) ? f.days : [], overrides: f.overrides || {} })),
     fixedLog: Array.isArray(raw.fixedLog) ? raw.fixedLog : [],
     subjects: arr(raw.subjects),
     exams: arr(raw.exams),

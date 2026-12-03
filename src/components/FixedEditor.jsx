@@ -1,17 +1,20 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { WEEKDAY_LABELS, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
+import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
+import { localDateStamp } from '../lib/dates.js';
 import { CategoryPicker } from './CategoryUI.jsx';
 import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
-// Crear / editar un bloque fijo semanal (clases, entrenos…): días, hora de inicio/fin y categoría.
-export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind }) {
+// Crear / editar un bloque de la Agenda: recurrente (días de la semana) o puntual (una fecha concreta).
+export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly', onClose, onSwitchKind }) {
   const { actions, categories } = useStore();
   const [d, setD] = useState(() => {
     if (fixed) {
       return {
         title: fixed.title,
+        kind: blockKind(fixed),
+        date: fixed.date || '',
         category: fixed.category,
         subcategory: fixed.subcategory || null,
         days: fixed.days,
@@ -22,13 +25,13 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
     }
     const s = initialStart ? new Date(initialStart) : new Date();
     const sm = Math.min(s.getHours() * 60 + (s.getMinutes() >= 30 ? 30 : 0), 22 * 60);
-    return { title: '', category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
+    return { title: '', kind: initialKind, date: localDateStamp(s), category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
   });
   const set = (patch) => setD((x) => ({ ...x, ...patch }));
 
   const startMin = d.start ? hhmmToMin(d.start) : 0;
   const endMin = d.end ? hhmmToMin(d.end) : 0;
-  const valid = d.title.trim() && d.days.length > 0 && d.start && d.end && endMin > startMin;
+  const valid = d.title.trim() && (d.kind === 'once' ? !!d.date : d.days.length > 0) && d.start && d.end && endMin > startMin;
 
   const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] });
 
@@ -36,10 +39,12 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
     if (!valid) return;
     actions.saveFixed({
       id: fixed?.id,
+      kind: d.kind,
+      date: d.kind === 'once' ? d.date : null,
       title: d.title.trim(),
       category: d.category,
       subcategory: d.category ? d.subcategory : null,
-      days: [...d.days].sort((a, b) => a - b),
+      days: d.kind === 'once' ? [] : [...d.days].sort((a, b) => a - b),
       startMin,
       endMin,
       track: d.track,
@@ -48,15 +53,16 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
   };
 
   return (
-    <Modal open onClose={onClose} title={fixed ? 'Editar bloque fijo' : 'Nuevo bloque'}>
+    <Modal open onClose={onClose} title={fixed ? (d.kind === 'once' ? 'Editar bloque puntual' : 'Editar serie') : 'Nuevo bloque'}>
       {onSwitchKind && (
         <div className="mb-4">
           <Segmented
-            value="fixed"
-            onChange={onSwitchKind}
+            value={d.kind}
+            onChange={(v) => (v === 'task' ? onSwitchKind('task') : set({ kind: v }))}
             options={[
               { v: 'task', l: 'Tarea' },
-              { v: 'fixed', l: 'Fijo semanal' },
+              { v: 'weekly', l: 'Recurrente' },
+              { v: 'once', l: 'Puntual' },
             ]}
           />
         </div>
@@ -76,6 +82,11 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
           <CategoryPicker category={d.category} subcategory={d.subcategory} onChange={(v) => set(v)} />
         </Field>
 
+        {d.kind === 'once' ? (
+          <Field label="Fecha">
+            <input type="date" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+          </Field>
+        ) : (
         <Field label="Se repite los días">
           <div className="flex gap-1.5">
             {WEEKDAY_LABELS.map((l, i) => (
@@ -92,6 +103,7 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
             ))}
           </div>
         </Field>
+        )}
 
         <div className="grid grid-cols-2 gap-3">
           <Field label="Empieza">
@@ -131,10 +143,10 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
         )}
       </div>
       {!valid && (
-        <p className="text-xs text-muted mt-3">Necesita nombre, al menos un día y que termine después de empezar.</p>
+        <p className="text-xs text-muted mt-3">Necesita nombre, {d.kind === 'once' ? 'una fecha' : 'al menos un día'} y que termine después de empezar.</p>
       )}
       <p className="text-xs text-muted mt-2">
-        Se repite cada semana. Sin confirmación es solo informativo y no cuenta para las estadísticas.
+        {d.kind === 'once' ? 'Solo aparece ese día.' : 'Se repite cada semana.'} Sin confirmación es solo informativo y no cuenta para las estadísticas.
       </p>
     </Modal>
   );

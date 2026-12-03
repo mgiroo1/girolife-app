@@ -1,6 +1,7 @@
 import { addDays, localDateStamp, startOfDay } from './dates.js';
 
-// Bloques de horario fijo (se repiten cada semana). Días: 0 = lunes … 6 = domingo.
+// Bloques de la Agenda. Dos tipos: 'weekly' (recurrente, días 0 = lunes … 6 = domingo) y 'once' (puntual, `date` 'YYYY-MM-DD').
+// Un weekly admite cambios de UNA sola ocurrencia en `overrides[fechaOriginal]` = { cancelled } | { moveTo?, startMin?, endMin? }.
 // Un bloque con `track: true` está vigilado por el Dictador: se confirma cada día
 // (registros en state.fixedLog) y cuenta para las estadísticas.
 export const WEEKDAY_LABELS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
@@ -16,52 +17,85 @@ const LOOKBACK_DAYS = 7; // no se piden cuentas de más de una semana atrás
 const hasRecord = (fixedLog, fixedId, key) =>
   (fixedLog || []).some((r) => r.fixedId === fixedId && r.date === key);
 
-// Ocurrencias de los bloques fijos en un día concreto (ordenadas por hora de inicio)
-export function fixedOnDay(fixed, date) {
-  const idx = dayIndex(date);
-  const base = startOfDay(date);
-  return (fixed || [])
-    .filter((f) => f.days.includes(idx))
-    .map((f) => {
-      const s = new Date(base);
-      s.setMinutes(f.startMin);
-      const e = new Date(base);
-      e.setMinutes(f.endMin);
-      return { ...f, isFixed: true, start: s.toISOString(), end: e.toISOString(), duration: f.endMin - f.startMin };
-    })
-    .sort((a, b) => a.startMin - b.startMin);
+export const stampToDate = (stamp) => {
+  const [y, m, d] = stamp.split('-').map(Number);
+  return new Date(y, m - 1, d);
+};
+const atMin = (day, min) => {
+  const x = startOfDay(day);
+  x.setMinutes(min);
+  return x;
+};
+export const blockKind = (f) => f.kind || 'weekly';
+
+// Una ocurrencia concreta de un bloque. occKey = fecha ORIGINAL (clave estable para marcas y cambios).
+function occurrence(f, date, occKey, ov) {
+  const startMin = ov?.startMin ?? f.startMin;
+  const endMin = ov?.endMin ?? f.endMin;
+  return {
+    ...f,
+    isFixed: true,
+    occKey,
+    date: localDateStamp(date),
+    startMin,
+    endMin,
+    start: atMin(date, startMin).toISOString(),
+    end: atMin(date, endMin).toISOString(),
+    duration: endMin - startMin,
+    cancelled: !!ov?.cancelled,
+    modified: !!ov && !ov.cancelled,
+    moved: !!ov?.moveTo,
+    override: ov || null,
+  };
 }
+
+// Ocurrencias (recurrentes y puntuales) que caen en un día, ordenadas por hora. Incluye las canceladas (cancelled = true).
+export function occurrencesOn(fixed, date) {
+  const stamp = localDateStamp(date);
+  const idx = dayIndex(date);
+  const out = [];
+  for (const f of fixed || []) {
+    if (blockKind(f) === 'once') {
+      if (f.date === stamp) out.push(occurrence(f, date, f.date, null));
+      continue;
+    }
+    const ovs = f.overrides || {};
+    if (f.days.includes(idx)) {
+      const ov = ovs[stamp];
+      if (!ov || ov.cancelled || !ov.moveTo || ov.moveTo === stamp) out.push(occurrence(f, date, stamp, ov));
+    }
+    for (const [k, ov] of Object.entries(ovs)) {
+      if (ov.moveTo && ov.moveTo === stamp && k !== stamp) out.push(occurrence(f, date, k, ov));
+    }
+  }
+  return out.sort((a, b) => a.startMin - b.startMin);
+}
+export const fixedOnDay = occurrencesOn;
 
 // Ocurrencias vigiladas cuya hora de fin ya pasó y siguen sin marcar -> check-in del Dictador
 export function overdueFixed(fixed, fixedLog, now) {
   const out = [];
   const today = startOfDay(now);
-  for (const f of fixed || []) {
-    if (!f.track) continue;
+  for (const f of (fixed || []).filter((x) => x.track)) {
     const since = Math.max(
       f.trackedSince ? new Date(f.trackedSince).getTime() : 0,
       now.getTime() - LOOKBACK_DAYS * 86400000,
     );
     for (let i = 0; i <= LOOKBACK_DAYS; i++) {
-      const d = addDays(today, -i);
-      if (!f.days.includes(dayIndex(d))) continue;
-      const end = new Date(d);
-      end.setMinutes(f.endMin);
-      if (end > now || end.getTime() < since) continue;
-      const key = localDateStamp(d);
-      if (hasRecord(fixedLog, f.id, key)) continue;
-      const start = new Date(d);
-      start.setMinutes(f.startMin);
-      out.push({
-        kind: 'fixed',
-        id: `fx-${f.id}-${key}`,
-        fixedId: f.id,
-        dateKey: key,
-        title: f.title,
-        category: f.category,
-        start: start.toISOString(),
-        end: end.toISOString(),
-      });
+      for (const o of occurrencesOn([f], addDays(today, -i))) {
+        const end = new Date(o.end);
+        if (o.cancelled || end > now || end.getTime() < since || hasRecord(fixedLog, f.id, o.occKey)) continue;
+        out.push({
+          kind: 'fixed',
+          id: `fx-${f.id}-${o.occKey}`,
+          fixedId: f.id,
+          dateKey: o.occKey,
+          title: f.title,
+          category: f.category,
+          start: o.start,
+          end: o.end,
+        });
+      }
     }
   }
   return out.sort((a, b) => new Date(a.end) - new Date(b.end));
@@ -71,16 +105,13 @@ export function overdueFixed(fixed, fixedLog, now) {
 export function upcomingTracked(fixed, fixedLog, now, days = 7) {
   const out = [];
   const today = startOfDay(now);
-  for (const f of fixed || []) {
-    if (!f.track) continue;
+  for (const f of (fixed || []).filter((x) => x.track)) {
     for (let i = 0; i <= days; i++) {
-      const d = addDays(today, i);
-      if (!f.days.includes(dayIndex(d))) continue;
-      const end = new Date(d);
-      end.setMinutes(f.endMin);
-      const key = localDateStamp(d);
-      if (end <= now || hasRecord(fixedLog, f.id, key)) continue;
-      out.push({ key: `fx-${f.id}-${key}`, title: f.title, at: end });
+      for (const o of occurrencesOn([f], addDays(today, i))) {
+        const end = new Date(o.end);
+        if (o.cancelled || end <= now || hasRecord(fixedLog, f.id, o.occKey)) continue;
+        out.push({ key: `fx-${f.id}-${o.occKey}`, title: f.title, at: end });
+      }
     }
   }
   return out;

@@ -133,8 +133,27 @@ function reducer(s, a) {
           ? prev.trackedSince
           : new Date().toISOString()
         : null;
-      const f = { ...a.fixed, track: !!a.fixed.track, trackedSince };
+      const f = { ...a.fixed, overrides: a.fixed.overrides ?? prev?.overrides ?? {}, track: !!a.fixed.track, trackedSince };
       return { ...s, fixed: prev ? s.fixed.map((x) => (x.id === f.id ? f : x)) : [...s.fixed, f] };
+    }
+    // Cambiar o cancelar UNA sola ocurrencia de un bloque recurrente (override = null -> quitar el cambio)
+    case 'FIXED_OVERRIDE': {
+      const f = s.fixed.find((x) => x.id === a.id);
+      if (!f) return s;
+      const overrides = { ...(f.overrides || {}) };
+      if (a.override) overrides[a.key] = a.override;
+      else delete overrides[a.key];
+      let next = { ...s, fixed: s.fixed.map((x) => (x.id === f.id ? { ...x, overrides } : x)) };
+      // Si se cancela un día que ya estaba marcado, se retira la marca (y su apunte en el histórico)
+      const rec = a.override?.cancelled && s.fixedLog.find((r) => r.fixedId === f.id && r.date === a.key);
+      if (rec) {
+        next = {
+          ...next,
+          fixedLog: s.fixedLog.filter((r) => r.id !== rec.id),
+          log: s.log.filter((l) => l.id !== rec.logId),
+        };
+      }
+      return next;
     }
     case 'FIXED_DELETE':
       return {
@@ -361,6 +380,7 @@ export function StoreProvider({ children }) {
       failTask: (id, reason, action) => dispatch({ type: 'FAIL', id, reason, action }),
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
       saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),
+      overrideFixed: (id, key, override) => dispatch({ type: 'FIXED_OVERRIDE', id, key, override }),
       deleteFixed: (id) => dispatch({ type: 'FIXED_DELETE', id }),
       completeFixed: (fixedId, date) => dispatch({ type: 'FIXED_DONE', fixedId, date }),
       failFixed: (fixedId, date, reason) => dispatch({ type: 'FIXED_FAIL', fixedId, date, reason }),
