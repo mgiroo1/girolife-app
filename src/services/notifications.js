@@ -36,7 +36,7 @@ export async function cancelAll() {
   }
 }
 
-export async function syncNotifications(tasks, fixed = [], fixedLog = []) {
+export async function syncNotifications(tasks, fixed = [], fixedLog = [], extra = []) {
   if (!isNative()) return;
   try {
     await cancelAll();
@@ -46,6 +46,7 @@ export async function syncNotifications(tasks, fixed = [], fixedLog = []) {
         .filter((t) => t.status === 'planned' && t.start)
         .map((t) => ({ key: t.id, title: t.title, at: endOf(t) })),
       ...upcomingTracked(fixed, fixedLog, now),
+      ...extra, // entregas vigiladas: { key, title, at }
     ]
       .filter((x) => x.at.getTime() > now.getTime())
       .sort((a, b) => a.at - b.at)

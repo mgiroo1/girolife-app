@@ -14,8 +14,8 @@ export const NAV_ITEMS = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },
   { id: 'dictator', label: 'Dictador', icon: Gavel },
-  { id: 'uni', label: 'Uni', icon: GraduationCap, soon: true },
-  { id: 'habits', label: 'Hábitos', icon: Repeat, soon: true },
+  { id: 'uni', label: 'Uni', icon: GraduationCap },
+  { id: 'habits', label: 'Hábitos', icon: Repeat },
   { id: 'gym', label: 'Gym', icon: Dumbbell, soon: true },
   { id: 'social', label: 'Social', icon: Users, soon: true },
 ];

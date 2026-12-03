@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
-import { Check, Repeat } from 'lucide-react';
+import { Check, GraduationCap, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { resolveCat } from '../lib/categories.js';
+import { PALETTE, resolveCat } from '../lib/categories.js';
 import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
@@ -42,12 +42,12 @@ function layoutDay(items) {
   return out;
 }
 
-function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
+function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed }) {
   const { categories } = useStore();
   const isToday = isSameDay(date, now);
   const fx = fixedOnDay(fixed, date);
   const items = layoutDay(
-    tasks
+    [...tasks, ...events]
       .filter((t) => isSameDay(new Date(t.start), date))
       .map((t) => {
         const s = minutesOfDay(new Date(t.start));
@@ -109,6 +109,32 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
       })}
 
       {items.map(({ t, s, e, lane, lanes }) => {
+        if (t.isEvent) {
+          const p = PALETTE[t.subject?.color] || PALETTE.slate;
+          return (
+            <div
+              key={t.id}
+              onClick={(ev) => ev.stopPropagation()}
+              title={t.title}
+              className={`absolute rounded-md border-2 px-1.5 py-0.5 overflow-hidden text-[11px] leading-tight ${p.block} ${
+                t.done ? 'opacity-50' : ''
+              }`}
+              style={{
+                top: (s / 60) * HOUR_H + 1,
+                height: Math.max(((e - s) / 60) * HOUR_H - 2, 20),
+                left: `calc(${(lane / lanes) * 100}% + 1px)`,
+                width: `calc(${100 / lanes}% - 2px)`,
+              }}
+            >
+              <span className={`font-semibold block truncate ${t.done ? 'line-through' : ''}`}>
+                <GraduationCap size={10} className="inline mr-0.5" />
+                {t.subject ? `${t.subject.code} · ` : ''}
+                {t.title}
+              </span>
+              <span className="text-muted">{fmtTime(t.start)}</span>
+            </div>
+          );
+        }
         const cat = resolveCat(categories, t.category, t.subcategory);
         const done = t.status === 'done';
         const overdue = !done && endOf(t) <= now;
@@ -141,7 +167,7 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
   );
 }
 
-export default function CalendarView({ tasks, fixed = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
+export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
   const days =
     mode === 'week'
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
@@ -200,6 +226,7 @@ export default function CalendarView({ tasks, fixed = [], mode, anchor, now, onS
                 date={d}
                 tasks={tasks}
                 fixed={fixed}
+                events={events}
                 now={now}
                 onSlot={onSlot}
                 onTask={onTask}

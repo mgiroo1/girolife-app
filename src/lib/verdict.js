@@ -13,7 +13,7 @@ const EXCUSE_LINES = {
     `Se te olvida (${p}% de tus fallos). Para eso existen las notificaciones y el calendario. Úsalos.`,
 };
 
-export function buildVerdict(s, period = 'week') {
+export function buildVerdict(s, period = 'week', habits = null) {
   const when = WHEN[period] || WHEN.week;
   const parts = [];
   let tone = 'neutral';
@@ -61,6 +61,26 @@ export function buildVerdict(s, period = 'week') {
 
   if (s.staleInbox > 0) {
     parts.push(`${s.staleInbox} nota(s) pudriéndose en el Inbox más de 24 h. Clasifícalas o bórralas.`);
+  }
+
+  // Hábitos: bronca por rachas rotas, felicitación a partir de 7 días seguidos
+  if (habits && habits.count) {
+    if (habits.broken.length) {
+      const names = habits.broken
+        .slice(0, 3)
+        .map((b) => `«${b.name}»${b.missed > 1 ? ` (${b.missed} días)` : ''}`)
+        .join(', ');
+      parts.push(
+        `Has roto ${habits.broken.length === 1 ? 'un hábito' : `${habits.broken.length} hábitos`} esta semana: ${names}. Una racha rota no se llora, se retoma hoy.`,
+      );
+      if (tone === 'good') tone = 'warn';
+    }
+    if (habits.streaks7.length) {
+      const top = [...habits.streaks7].sort((a, b) => b.streak - a.streak)[0];
+      parts.push(
+        `«${top.name}» lleva ${top.streak} días seguidos. Eso sí es disciplina. No lo estropees ahora.`,
+      );
+    }
   }
 
   const mood = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';

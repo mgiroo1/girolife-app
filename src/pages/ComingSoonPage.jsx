@@ -3,8 +3,6 @@ import { NAV_ITEMS } from '../components/Nav.jsx';
 import DictatorMascot from '../components/DictatorMascot.jsx';
 
 const BLURBS = {
-  uni: 'Asignaturas, entregas, exámenes y horario de clases.',
-  habits: 'Rachas diarias y seguimiento de hábitos.',
   gym: 'Rutinas, series, pesos y progresión.',
   social: 'Personas, quedadas y recordatorios de contacto.',
 };
@@ -23,7 +21,7 @@ export default function ComingSoonPage({ id }) {
         Próximamente
       </span>
       <p className="text-sm text-muted">{BLURBS[id]}</p>
-      <p className="text-xs text-muted">Primero cumple lo de la Fase 1.</p>
+      <p className="text-xs text-muted">Primero cumple lo de Uni y Hábitos.</p>
     </div>
   );
 }

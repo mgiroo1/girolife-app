@@ -120,7 +120,7 @@ export default function SettingsPage() {
       <Card className="divide-y divide-line !py-1">
         <Row
           title="Exportar copia de seguridad"
-          desc="Descarga un .json con tareas, Inbox, categorías, histórico y estadísticas."
+          desc="Descarga un .json con tareas, Inbox, categorías, Uni, hábitos, histórico y estadísticas."
         >
           <button onClick={doExport} className={btn}>
             <Download size={15} /> Exportar
@@ -162,7 +162,7 @@ export default function SettingsPage() {
         </p>
       )}
       <p className="text-xs text-muted text-center pt-2">
-        GiroLife v1.4 · Fase 1 · Los datos viven solo en este dispositivo. Haz copias.
+        GiroLife v2.0 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
       </p>
     </div>
   );

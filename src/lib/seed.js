@@ -1,7 +1,7 @@
 // Datos de ejemplo de la primera ejecución (relativos al momento actual para que
 // el check-in, el Inbox con aviso de +24h y las estadísticas se vean al instante).
 import { emptyState, uid } from '../services/storage.js';
-import { addDays, startOfDay, startOfWeek } from './dates.js';
+import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
 
 export function seedData() {
   const s = emptyState();
@@ -82,5 +82,41 @@ export function seedData() {
       track: true, trackedSince: now.toISOString(),
     },
   ];
+  // --- Uni ---
+  const alg = uid();
+  const fis = uid();
+  const inDays = (n, h, m = 0) => {
+    const x = addDays(startOfDay(now), n);
+    x.setHours(h, m, 0, 0);
+    return x.toISOString();
+  };
+  s.subjects = [
+    { id: alg, name: 'Álgebra', code: 'ALG', color: 'sky' },
+    { id: fis, name: 'Física', code: 'FIS', color: 'orange' },
+  ];
+  s.exams = [
+    { id: uid(), subjectId: alg, name: 'Parcial 1', date: inDays(-20, 9), weight: 30, minGrade: 4, grade: 6.5 },
+    { id: uid(), subjectId: alg, name: 'Parcial 2', date: inDays(3, 9), weight: 30, minGrade: 4, grade: null },
+    { id: uid(), subjectId: fis, name: 'Parcial', date: inDays(-10, 16), weight: 40, minGrade: 4, grade: 3.5 },
+  ];
+  s.assignments = [
+    { id: uid(), subjectId: alg, name: 'Hoja de problemas 3', due: inDays(-12, 23), weight: 10, minGrade: null, grade: 8, status: 'delivered', track: false, trackedSince: null, dictator: null, logId: null },
+    { id: uid(), subjectId: fis, name: 'Práctica de laboratorio', due: inDays(1, 20), weight: 20, minGrade: null, grade: null, status: 'pending', track: true, trackedSince: now.toISOString(), dictator: null, logId: null },
+  ];
+  s.topics = [
+    ['Matrices', 2], ['Determinantes', 1], ['Espacios vectoriales', 0], ['Diagonalización', 0],
+  ].map(([name, level]) => ({ id: uid(), subjectId: alg, name, level }));
+
+  // --- Hábitos ---
+  const h1 = uid();
+  const h2 = uid();
+  s.habits = [
+    { id: h1, name: 'Leer 20 minutos', emoji: '📚', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
+    { id: h2, name: 'Ir al gym', emoji: '💪', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
+  ];
+  s.habitLog = [];
+  for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });
+  [-2, -4, -7, -9, -11].forEach((n) => s.habitLog.push({ habitId: h2, date: localDateStamp(addDays(startOfDay(now), n)) }));
+
   return s;
 }

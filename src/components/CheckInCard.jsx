@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { overdueTasks } from '../lib/selectors.js';
 import { overdueFixed } from '../lib/fixed.js';
+import { overdueAssignments } from '../lib/uni.js';
 import { REASONS } from '../lib/constants.js';
 import { addDays, endOf, fmtDay, fmtTime, isSameDay } from '../lib/dates.js';
 import DictatorMascot from './DictatorMascot.jsx';
@@ -15,6 +16,7 @@ function Ask({ item, extra, onEngage, onHide }) {
   const [step, setStep] = useState('ask'); // ask | reason
   const [reason, setReason] = useState(null);
   const isFixed = item.kind === 'fixed';
+  const isAssign = item.kind === 'assignment';
   // «para hoy / ayer / el miércoles a las 20:00h»
   const startD = new Date(item.start);
   const day = isSameDay(startD, new Date())
@@ -24,7 +26,12 @@ function Ask({ item, extra, onEngage, onHide }) {
       : `el ${fmtDay(startD, { weekday: 'long' })}`;
   const when = `${day} a las ${fmtTime(startD)}h`;
 
-  const yes = () => (isFixed ? actions.completeFixed(item.fixedId, item.dateKey) : actions.completeTask(item.id));
+  const yes = () =>
+    isFixed
+      ? actions.completeFixed(item.fixedId, item.dateKey)
+      : isAssign
+        ? actions.deliverAssignment(item.assignmentId)
+        : actions.completeTask(item.id);
 
   return (
     <div className="rounded-2xl border border-red-500/60 bg-surface shadow-lg shadow-red-900/20 p-4">
@@ -34,9 +41,12 @@ function Ask({ item, extra, onEngage, onHide }) {
           <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">
             El Dictador exige respuesta{extra > 0 ? ` · +${extra} más` : ''}
           </p>
-          <p className="font-semibold text-base leading-snug break-words">¿Has hecho «{item.title}»?</p>
+          <p className="font-semibold text-base leading-snug break-words">
+            {isAssign ? `¿Has entregado «${item.title}»?` : `¿Has hecho «${item.title}»?`}
+          </p>
           <p className="text-xs text-muted">
-            {isFixed ? 'Horario fijo · ' : ''}Estaba prevista para {when}
+            {isFixed ? 'Horario fijo · ' : isAssign ? 'Entrega · ' : ''}
+            {isAssign ? 'Vencía' : 'Estaba prevista para'} {when}
           </p>
         </div>
         <button
@@ -80,6 +90,7 @@ function Ask({ item, extra, onEngage, onHide }) {
                 onClick={() => {
                   // Bloque fijo: el motivo basta (no se mueve ni se borra). Tarea: se elige después qué hacer.
                   if (isFixed) actions.failFixed(item.fixedId, item.dateKey, r);
+                  else if (isAssign) actions.failAssignment(item.assignmentId, r);
                   else setReason(r);
                 }}
               >
@@ -87,7 +98,7 @@ function Ask({ item, extra, onEngage, onHide }) {
               </Chip>
             ))}
           </div>
-          {!isFixed && reason && (
+          {!isFixed && !isAssign && reason && (
             <div className="grid grid-cols-2 gap-2">
               <button
                 onClick={() => actions.failTask(item.id, reason, 'move')}
@@ -111,7 +122,7 @@ function Ask({ item, extra, onEngage, onHide }) {
 
 // Pendientes de respuesta: tareas vencidas + bloques fijos vigilados que ya terminaron
 export function useCheckIns() {
-  const { tasks, fixed, fixedLog } = useStore();
+  const { tasks, fixed, fixedLog, assignments, subjects } = useStore();
   const now = useNow(15000);
   return [
     ...overdueTasks(tasks, now).map((t) => ({
@@ -122,6 +133,7 @@ export function useCheckIns() {
       end: endOf(t).toISOString(),
     })),
     ...overdueFixed(fixed, fixedLog, now),
+    ...overdueAssignments(assignments, subjects, now),
   ].sort((a, b) => new Date(a.end) - new Date(b.end));
 }
 

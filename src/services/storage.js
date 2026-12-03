@@ -5,7 +5,7 @@ import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/c
 
 const KEY = 'lifeos:v1';
 export const APP_ID = 'life-os';
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2; // 2 = Fase 2 (Uni + Hábitos). Las copias antiguas (1) se leen igual.
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -15,6 +15,12 @@ export const emptyState = () => ({
   tasks: [],
   log: [], // histórico del Dictador: done | failed | postponed
   fixed: [], // bloques de horario fijo semanal (vigilados por el Dictador solo si track = true)
+  subjects: [], // Uni: { id, name, code, color }
+  exams: [], // { id, subjectId, name, date, weight, minGrade, grade }
+  assignments: [], // { id, subjectId, name, due, weight, minGrade, grade, status, track, trackedSince, dictator, logId }
+  topics: [], // { id, subjectId, name, level 0|1|2 }
+  habits: [], // { id, name, emoji, color, days, createdAt }
+  habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
   settings: { theme: 'dark', notifications: false, peek: true },
   meta: { initialized: true, createdAt: new Date().toISOString() },
@@ -39,10 +45,18 @@ export function normalize(raw) {
     log: list(raw.log),
     fixed: list(raw.fixed),
     fixedLog: Array.isArray(raw.fixedLog) ? raw.fixedLog : [],
+    subjects: arr(raw.subjects),
+    exams: arr(raw.exams),
+    assignments: arr(raw.assignments),
+    topics: arr(raw.topics),
+    habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
+    habitLog: arr(raw.habitLog),
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
 }
+
+const arr = (a) => (Array.isArray(a) ? a : []);
 
 function cleanCategory(c) {
   if (!c || !c.id || typeof c.label !== 'string') return null;

@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react';
-import { Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
+import { Flame, Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { useTypewriter } from '../hooks/useTypewriter.js';
 import { computeStats } from '../lib/stats.js';
 import { buildVerdict } from '../lib/verdict.js';
+import { habitsSummary } from '../lib/habits.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
 import { Card, Segmented } from '../components/ui.jsx';
 
@@ -29,11 +30,12 @@ const TONE_TEXT = {
 };
 
 export default function DictatorPage({ onCloseDay }) {
-  const { tasks, log } = useStore();
+  const { tasks, log, habits, habitLog } = useStore();
   const now = useNow(60000);
   const [period, setPeriod] = useState('week');
   const stats = useMemo(() => computeStats({ tasks, log }, now, period), [tasks, log, now, period]);
-  const verdict = useMemo(() => buildVerdict(stats, period), [stats, period]);
+  const hs = useMemo(() => habitsSummary(habits, habitLog, now), [habits, habitLog, now]);
+  const verdict = useMemo(() => buildVerdict(stats, period, hs), [stats, period, hs]);
   const { shown, done: spoken } = useTypewriter(verdict.message);
   const d = stats.discipline;
 
@@ -154,6 +156,37 @@ export default function DictatorPage({ onCloseDay }) {
           )}
         </Card>
       </div>
+
+      {/* Hábitos */}
+      {hs.count > 0 && (
+        <Card>
+          <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
+            <Flame size={16} className="text-amber-500" /> Hábitos
+          </h2>
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <p className="text-3xl font-bold tabular-nums">{hs.best ? hs.best.streak : 0}</p>
+              <p className="text-sm text-muted">
+                {hs.best && hs.best.streak > 0 ? `días de racha más larga activa · ${hs.best.name}` : 'sin ninguna racha activa'}
+              </p>
+            </div>
+            <div>
+              <p className={`text-3xl font-bold tabular-nums ${hs.broken.length ? 'text-red-500' : ''}`}>{hs.broken.length}</p>
+              <p className="text-sm text-muted">hábitos rotos esta semana</p>
+            </div>
+          </div>
+          {hs.broken.length > 0 && (
+            <ul className="mt-3 space-y-1">
+              {hs.broken.map((b) => (
+                <li key={b.name} className="flex justify-between gap-2 text-sm">
+                  <span className="truncate">{b.name}</span>
+                  <span className="text-red-500 shrink-0">{b.missed} {b.missed === 1 ? 'día' : 'días'} fallado{b.missed === 1 ? '' : 's'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      )}
 
       {/* Excusas */}
       <Card>

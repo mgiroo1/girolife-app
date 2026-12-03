@@ -9,13 +9,16 @@ import PeekingDictator from './components/PeekingDictator.jsx';
 import QuickCapture from './components/QuickCapture.jsx';
 import TodayPage from './pages/TodayPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
+import UniPage from './pages/UniPage.jsx';
+import HabitsPage from './pages/HabitsPage.jsx';
 import DictatorPage from './pages/DictatorPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ComingSoonPage from './pages/ComingSoonPage.jsx';
 import { cancelAll, syncNotifications } from './services/notifications.js';
+import { upcomingAssignments } from './lib/uni.js';
 
 export default function App() {
-  const { tasks, fixed, fixedLog, settings } = useStore();
+  const { tasks, fixed, fixedLog, assignments, settings } = useStore();
   const [tab, setTab] = useState('today');
   const [closeOpen, setCloseOpen] = useState(false);
 
@@ -49,16 +52,18 @@ export default function App() {
 
   // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
   useEffect(() => {
-    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog);
+    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog, upcomingAssignments(assignments, new Date()));
     else cancelAll();
-  }, [tasks, fixed, fixedLog, settings.notifications]);
+  }, [tasks, fixed, fixedLog, assignments, settings.notifications]);
 
   const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
   const openClose = () => setCloseOpen(true);
 
   let page;
-  if (tab === 'today') page = <TodayPage onCloseDay={openClose} />;
+  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} />;
   else if (tab === 'tasks') page = <TasksPage />;
+  else if (tab === 'uni') page = <UniPage />;
+  else if (tab === 'habits') page = <HabitsPage />;
   else if (tab === 'dictator') page = <DictatorPage onCloseDay={openClose} />;
   else if (tab === 'settings') page = <SettingsPage />;
   else page = <ComingSoonPage id={tab} />;

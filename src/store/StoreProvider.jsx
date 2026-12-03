@@ -43,6 +43,21 @@ const logEntry = (t, type, extra = {}) => ({
   ...extra,
 });
 
+const upsert = (list, item) =>
+  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? { ...x, ...item } : x)) : [...list, item];
+
+// Entrada del histórico del Dictador para una entrega vigilada (cuenta en la disciplina)
+const uniLogEntry = (s, x, type, extra = {}) => ({
+  id: uid(),
+  taskId: `as-${x.id}`,
+  title: `Entrega: ${x.name}`,
+  category: s.categories.some((c) => c.id === 'uni') ? 'uni' : null,
+  subcategory: null,
+  type,
+  at: new Date().toISOString(),
+  ...extra,
+});
+
 function reducer(s, a) {
   switch (a.type) {
     case 'ADD_INBOX':
@@ -215,6 +230,106 @@ function reducer(s, a) {
       };
     }
 
+    // --- Uni ---
+    case 'SUBJECT_SAVE':
+      return { ...s, subjects: upsert(s.subjects, a.subject) };
+    case 'SUBJECT_DELETE':
+      return {
+        ...s,
+        subjects: s.subjects.filter((x) => x.id !== a.id),
+        exams: s.exams.filter((x) => x.subjectId !== a.id),
+        assignments: s.assignments.filter((x) => x.subjectId !== a.id),
+        topics: s.topics.filter((x) => x.subjectId !== a.id),
+      };
+    case 'EXAM_SAVE':
+      return { ...s, exams: upsert(s.exams, a.exam) };
+    case 'EXAM_DELETE':
+      return { ...s, exams: s.exams.filter((x) => x.id !== a.id) };
+
+    case 'ASSIGN_SAVE': {
+      const prev = s.assignments.find((x) => x.id === a.assignment.id);
+      // Igual que los bloques fijos vigilados: no se piden cuentas de antes de activar la vigilancia
+      const trackedSince = a.assignment.track
+        ? prev?.track && prev.trackedSince
+          ? prev.trackedSince
+          : new Date().toISOString()
+        : null;
+      const next = {
+        ...(prev || { status: 'pending', dictator: null, logId: null }),
+        ...a.assignment,
+        track: !!a.assignment.track,
+        trackedSince,
+      };
+      // Si cambia la fecha límite de una entrega ya "fallada", vuelve a vigilarse
+      if (prev && prev.due !== next.due && next.dictator === 'failed') next.dictator = null;
+      return { ...s, assignments: upsert(s.assignments, next) };
+    }
+    case 'ASSIGN_DELETE':
+      return { ...s, assignments: s.assignments.filter((x) => x.id !== a.id) };
+    // Entregada (en el check-in o a mano). Si está vigilada, cuenta como cumplida para el Dictador.
+    case 'ASSIGN_DELIVER': {
+      const x = s.assignments.find((y) => y.id === a.id);
+      if (!x || x.status === 'delivered') return s;
+      const log = [...s.log];
+      let logId = x.logId;
+      if (x.track && !x.dictator) {
+        const entry = uniLogEntry(s, x, 'done', { firstTry: true });
+        log.push(entry);
+        logId = entry.id;
+      }
+      return {
+        ...s,
+        log,
+        assignments: s.assignments.map((y) =>
+          y.id === x.id ? { ...y, status: 'delivered', dictator: x.track ? y.dictator || 'ok' : y.dictator, logId } : y,
+        ),
+      };
+    }
+    case 'ASSIGN_UNDELIVER': {
+      const x = s.assignments.find((y) => y.id === a.id);
+      if (!x) return s;
+      return {
+        ...s,
+        log: x.dictator === 'ok' ? s.log.filter((l) => l.id !== x.logId) : s.log,
+        assignments: s.assignments.map((y) =>
+          y.id === x.id ? { ...y, status: 'pending', dictator: y.dictator === 'ok' ? null : y.dictator, logId: y.dictator === 'ok' ? null : y.logId } : y,
+        ),
+      };
+    }
+    // "No" en el check-in de una entrega vigilada: motivo y cuenta como fallo (queda pendiente, sin volver a preguntar)
+    case 'ASSIGN_FAIL': {
+      const x = s.assignments.find((y) => y.id === a.id);
+      if (!x || x.dictator) return s;
+      const entry = uniLogEntry(s, x, 'failed', { reason: a.reason });
+      return {
+        ...s,
+        log: [...s.log, entry],
+        assignments: s.assignments.map((y) => (y.id === x.id ? { ...y, dictator: 'failed', logId: entry.id } : y)),
+      };
+    }
+
+    case 'TOPIC_ADD':
+      return { ...s, topics: [...s.topics, ...a.topics] };
+    case 'TOPIC_SAVE':
+      return { ...s, topics: s.topics.map((t) => (t.id === a.id ? { ...t, ...a.patch } : t)) };
+    case 'TOPIC_DELETE':
+      return { ...s, topics: s.topics.filter((t) => t.id !== a.id) };
+
+    // --- Hábitos ---
+    case 'HABIT_SAVE':
+      return { ...s, habits: upsert(s.habits, a.habit) };
+    case 'HABIT_DELETE':
+      return { ...s, habits: s.habits.filter((h) => h.id !== a.id), habitLog: s.habitLog.filter((r) => r.habitId !== a.id) };
+    case 'HABIT_TOGGLE': {
+      const has = s.habitLog.some((r) => r.habitId === a.habitId && r.date === a.date);
+      return {
+        ...s,
+        habitLog: has
+          ? s.habitLog.filter((r) => !(r.habitId === a.habitId && r.date === a.date))
+          : [...s.habitLog, { habitId: a.habitId, date: a.date }],
+      };
+    }
+
     case 'SETTINGS':
       return { ...s, settings: { ...s.settings, ...a.patch } };
     case 'REPLACE':
@@ -259,6 +374,30 @@ export function StoreProvider({ children }) {
       saveSub: (catId, { id, label, color }) =>
         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
+      saveSubject: (subject) => dispatch({ type: 'SUBJECT_SAVE', subject: { ...subject, id: subject.id || uid() } }),
+      deleteSubject: (id) => dispatch({ type: 'SUBJECT_DELETE', id }),
+      saveExam: (exam) => dispatch({ type: 'EXAM_SAVE', exam: { ...exam, id: exam.id || uid() } }),
+      deleteExam: (id) => dispatch({ type: 'EXAM_DELETE', id }),
+      saveAssignment: (assignment) =>
+        dispatch({ type: 'ASSIGN_SAVE', assignment: { ...assignment, id: assignment.id || uid() } }),
+      deleteAssignment: (id) => dispatch({ type: 'ASSIGN_DELETE', id }),
+      deliverAssignment: (id) => dispatch({ type: 'ASSIGN_DELIVER', id }),
+      undeliverAssignment: (id) => dispatch({ type: 'ASSIGN_UNDELIVER', id }),
+      failAssignment: (id, reason) => dispatch({ type: 'ASSIGN_FAIL', id, reason }),
+      addTopics: (subjectId, names) =>
+        dispatch({
+          type: 'TOPIC_ADD',
+          topics: names.map((name) => ({ id: uid(), subjectId, name, level: 0 })),
+        }),
+      setTopic: (id, patch) => dispatch({ type: 'TOPIC_SAVE', id, patch }),
+      deleteTopic: (id) => dispatch({ type: 'TOPIC_DELETE', id }),
+      saveHabit: (habit) =>
+        dispatch({
+          type: 'HABIT_SAVE',
+          habit: { ...habit, id: habit.id || uid(), createdAt: habit.createdAt || new Date().toISOString() },
+        }),
+      deleteHabit: (id) => dispatch({ type: 'HABIT_DELETE', id }),
+      toggleHabit: (habitId, date) => dispatch({ type: 'HABIT_TOGGLE', habitId, date }),
       setSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
       replaceAll: (next) => dispatch({ type: 'REPLACE', state: next }),
       reset: () => dispatch({ type: 'RESET' }),
@@ -268,7 +407,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

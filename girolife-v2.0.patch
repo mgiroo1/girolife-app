@@ -1,0 +1,1965 @@
+diff --git a/package.json b/package.json
+index ad8cb1c..d5d4c65 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "1.4.0",
++  "version": "2.0.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/App.jsx b/src/App.jsx
+index f04d76b..0ff8f2f 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -9,13 +9,16 @@ import PeekingDictator from './components/PeekingDictator.jsx';
+ import QuickCapture from './components/QuickCapture.jsx';
+ import TodayPage from './pages/TodayPage.jsx';
+ import TasksPage from './pages/TasksPage.jsx';
++import UniPage from './pages/UniPage.jsx';
++import HabitsPage from './pages/HabitsPage.jsx';
+ import DictatorPage from './pages/DictatorPage.jsx';
+ import SettingsPage from './pages/SettingsPage.jsx';
+ import ComingSoonPage from './pages/ComingSoonPage.jsx';
+ import { cancelAll, syncNotifications } from './services/notifications.js';
++import { upcomingAssignments } from './lib/uni.js';
+ 
+ export default function App() {
+-  const { tasks, fixed, fixedLog, settings } = useStore();
++  const { tasks, fixed, fixedLog, assignments, settings } = useStore();
+   const [tab, setTab] = useState('today');
+   const [closeOpen, setCloseOpen] = useState(false);
+ 
+@@ -49,16 +52,18 @@ export default function App() {
+ 
+   // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
+   useEffect(() => {
+-    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog);
++    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog, upcomingAssignments(assignments, new Date()));
+     else cancelAll();
+-  }, [tasks, fixed, fixedLog, settings.notifications]);
++  }, [tasks, fixed, fixedLog, assignments, settings.notifications]);
+ 
+   const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
+   const openClose = () => setCloseOpen(true);
+ 
+   let page;
+-  if (tab === 'today') page = <TodayPage onCloseDay={openClose} />;
++  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} />;
+   else if (tab === 'tasks') page = <TasksPage />;
++  else if (tab === 'uni') page = <UniPage />;
++  else if (tab === 'habits') page = <HabitsPage />;
+   else if (tab === 'dictator') page = <DictatorPage onCloseDay={openClose} />;
+   else if (tab === 'settings') page = <SettingsPage />;
+   else page = <ComingSoonPage id={tab} />;
+diff --git a/src/components/CalendarView.jsx b/src/components/CalendarView.jsx
+index f08c1e8..9f3700f 100644
+--- a/src/components/CalendarView.jsx
++++ b/src/components/CalendarView.jsx
+@@ -1,7 +1,7 @@
+ import { useEffect, useRef } from 'react';
+-import { Check, Repeat } from 'lucide-react';
++import { Check, GraduationCap, Repeat } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+-import { resolveCat } from '../lib/categories.js';
++import { PALETTE, resolveCat } from '../lib/categories.js';
+ import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
+ import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+ import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
+@@ -42,12 +42,12 @@ function layoutDay(items) {
+   return out;
+ }
+ 
+-function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
++function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed }) {
+   const { categories } = useStore();
+   const isToday = isSameDay(date, now);
+   const fx = fixedOnDay(fixed, date);
+   const items = layoutDay(
+-    tasks
++    [...tasks, ...events]
+       .filter((t) => isSameDay(new Date(t.start), date))
+       .map((t) => {
+         const s = minutesOfDay(new Date(t.start));
+@@ -109,6 +109,32 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
+       })}
+ 
+       {items.map(({ t, s, e, lane, lanes }) => {
++        if (t.isEvent) {
++          const p = PALETTE[t.subject?.color] || PALETTE.slate;
++          return (
++            <div
++              key={t.id}
++              onClick={(ev) => ev.stopPropagation()}
++              title={t.title}
++              className={`absolute rounded-md border-2 px-1.5 py-0.5 overflow-hidden text-[11px] leading-tight ${p.block} ${
++                t.done ? 'opacity-50' : ''
++              }`}
++              style={{
++                top: (s / 60) * HOUR_H + 1,
++                height: Math.max(((e - s) / 60) * HOUR_H - 2, 20),
++                left: `calc(${(lane / lanes) * 100}% + 1px)`,
++                width: `calc(${100 / lanes}% - 2px)`,
++              }}
++            >
++              <span className={`font-semibold block truncate ${t.done ? 'line-through' : ''}`}>
++                <GraduationCap size={10} className="inline mr-0.5" />
++                {t.subject ? `${t.subject.code} · ` : ''}
++                {t.title}
++              </span>
++              <span className="text-muted">{fmtTime(t.start)}</span>
++            </div>
++          );
++        }
+         const cat = resolveCat(categories, t.category, t.subcategory);
+         const done = t.status === 'done';
+         const overdue = !done && endOf(t) <= now;
+@@ -141,7 +167,7 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
+   );
+ }
+ 
+-export default function CalendarView({ tasks, fixed = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
++export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
+   const days =
+     mode === 'week'
+       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
+@@ -200,6 +226,7 @@ export default function CalendarView({ tasks, fixed = [], mode, anchor, now, onS
+                 date={d}
+                 tasks={tasks}
+                 fixed={fixed}
++                events={events}
+                 now={now}
+                 onSlot={onSlot}
+                 onTask={onTask}
+diff --git a/src/components/CheckInCard.jsx b/src/components/CheckInCard.jsx
+index fb4850f..588991b 100644
+--- a/src/components/CheckInCard.jsx
++++ b/src/components/CheckInCard.jsx
+@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { overdueTasks } from '../lib/selectors.js';
+ import { overdueFixed } from '../lib/fixed.js';
++import { overdueAssignments } from '../lib/uni.js';
+ import { REASONS } from '../lib/constants.js';
+ import { addDays, endOf, fmtDay, fmtTime, isSameDay } from '../lib/dates.js';
+ import DictatorMascot from './DictatorMascot.jsx';
+@@ -15,6 +16,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+   const [step, setStep] = useState('ask'); // ask | reason
+   const [reason, setReason] = useState(null);
+   const isFixed = item.kind === 'fixed';
++  const isAssign = item.kind === 'assignment';
+   // «para hoy / ayer / el miércoles a las 20:00h»
+   const startD = new Date(item.start);
+   const day = isSameDay(startD, new Date())
+@@ -24,7 +26,12 @@ function Ask({ item, extra, onEngage, onHide }) {
+       : `el ${fmtDay(startD, { weekday: 'long' })}`;
+   const when = `${day} a las ${fmtTime(startD)}h`;
+ 
+-  const yes = () => (isFixed ? actions.completeFixed(item.fixedId, item.dateKey) : actions.completeTask(item.id));
++  const yes = () =>
++    isFixed
++      ? actions.completeFixed(item.fixedId, item.dateKey)
++      : isAssign
++        ? actions.deliverAssignment(item.assignmentId)
++        : actions.completeTask(item.id);
+ 
+   return (
+     <div className="rounded-2xl border border-red-500/60 bg-surface shadow-lg shadow-red-900/20 p-4">
+@@ -34,9 +41,12 @@ function Ask({ item, extra, onEngage, onHide }) {
+           <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">
+             El Dictador exige respuesta{extra > 0 ? ` · +${extra} más` : ''}
+           </p>
+-          <p className="font-semibold text-base leading-snug break-words">¿Has hecho «{item.title}»?</p>
++          <p className="font-semibold text-base leading-snug break-words">
++            {isAssign ? `¿Has entregado «${item.title}»?` : `¿Has hecho «${item.title}»?`}
++          </p>
+           <p className="text-xs text-muted">
+-            {isFixed ? 'Horario fijo · ' : ''}Estaba prevista para {when}
++            {isFixed ? 'Horario fijo · ' : isAssign ? 'Entrega · ' : ''}
++            {isAssign ? 'Vencía' : 'Estaba prevista para'} {when}
+           </p>
+         </div>
+         <button
+@@ -80,6 +90,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+                 onClick={() => {
+                   // Bloque fijo: el motivo basta (no se mueve ni se borra). Tarea: se elige después qué hacer.
+                   if (isFixed) actions.failFixed(item.fixedId, item.dateKey, r);
++                  else if (isAssign) actions.failAssignment(item.assignmentId, r);
+                   else setReason(r);
+                 }}
+               >
+@@ -87,7 +98,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+               </Chip>
+             ))}
+           </div>
+-          {!isFixed && reason && (
++          {!isFixed && !isAssign && reason && (
+             <div className="grid grid-cols-2 gap-2">
+               <button
+                 onClick={() => actions.failTask(item.id, reason, 'move')}
+@@ -111,7 +122,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+ 
+ // Pendientes de respuesta: tareas vencidas + bloques fijos vigilados que ya terminaron
+ export function useCheckIns() {
+-  const { tasks, fixed, fixedLog } = useStore();
++  const { tasks, fixed, fixedLog, assignments, subjects } = useStore();
+   const now = useNow(15000);
+   return [
+     ...overdueTasks(tasks, now).map((t) => ({
+@@ -122,6 +133,7 @@ export function useCheckIns() {
+       end: endOf(t).toISOString(),
+     })),
+     ...overdueFixed(fixed, fixedLog, now),
++    ...overdueAssignments(assignments, subjects, now),
+   ].sort((a, b) => new Date(a.end) - new Date(b.end));
+ }
+ 
+diff --git a/src/components/GradeSummary.jsx b/src/components/GradeSummary.jsx
+new file mode 100644
+index 0000000..f4d61ba
+--- /dev/null
++++ b/src/components/GradeSummary.jsx
+@@ -0,0 +1,43 @@
++import { AlertTriangle } from 'lucide-react';
++import { fmtNum, needText, subjectSummary } from '../lib/uni.js';
++
++const NEED_TONE = {
++  passed: 'text-emerald-500',
++  need: 'text-amber-500',
++  impossible: 'text-red-500',
++  failed: 'text-red-500',
++  minFail: 'text-red-500',
++  nodata: 'text-muted',
++};
++
++// Nota media ponderada, % evaluado, alerta de mínima y nota necesaria para el 5.
++export default function GradeSummary({ exams, assignments, compact = false }) {
++  const s = subjectSummary(exams, assignments);
++  return (
++    <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
++      <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
++        <div>
++          <span className={`${compact ? 'text-xl' : 'text-3xl'} font-bold tabular-nums`}>
++            {s.average == null ? '—' : fmtNum(s.average)}
++          </span>
++          <span className="text-xs text-muted ml-1">media ponderada</span>
++        </div>
++        <span className="text-xs text-muted tabular-nums">{fmtNum(s.evaluated)}% evaluado</span>
++      </div>
++      <div className="h-1.5 rounded-full bg-raised overflow-hidden">
++        <div className="h-full rounded-full bg-red-500" style={{ width: `${s.evaluated}%` }} />
++      </div>
++      {s.failedMins.length > 0 && (
++        <div className="flex items-start gap-1.5 rounded-lg border border-red-500/60 bg-red-500/10 px-2.5 py-1.5 text-xs font-semibold text-red-500">
++          <AlertTriangle size={14} className="shrink-0 mt-px" />
++          <span>
++            Suspenso por mínima en {s.failedMins.map((x) => `${x.name} (${fmtNum(x.grade)} < ${fmtNum(x.minGrade)})`).join(', ')}
++          </span>
++        </div>
++      )}
++      {!(s.need.state === 'minFail') && (
++        <p className={`text-xs ${NEED_TONE[s.need.state]}`}>{needText(s)}</p>
++      )}
++    </div>
++  );
++}
+diff --git a/src/components/Nav.jsx b/src/components/Nav.jsx
+index 4f4e595..8898a6b 100644
+--- a/src/components/Nav.jsx
++++ b/src/components/Nav.jsx
+@@ -14,8 +14,8 @@ export const NAV_ITEMS = [
+   { id: 'today', label: 'Hoy', icon: CalendarDays },
+   { id: 'tasks', label: 'Tareas', icon: ListChecks },
+   { id: 'dictator', label: 'Dictador', icon: Gavel },
+-  { id: 'uni', label: 'Uni', icon: GraduationCap, soon: true },
+-  { id: 'habits', label: 'Hábitos', icon: Repeat, soon: true },
++  { id: 'uni', label: 'Uni', icon: GraduationCap },
++  { id: 'habits', label: 'Hábitos', icon: Repeat },
+   { id: 'gym', label: 'Gym', icon: Dumbbell, soon: true },
+   { id: 'social', label: 'Social', icon: Users, soon: true },
+ ];
+diff --git a/src/components/ScheduleView.jsx b/src/components/ScheduleView.jsx
+index 271e472..7b1420e 100644
+--- a/src/components/ScheduleView.jsx
++++ b/src/components/ScheduleView.jsx
+@@ -1,6 +1,8 @@
+ import { useMemo, useState } from 'react';
+ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+ import { addDays, fmtDay, startOfDay, startOfWeek } from '../lib/dates.js';
++import { useStore } from '../store/StoreProvider.jsx';
++import { calendarEvents } from '../lib/uni.js';
+ import CalendarView from './CalendarView.jsx';
+ import { Segmented } from './ui.jsx';
+ import { CategoryFilter, isHidden } from './CategoryUI.jsx';
+@@ -8,7 +10,13 @@ import { CategoryFilter, isHidden } from './CategoryUI.jsx';
+ // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
+ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
+   const [mode, setMode] = useState('day');
++  const { subjects, exams, assignments } = useStore();
+   const [hidden, setHidden] = useState([]);
++  // Exámenes y entregas viven en la categoría Uni: se ocultan con su filtro
++  const events = useMemo(
++    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments)),
++    [subjects, exams, assignments, hidden],
++  );
+ 
+   const visible = useMemo(
+     () =>
+@@ -65,6 +73,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
+         <CalendarView
+           tasks={visible}
+           fixed={fixed.filter((f) => !isHidden(hidden, f))}
++          events={events}
+           mode={mode}
+           anchor={anchor}
+           now={now}
+diff --git a/src/components/SubjectEditor.jsx b/src/components/SubjectEditor.jsx
+new file mode 100644
+index 0000000..5754383
+--- /dev/null
++++ b/src/components/SubjectEditor.jsx
+@@ -0,0 +1,80 @@
++import { useState } from 'react';
++import { Check, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
++import { ConfirmButton, Field, Modal, inputCls } from './ui.jsx';
++
++export const subjectPalette = (s) => PALETTE[s?.color] || PALETTE.slate;
++
++export function SubjectEditor({ subject, onClose, onSaved }) {
++  const { actions } = useStore();
++  const [name, setName] = useState(subject?.name || '');
++  const [code, setCode] = useState(subject?.code || '');
++  const [color, setColor] = useState(subject?.color || 'sky');
++  const valid = name.trim() && code.trim();
++  const save = () => {
++    if (!valid) return;
++    actions.saveSubject({ id: subject?.id, name: name.trim(), code: code.trim().toUpperCase().slice(0, 5), color });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title={subject ? 'Editar asignatura' : 'Nueva asignatura'}>
++      <div className="space-y-4">
++        <Field label="Nombre">
++          <input value={name} onChange={(e) => setName(e.target.value)} placeholder="Antropología" className={inputCls} />
++        </Field>
++        <Field label="Siglas (máx. 5)">
++          <input
++            value={code}
++            maxLength={5}
++            onChange={(e) => setCode(e.target.value.toUpperCase())}
++            placeholder="ANT"
++            className={inputCls}
++          />
++        </Field>
++        <Field label="Color">
++          <div className="flex flex-wrap gap-2">
++            {PALETTE_KEYS.map((k) => (
++              <button
++                key={k}
++                type="button"
++                onClick={() => setColor(k)}
++                aria-label={PALETTE[k].name}
++                className={`h-8 w-8 rounded-full ${PALETTE[k].dot} flex items-center justify-center ${
++                  color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
++                }`}
++              >
++                {color === k && <Check size={15} className="text-white" />}
++              </button>
++            ))}
++          </div>
++        </Field>
++      </div>
++      <div className="flex items-center gap-2 mt-6">
++        <button
++          onClick={save}
++          disabled={!valid}
++          className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40"
++        >
++          Guardar
++        </button>
++        {subject && (
++          <ConfirmButton
++            icon={<Trash2 size={16} />}
++            confirmLabel="¿Borrar todo?"
++            onConfirm={() => {
++              actions.deleteSubject(subject.id);
++              onClose();
++              onSaved?.('deleted');
++            }}
++          >
++            Borrar
++          </ConfirmButton>
++        )}
++      </div>
++      {subject && (
++        <p className="text-xs text-muted mt-3">Borrar una asignatura elimina también sus exámenes, entregas y temario.</p>
++      )}
++    </Modal>
++  );
++}
+diff --git a/src/components/SubjectView.jsx b/src/components/SubjectView.jsx
+new file mode 100644
+index 0000000..2a1ee7a
+--- /dev/null
++++ b/src/components/SubjectView.jsx
+@@ -0,0 +1,420 @@
++import { useMemo, useState } from 'react';
++import { Check, ChevronLeft, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { uid } from '../services/storage.js';
++import { fromLocalInput, fmtDay, fmtTime, toLocalInput } from '../lib/dates.js';
++import { countdown, fmtNum, parseNum } from '../lib/uni.js';
++import GradeSummary from './GradeSummary.jsx';
++import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
++import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
++
++const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
++const inRange = (n, lo, hi) => n == null || (n >= lo && n <= hi);
++
++// ---------- Exámenes ----------
++function ExamEditor({ subject, exam, onClose }) {
++  const { actions } = useStore();
++  const [d, setD] = useState(() => ({
++    name: exam?.name || '',
++    date: toLocalInput(exam?.date) || '',
++    weight: exam?.weight != null ? String(exam.weight) : '',
++    minGrade: exam?.minGrade != null ? String(exam.minGrade) : '',
++    grade: exam?.grade != null ? String(exam.grade) : '',
++  }));
++  const set = (p) => setD((x) => ({ ...x, ...p }));
++  const w = parseNum(d.weight);
++  const m = parseNum(d.minGrade);
++  const g = parseNum(d.grade);
++  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
++  const save = () => {
++    if (!valid) return;
++    actions.saveExam({
++      id: exam?.id,
++      subjectId: subject.id,
++      name: d.name.trim(),
++      date: fromLocalInput(d.date),
++      weight: w,
++      minGrade: m,
++      grade: g,
++    });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title={exam ? 'Editar examen' : 'Nuevo examen'}>
++      <div className="space-y-4">
++        <Field label="Nombre">
++          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Parcial 1" className={inputCls} />
++        </Field>
++        <Field label="Fecha y hora">
++          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
++        </Field>
++        <div className="grid grid-cols-2 gap-3">
++          <Field label="Peso (%)">
++            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="30" className={inputCls} />
++          </Field>
++          <Field label="Mínima (opcional)">
++            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
++          </Field>
++        </div>
++        <Field label="Nota obtenida (0–10, cuando salga)">
++          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
++        </Field>
++      </div>
++      <div className="flex items-center gap-2 mt-6">
++        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
++          Guardar
++        </button>
++        {exam && (
++          <ConfirmButton
++            icon={<Trash2 size={16} />}
++            onConfirm={() => {
++              actions.deleteExam(exam.id);
++              onClose();
++            }}
++          >
++            Borrar
++          </ConfirmButton>
++        )}
++      </div>
++      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
++    </Modal>
++  );
++}
++
++function ExamsTab({ subject }) {
++  const { exams } = useStore();
++  const now = useNow(60000);
++  const [editor, setEditor] = useState(null);
++  const list = useMemo(
++    () => exams.filter((e) => e.subjectId === subject.id).sort((a, b) => new Date(a.date) - new Date(b.date)),
++    [exams, subject.id],
++  );
++  return (
++    <div className="space-y-3">
++      <button
++        onClick={() => setEditor({ exam: null, key: Date.now() })}
++        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
++      >
++        <Plus size={15} /> Examen
++      </button>
++      {list.length ? (
++        <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
++          {list.map((e) => {
++            const low = e.grade != null && e.minGrade != null && e.grade < e.minGrade;
++            return (
++              <li key={e.id}>
++                <button onClick={() => setEditor({ exam: e, key: e.id })} className="w-full text-left px-4 py-3 flex items-center gap-3">
++                  <div className="flex-1 min-w-0">
++                    <div className="text-sm font-medium truncate">{e.name}</div>
++                    <div className="text-xs text-muted">
++                      {when(e.date)}
++                      {e.weight != null ? ` · ${fmtNum(e.weight)}%` : ''}
++                      {e.minGrade != null ? ` · mín. ${fmtNum(e.minGrade)}` : ''}
++                    </div>
++                  </div>
++                  {e.grade != null ? (
++                    <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>
++                      {fmtNum(e.grade)}
++                    </span>
++                  ) : (
++                    <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">
++                      {countdown(e.date, now)}
++                    </span>
++                  )}
++                </button>
++              </li>
++            );
++          })}
++        </ul>
++      ) : (
++        <p className="text-sm text-muted">Sin exámenes. Añade el primero.</p>
++      )}
++      {editor && <ExamEditor key={editor.key} subject={subject} exam={editor.exam} onClose={() => setEditor(null)} />}
++    </div>
++  );
++}
++
++// ---------- Entregas / prácticas ----------
++function AssignmentEditor({ subject, item, onClose }) {
++  const { actions } = useStore();
++  const [d, setD] = useState(() => ({
++    name: item?.name || '',
++    due: toLocalInput(item?.due) || '',
++    weight: item?.weight != null ? String(item.weight) : '',
++    minGrade: item?.minGrade != null ? String(item.minGrade) : '',
++    grade: item?.grade != null ? String(item.grade) : '',
++    delivered: item?.status === 'delivered',
++    track: !!item?.track,
++  }));
++  const set = (p) => setD((x) => ({ ...x, ...p }));
++  const w = parseNum(d.weight);
++  const m = parseNum(d.minGrade);
++  const g = parseNum(d.grade);
++  const valid = d.name.trim() && d.due && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
++  const save = () => {
++    if (!valid) return;
++    const id = item?.id || uid();
++    actions.saveAssignment({
++      id,
++      subjectId: subject.id,
++      name: d.name.trim(),
++      due: fromLocalInput(d.due),
++      weight: w,
++      minGrade: m,
++      grade: g,
++      track: d.track,
++    });
++    const was = item?.status === 'delivered';
++    if (d.delivered && !was) actions.deliverAssignment(id);
++    if (!d.delivered && was) actions.undeliverAssignment(id);
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title={item ? 'Editar entrega' : 'Nueva entrega'}>
++      <div className="space-y-4">
++        <Field label="Nombre">
++          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 2" className={inputCls} />
++        </Field>
++        <Field label="Fecha y hora límite">
++          <input type="datetime-local" value={d.due} onChange={(e) => set({ due: e.target.value })} className={inputCls} />
++        </Field>
++        <div className="grid grid-cols-2 gap-3">
++          <Field label="Peso % (opcional)">
++            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
++          </Field>
++          <Field label="Mínima (opcional)">
++            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
++          </Field>
++        </div>
++        <Field label="Nota obtenida (0–10, opcional)">
++          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
++        </Field>
++        <Switch checked={d.delivered} onChange={(v) => set({ delivered: v })} label="Entregada" desc="Marca la entrega como hecha." />
++        <Switch
++          checked={d.track}
++          onChange={(v) => set({ track: v })}
++          label="Vigilada por el Dictador"
++          desc="Si pasa la hora límite sin entregarla, te pedirá cuentas y cuenta para tu disciplina."
++        />
++      </div>
++      <div className="flex items-center gap-2 mt-6">
++        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
++          Guardar
++        </button>
++        {item && (
++          <ConfirmButton
++            icon={<Trash2 size={16} />}
++            onConfirm={() => {
++              actions.deleteAssignment(item.id);
++              onClose();
++            }}
++          >
++            Borrar
++          </ConfirmButton>
++        )}
++      </div>
++      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha límite. Peso 0–100 y notas 0–10.</p>}
++    </Modal>
++  );
++}
++
++function AssignmentsTab({ subject }) {
++  const { assignments, actions } = useStore();
++  const now = useNow(60000);
++  const [editor, setEditor] = useState(null);
++  const list = useMemo(
++    () =>
++      assignments
++        .filter((a) => a.subjectId === subject.id)
++        .sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || new Date(a.due) - new Date(b.due)),
++    [assignments, subject.id],
++  );
++  return (
++    <div className="space-y-3">
++      <button
++        onClick={() => setEditor({ item: null, key: Date.now() })}
++        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
++      >
++        <Plus size={15} /> Entrega
++      </button>
++      {list.length ? (
++        <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
++          {list.map((a) => {
++            const done = a.status === 'delivered';
++            const overdue = !done && new Date(a.due) <= now;
++            const low = a.grade != null && a.minGrade != null && a.grade < a.minGrade;
++            return (
++              <li key={a.id} className="flex items-center gap-3 px-4 py-3">
++                <button
++                  onClick={() => (done ? actions.undeliverAssignment(a.id) : actions.deliverAssignment(a.id))}
++                  aria-label={done ? 'Marcar pendiente' : 'Marcar entregada'}
++                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
++                    done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
++                  }`}
++                >
++                  {done && <Check size={14} />}
++                </button>
++                <button onClick={() => setEditor({ item: a, key: a.id })} className="flex-1 min-w-0 text-left">
++                  <div className={`text-sm font-medium truncate ${done ? 'line-through text-muted' : ''}`}>{a.name}</div>
++                  <div className="text-xs text-muted flex flex-wrap items-center gap-x-2">
++                    <span>{when(a.due)}</span>
++                    {a.weight != null && <span>{fmtNum(a.weight)}%</span>}
++                    {a.minGrade != null && <span>mín. {fmtNum(a.minGrade)}</span>}
++                    {a.track && (
++                      <span className="inline-flex items-center gap-0.5 text-red-500">
++                        <ShieldAlert size={12} /> vigilada
++                      </span>
++                    )}
++                  </div>
++                </button>
++                {a.grade != null ? (
++                  <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>{fmtNum(a.grade)}</span>
++                ) : done ? null : (
++                  <span className={`text-xs rounded-full border px-2 py-1 whitespace-nowrap ${overdue ? 'border-red-500 text-red-500' : 'border-line text-muted'}`}>
++                    {overdue ? 'Vencida' : countdown(a.due, now)}
++                  </span>
++                )}
++              </li>
++            );
++          })}
++        </ul>
++      ) : (
++        <p className="text-sm text-muted">Sin entregas. Añade la primera.</p>
++      )}
++      {editor && <AssignmentEditor key={editor.key} subject={subject} item={editor.item} onClose={() => setEditor(null)} />}
++    </div>
++  );
++}
++
++// ---------- Temario ----------
++const LEVELS = [
++  { v: 0, l: 'Sin empezar', on: 'bg-raised text-ink border-ink/40' },
++  { v: 1, l: 'Estudiado', on: 'bg-amber-500/20 text-amber-500 border-amber-500/60' },
++  { v: 2, l: 'Dominado', on: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/60' },
++];
++
++export const topicProgress = (topics) =>
++  topics.length ? Math.round((topics.reduce((s, t) => s + t.level / 2, 0) / topics.length) * 100) : 0;
++
++function TopicsTab({ subject }) {
++  const { topics, actions } = useStore();
++  const [name, setName] = useState('');
++  const list = topics.filter((t) => t.subjectId === subject.id);
++  const pct = topicProgress(list);
++  const add = () => {
++    // Se pueden pegar varios temas separados por saltos de línea o punto y coma
++    const names = name.split(/[\n;]+/).map((x) => x.trim()).filter(Boolean);
++    if (!names.length) return;
++    actions.addTopics(subject.id, names);
++    setName('');
++  };
++  return (
++    <div className="space-y-3">
++      <div className="rounded-2xl border border-line bg-surface p-4">
++        <div className="flex items-end justify-between mb-2">
++          <span className="text-sm font-semibold">Progreso del temario</span>
++          <span className="text-2xl font-bold tabular-nums">{pct}%</span>
++        </div>
++        <div className="h-2.5 rounded-full bg-raised overflow-hidden">
++          <div className="h-full rounded-full bg-red-500" style={{ width: `${pct}%` }} />
++        </div>
++        <p className="text-xs text-muted mt-2">
++          {list.filter((t) => t.level === 2).length} dominados · {list.filter((t) => t.level === 1).length} estudiados ·{' '}
++          {list.filter((t) => t.level === 0).length} sin empezar
++        </p>
++      </div>
++
++      <div className="flex gap-2">
++        <input
++          value={name}
++          onChange={(e) => setName(e.target.value)}
++          onKeyDown={(e) => e.key === 'Enter' && add()}
++          placeholder="Tema nuevo (varios con «;»)"
++          className={inputCls}
++        />
++        <button onClick={add} aria-label="Añadir tema" className="shrink-0 rounded-xl bg-red-600 text-white px-3">
++          <Plus size={18} />
++        </button>
++      </div>
++
++      {list.length ? (
++        <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
++          {list.map((t) => (
++            <li key={t.id} className="px-4 py-3 space-y-2">
++              <div className="flex items-center gap-2">
++                <span className="flex-1 min-w-0 text-sm font-medium break-words">{t.name}</span>
++                <ConfirmButton
++                  icon={<Trash2 size={13} />}
++                  confirmLabel="¿Borrar?"
++                  onConfirm={() => actions.deleteTopic(t.id)}
++                  className="!px-2 !py-1.5"
++                >
++                  <span className="sr-only">Borrar {t.name}</span>
++                </ConfirmButton>
++              </div>
++              <div className="grid grid-cols-3 gap-1.5">
++                {LEVELS.map((l) => (
++                  <button
++                    key={l.v}
++                    onClick={() => actions.setTopic(t.id, { level: l.v })}
++                    className={`rounded-lg border py-1.5 text-xs ${t.level === l.v ? l.on : 'border-line text-muted'}`}
++                  >
++                    {l.l}
++                  </button>
++                ))}
++              </div>
++            </li>
++          ))}
++        </ul>
++      ) : (
++        <p className="text-sm text-muted">Sin temas. Añade los de la asignatura para seguir tu progreso.</p>
++      )}
++    </div>
++  );
++}
++
++// ---------- Vista de asignatura ----------
++export default function SubjectView({ subject, onBack }) {
++  const { exams, assignments } = useStore();
++  const [tab, setTab] = useState('exams');
++  const [editing, setEditing] = useState(false);
++  const p = subjectPalette(subject);
++  const ex = exams.filter((x) => x.subjectId === subject.id);
++  const as = assignments.filter((x) => x.subjectId === subject.id);
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center gap-2">
++        <button onClick={onBack} aria-label="Volver a Uni" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
++          <ChevronLeft size={22} />
++        </button>
++        <span className={`rounded-lg border px-2 py-1 text-xs font-bold tracking-wider ${p.chip}`}>{subject.code}</span>
++        <h1 className="flex-1 min-w-0 text-xl font-semibold truncate">{subject.name}</h1>
++        <button onClick={() => setEditing(true)} aria-label="Editar asignatura" className="p-2 rounded-lg text-muted hover:text-ink">
++          <Pencil size={17} />
++        </button>
++      </div>
++
++      <div className="rounded-2xl border border-line bg-surface p-4">
++        <GradeSummary exams={ex} assignments={as} />
++      </div>
++
++      <Segmented
++        value={tab}
++        onChange={setTab}
++        options={[
++          { v: 'exams', l: 'Exámenes' },
++          { v: 'assignments', l: 'Entregas' },
++          { v: 'topics', l: 'Temario' },
++        ]}
++      />
++
++      {tab === 'exams' && <ExamsTab subject={subject} />}
++      {tab === 'assignments' && <AssignmentsTab subject={subject} />}
++      {tab === 'topics' && <TopicsTab subject={subject} />}
++
++      {editing && <SubjectEditor subject={subject} onClose={() => setEditing(false)} onSaved={(k) => k === 'deleted' && onBack()} />}
++    </div>
++  );
++}
+diff --git a/src/components/UpcomingUni.jsx b/src/components/UpcomingUni.jsx
+new file mode 100644
+index 0000000..a76a4ad
+--- /dev/null
++++ b/src/components/UpcomingUni.jsx
+@@ -0,0 +1,40 @@
++import { GraduationCap } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { countdown, upcomingUni } from '../lib/uni.js';
++import { PALETTE } from '../lib/categories.js';
++
++// Bloque compacto de «Hoy»: exámenes y entregas de los próximos 7 días con cuenta atrás.
++export default function UpcomingUni({ now, onOpen }) {
++  const { subjects, exams, assignments } = useStore();
++  const list = upcomingUni(subjects, exams, assignments, now, 7);
++  if (!list.length) return null;
++  return (
++    <button
++      onClick={onOpen}
++      className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 space-y-1.5 active:scale-[0.99] transition-transform"
++    >
++      <h2 className="text-[11px] uppercase tracking-wider text-muted flex items-center gap-1.5">
++        <GraduationCap size={12} /> Uni · próximos 7 días
++      </h2>
++      <ul className="space-y-1">
++        {list.map((x) => {
++          const p = PALETTE[x.subject?.color] || PALETTE.slate;
++          const urgent = x.overdue || countdown(x.at, now) === 'hoy' || countdown(x.at, now) === 'mañana';
++          return (
++            <li key={x.key} className="flex items-center gap-2 text-sm">
++              {x.subject && (
++                <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>
++              )}
++              <span className="flex-1 min-w-0 truncate">
++                {x.kind === 'exam' ? 'Examen' : 'Entrega'} {x.name}
++              </span>
++              <span className={`text-xs whitespace-nowrap ${urgent ? 'text-red-500 font-semibold' : 'text-muted'}`}>
++                {x.overdue ? 'vencida' : countdown(x.at, now)}
++              </span>
++            </li>
++          );
++        })}
++      </ul>
++    </button>
++  );
++}
+diff --git a/src/lib/habits.js b/src/lib/habits.js
+new file mode 100644
+index 0000000..00a60b5
+--- /dev/null
++++ b/src/lib/habits.js
+@@ -0,0 +1,71 @@
++// Lógica pura de hábitos. Días: 0 = lunes … 6 = domingo (igual que el horario fijo).
++import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
++import { dayIndex } from './fixed.js';
++
++export const ALL_DAYS = [0, 1, 2, 3, 4, 5, 6];
++
++export const isDue = (h, date) => h.days.includes(dayIndex(date));
++export const isDone = (log, habitId, date) => {
++  const k = typeof date === 'string' ? date : localDateStamp(date);
++  return log.some((r) => r.habitId === habitId && r.date === k);
++};
++const createdDay = (h) => startOfDay(h.createdAt || 0);
++
++// Racha actual: días seguidos cumplidos (los días que no tocan se saltan; hoy pendiente no la rompe)
++export function currentStreak(h, log, now) {
++  const today = startOfDay(now);
++  const first = createdDay(h);
++  let n = 0;
++  for (let i = 0; i < 800; i++) {
++    const d = addDays(today, -i);
++    if (d < first && !isDone(log, h.id, d)) break;
++    if (!isDue(h, d)) {
++      if (isDone(log, h.id, d)) n += 1; // hecho en un día que no tocaba: suma igual
++      continue;
++    }
++    if (isDone(log, h.id, d)) n += 1;
++    else if (i === 0) continue;
++    else break;
++  }
++  return n;
++}
++
++// Mejor racha histórica
++export function bestStreak(h, log, now) {
++  const first = createdDay(h);
++  const today = startOfDay(now);
++  let best = 0;
++  let run = 0;
++  for (let d = new Date(first); d <= today; d = addDays(d, 1)) {
++    const done = isDone(log, h.id, d);
++    if (done) {
++      run += 1;
++      best = Math.max(best, run);
++    } else if (isDue(h, d) && d < today) run = 0;
++  }
++  return best;
++}
++
++// Días que tocaban esta semana (lunes a ayer) y no se cumplieron
++export function missedThisWeek(h, log, now) {
++  const today = startOfDay(now);
++  const first = createdDay(h);
++  const out = [];
++  for (let d = startOfWeek(now); d < today; d = addDays(d, 1)) {
++    if (d >= first && isDue(h, d) && !isDone(log, h.id, d)) out.push(d);
++  }
++  return out;
++}
++
++// Resumen para el Dictador
++export function habitsSummary(habits, log, now) {
++  const rows = habits.map((h) => ({ h, streak: currentStreak(h, log, now), missed: missedThisWeek(h, log, now) }));
++  const best = rows.reduce((b, r) => (r.streak > (b?.streak ?? 0) ? r : b), null);
++  const broken = rows.filter((r) => r.missed.length > 0);
++  return {
++    count: habits.length,
++    best: best ? { name: best.h.name, streak: best.streak } : null,
++    broken: broken.map((r) => ({ name: r.h.name, missed: r.missed.length, streak: r.streak })),
++    streaks7: rows.filter((r) => r.streak >= 7).map((r) => ({ name: r.h.name, streak: r.streak })),
++  };
++}
+diff --git a/src/lib/seed.js b/src/lib/seed.js
+index ad22771..c61b102 100644
+--- a/src/lib/seed.js
++++ b/src/lib/seed.js
+@@ -1,7 +1,7 @@
+ // Datos de ejemplo de la primera ejecución (relativos al momento actual para que
+ // el check-in, el Inbox con aviso de +24h y las estadísticas se vean al instante).
+ import { emptyState, uid } from '../services/storage.js';
+-import { addDays, startOfDay, startOfWeek } from './dates.js';
++import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
+ 
+ export function seedData() {
+   const s = emptyState();
+@@ -82,5 +82,41 @@ export function seedData() {
+       track: true, trackedSince: now.toISOString(),
+     },
+   ];
++  // --- Uni ---
++  const alg = uid();
++  const fis = uid();
++  const inDays = (n, h, m = 0) => {
++    const x = addDays(startOfDay(now), n);
++    x.setHours(h, m, 0, 0);
++    return x.toISOString();
++  };
++  s.subjects = [
++    { id: alg, name: 'Álgebra', code: 'ALG', color: 'sky' },
++    { id: fis, name: 'Física', code: 'FIS', color: 'orange' },
++  ];
++  s.exams = [
++    { id: uid(), subjectId: alg, name: 'Parcial 1', date: inDays(-20, 9), weight: 30, minGrade: 4, grade: 6.5 },
++    { id: uid(), subjectId: alg, name: 'Parcial 2', date: inDays(3, 9), weight: 30, minGrade: 4, grade: null },
++    { id: uid(), subjectId: fis, name: 'Parcial', date: inDays(-10, 16), weight: 40, minGrade: 4, grade: 3.5 },
++  ];
++  s.assignments = [
++    { id: uid(), subjectId: alg, name: 'Hoja de problemas 3', due: inDays(-12, 23), weight: 10, minGrade: null, grade: 8, status: 'delivered', track: false, trackedSince: null, dictator: null, logId: null },
++    { id: uid(), subjectId: fis, name: 'Práctica de laboratorio', due: inDays(1, 20), weight: 20, minGrade: null, grade: null, status: 'pending', track: true, trackedSince: now.toISOString(), dictator: null, logId: null },
++  ];
++  s.topics = [
++    ['Matrices', 2], ['Determinantes', 1], ['Espacios vectoriales', 0], ['Diagonalización', 0],
++  ].map(([name, level]) => ({ id: uid(), subjectId: alg, name, level }));
++
++  // --- Hábitos ---
++  const h1 = uid();
++  const h2 = uid();
++  s.habits = [
++    { id: h1, name: 'Leer 20 minutos', emoji: '📚', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
++    { id: h2, name: 'Ir al gym', emoji: '💪', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
++  ];
++  s.habitLog = [];
++  for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });
++  [-2, -4, -7, -9, -11].forEach((n) => s.habitLog.push({ habitId: h2, date: localDateStamp(addDays(startOfDay(now), n)) }));
++
+   return s;
+ }
+diff --git a/src/lib/uni.js b/src/lib/uni.js
+new file mode 100644
+index 0000000..d3d69c5
+--- /dev/null
++++ b/src/lib/uni.js
+@@ -0,0 +1,136 @@
++// Lógica pura de la pestaña Uni: notas, cuenta atrás, próximos eventos y entregas vigiladas.
++import { addDays, startOfDay } from './dates.js';
++
++export const EXAM_DEFAULT_MIN = 120; // alto visual de un examen en el calendario
++export const ASSIGN_DEFAULT_MIN = 30;
++
++export const fmtNum = (n) => String(Number(n.toFixed(2))).replace('.', ',');
++
++// Parseo de campos numéricos de formulario ('' -> null, acepta coma decimal)
++export const parseNum = (v) => {
++  if (v === '' || v == null) return null;
++  const n = Number(String(v).replace(',', '.'));
++  return Number.isFinite(n) ? n : null;
++};
++
++// Resumen de nota de una asignatura a partir de sus exámenes y entregas.
++export function subjectSummary(exams, assignments) {
++  const items = [
++    ...exams.map((e) => ({ ...e, kind: 'Examen' })),
++    ...assignments.map((a) => ({ ...a, kind: 'Entrega' })),
++  ];
++  const graded = items.filter((x) => x.grade != null && x.weight > 0);
++  const evaluated = Math.min(100, graded.reduce((s, x) => s + x.weight, 0));
++  const points = graded.reduce((s, x) => s + (x.grade * x.weight) / 100, 0); // sobre 10, acumulado
++  const average = evaluated > 0 ? (points / evaluated) * 100 : null;
++  const failedMins = items.filter((x) => x.minGrade != null && x.grade != null && x.grade < x.minGrade);
++  const remaining = Math.max(0, 100 - evaluated);
++
++  let need = null; // { state, value? }
++  if (failedMins.length) {
++    need = { state: 'minFail' };
++  } else if (points >= 5) {
++    need = { state: 'passed' };
++  } else if (remaining <= 0) {
++    need = { state: 'failed' };
++  } else {
++    const value = ((5 - points) / remaining) * 100;
++    need = value > 10 ? { state: 'impossible', value } : { state: 'need', value };
++  }
++  if (!items.some((x) => x.weight > 0) && !failedMins.length) need = { state: 'nodata' };
++
++  return { average, points, evaluated, remaining, failedMins, need, hasData: graded.length > 0 };
++}
++
++export function needText(s) {
++  const n = s.need;
++  if (!n) return '';
++  switch (n.state) {
++    case 'minFail':
++      return `Suspendida por mínima en ${s.failedMins.map((x) => x.name).join(', ')}`;
++    case 'passed':
++      return 'Ya aprobada: llevas 5 o más con lo evaluado';
++    case 'failed':
++      return 'Todo evaluado y por debajo de 5';
++    case 'impossible':
++      return `Imposible aprobar: necesitarías un ${fmtNum(n.value)} en el ${fmtNum(s.remaining)}% restante`;
++    case 'need':
++      return `Necesitas un ${fmtNum(n.value)} de media en el ${fmtNum(s.remaining)}% restante para el 5`;
++    default:
++      return 'Añade pesos y notas para calcular';
++  }
++}
++
++// Cuenta atrás por días naturales
++export function countdown(iso, now) {
++  const d = Math.round((startOfDay(iso) - startOfDay(now)) / 86400000);
++  if (d < 0) return `hace ${-d} d`;
++  if (d === 0) return 'hoy';
++  if (d === 1) return 'mañana';
++  return `en ${d} días`;
++}
++
++// Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
++export function upcomingUni(subjects, exams, assignments, now, days = 7) {
++  const limit = addDays(startOfDay(now), days + 1).getTime();
++  const sub = (id) => subjects.find((s) => s.id === id);
++  const out = [];
++  exams.forEach((e) => {
++    const t = new Date(e.date).getTime();
++    if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
++      out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
++  });
++  assignments.forEach((a) => {
++    const t = new Date(a.due).getTime();
++    if (a.status !== 'delivered' && t < limit && t >= startOfDay(now).getTime() - 7 * 86400000)
++      out.push({ key: `as-${a.id}`, kind: 'assignment', name: a.name, at: a.due, subject: sub(a.subjectId), overdue: t < now.getTime() });
++  });
++  return out.sort((a, b) => new Date(a.at) - new Date(b.at));
++}
++
++// Eventos para el calendario semanal (categoría Uni)
++export function calendarEvents(subjects, exams, assignments) {
++  const sub = (id) => subjects.find((s) => s.id === id);
++  return [
++    ...exams.map((e) => ({
++      id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
++      duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
++    })),
++    ...assignments.map((a) => ({
++      id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
++      duration: ASSIGN_DEFAULT_MIN, done: a.status === 'delivered', subject: sub(a.subjectId),
++    })),
++  ];
++}
++
++const LOOKBACK_DAYS = 7;
++
++// Entregas vigiladas por el Dictador cuya hora límite ya pasó sin marcarse -> check-in
++export function overdueAssignments(assignments, subjects, now) {
++  const since = now.getTime() - LOOKBACK_DAYS * 86400000;
++  return assignments
++    .filter((a) => {
++      if (!a.track || a.status === 'delivered' || a.dictator) return false;
++      const due = new Date(a.due).getTime();
++      const tracked = a.trackedSince ? new Date(a.trackedSince).getTime() : 0;
++      return due <= now.getTime() && due >= Math.max(since, tracked);
++    })
++    .map((a) => {
++      const s = subjects.find((x) => x.id === a.subjectId);
++      return {
++        kind: 'assignment',
++        id: `as-${a.id}`,
++        assignmentId: a.id,
++        title: s ? `${a.name} (${s.code})` : a.name,
++        start: a.due,
++        end: a.due,
++      };
++    });
++}
++
++// Próximos vencimientos vigilados (para notificaciones)
++export function upcomingAssignments(assignments, now) {
++  return assignments
++    .filter((a) => a.track && a.status !== 'delivered' && !a.dictator && new Date(a.due) > now)
++    .map((a) => ({ key: `as-${a.id}`, title: a.name, at: new Date(a.due) }));
++}
+diff --git a/src/lib/verdict.js b/src/lib/verdict.js
+index 9211797..d240d23 100644
+--- a/src/lib/verdict.js
++++ b/src/lib/verdict.js
+@@ -13,7 +13,7 @@ const EXCUSE_LINES = {
+     `Se te olvida (${p}% de tus fallos). Para eso existen las notificaciones y el calendario. Úsalos.`,
+ };
+ 
+-export function buildVerdict(s, period = 'week') {
++export function buildVerdict(s, period = 'week', habits = null) {
+   const when = WHEN[period] || WHEN.week;
+   const parts = [];
+   let tone = 'neutral';
+@@ -63,6 +63,26 @@ export function buildVerdict(s, period = 'week') {
+     parts.push(`${s.staleInbox} nota(s) pudriéndose en el Inbox más de 24 h. Clasifícalas o bórralas.`);
+   }
+ 
++  // Hábitos: bronca por rachas rotas, felicitación a partir de 7 días seguidos
++  if (habits && habits.count) {
++    if (habits.broken.length) {
++      const names = habits.broken
++        .slice(0, 3)
++        .map((b) => `«${b.name}»${b.missed > 1 ? ` (${b.missed} días)` : ''}`)
++        .join(', ');
++      parts.push(
++        `Has roto ${habits.broken.length === 1 ? 'un hábito' : `${habits.broken.length} hábitos`} esta semana: ${names}. Una racha rota no se llora, se retoma hoy.`,
++      );
++      if (tone === 'good') tone = 'warn';
++    }
++    if (habits.streaks7.length) {
++      const top = [...habits.streaks7].sort((a, b) => b.streak - a.streak)[0];
++      parts.push(
++        `«${top.name}» lleva ${top.streak} días seguidos. Eso sí es disciplina. No lo estropees ahora.`,
++      );
++    }
++  }
++
+   const mood = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';
+   return { tone, title, message: parts.join(' '), mood };
+ }
+diff --git a/src/pages/ComingSoonPage.jsx b/src/pages/ComingSoonPage.jsx
+index a40aa76..4ceeebc 100644
+--- a/src/pages/ComingSoonPage.jsx
++++ b/src/pages/ComingSoonPage.jsx
+@@ -3,8 +3,6 @@ import { NAV_ITEMS } from '../components/Nav.jsx';
+ import DictatorMascot from '../components/DictatorMascot.jsx';
+ 
+ const BLURBS = {
+-  uni: 'Asignaturas, entregas, exámenes y horario de clases.',
+-  habits: 'Rachas diarias y seguimiento de hábitos.',
+   gym: 'Rutinas, series, pesos y progresión.',
+   social: 'Personas, quedadas y recordatorios de contacto.',
+ };
+@@ -23,7 +21,7 @@ export default function ComingSoonPage({ id }) {
+         Próximamente
+       </span>
+       <p className="text-sm text-muted">{BLURBS[id]}</p>
+-      <p className="text-xs text-muted">Primero cumple lo de la Fase 1.</p>
++      <p className="text-xs text-muted">Primero cumple lo de Uni y Hábitos.</p>
+     </div>
+   );
+ }
+diff --git a/src/pages/DictatorPage.jsx b/src/pages/DictatorPage.jsx
+index 8dd3b00..052989e 100644
+--- a/src/pages/DictatorPage.jsx
++++ b/src/pages/DictatorPage.jsx
+@@ -1,10 +1,11 @@
+ import { useMemo, useState } from 'react';
+-import { Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
++import { Flame, Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { useTypewriter } from '../hooks/useTypewriter.js';
+ import { computeStats } from '../lib/stats.js';
+ import { buildVerdict } from '../lib/verdict.js';
++import { habitsSummary } from '../lib/habits.js';
+ import DictatorMascot from '../components/DictatorMascot.jsx';
+ import { Card, Segmented } from '../components/ui.jsx';
+ 
+@@ -29,11 +30,12 @@ const TONE_TEXT = {
+ };
+ 
+ export default function DictatorPage({ onCloseDay }) {
+-  const { tasks, log } = useStore();
++  const { tasks, log, habits, habitLog } = useStore();
+   const now = useNow(60000);
+   const [period, setPeriod] = useState('week');
+   const stats = useMemo(() => computeStats({ tasks, log }, now, period), [tasks, log, now, period]);
+-  const verdict = useMemo(() => buildVerdict(stats, period), [stats, period]);
++  const hs = useMemo(() => habitsSummary(habits, habitLog, now), [habits, habitLog, now]);
++  const verdict = useMemo(() => buildVerdict(stats, period, hs), [stats, period, hs]);
+   const { shown, done: spoken } = useTypewriter(verdict.message);
+   const d = stats.discipline;
+ 
+@@ -155,6 +157,37 @@ export default function DictatorPage({ onCloseDay }) {
+         </Card>
+       </div>
+ 
++      {/* Hábitos */}
++      {hs.count > 0 && (
++        <Card>
++          <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
++            <Flame size={16} className="text-amber-500" /> Hábitos
++          </h2>
++          <div className="grid grid-cols-2 gap-4">
++            <div>
++              <p className="text-3xl font-bold tabular-nums">{hs.best ? hs.best.streak : 0}</p>
++              <p className="text-sm text-muted">
++                {hs.best && hs.best.streak > 0 ? `días de racha más larga activa · ${hs.best.name}` : 'sin ninguna racha activa'}
++              </p>
++            </div>
++            <div>
++              <p className={`text-3xl font-bold tabular-nums ${hs.broken.length ? 'text-red-500' : ''}`}>{hs.broken.length}</p>
++              <p className="text-sm text-muted">hábitos rotos esta semana</p>
++            </div>
++          </div>
++          {hs.broken.length > 0 && (
++            <ul className="mt-3 space-y-1">
++              {hs.broken.map((b) => (
++                <li key={b.name} className="flex justify-between gap-2 text-sm">
++                  <span className="truncate">{b.name}</span>
++                  <span className="text-red-500 shrink-0">{b.missed} {b.missed === 1 ? 'día' : 'días'} fallado{b.missed === 1 ? '' : 's'}</span>
++                </li>
++              ))}
++            </ul>
++          )}
++        </Card>
++      )}
++
+       {/* Excusas */}
+       <Card>
+         <h2 className="text-sm font-semibold mb-3">Tus excusas</h2>
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+new file mode 100644
+index 0000000..8c28f85
+--- /dev/null
++++ b/src/pages/HabitsPage.jsx
+@@ -0,0 +1,295 @@
++import { useMemo, useState } from 'react';
++import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
++import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
++import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
++import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
++import DictatorMascot from '../components/DictatorMascot.jsx';
++import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
++
++const EMOJIS = ['💪', '📚', '🏃', '💧', '🧘', '😴', '🥗', '✍️', '🎸', '🧹', '💊', '🚭'];
++const pal = (h) => PALETTE[h.color] || PALETTE.slate;
++// Color sólido para las casillas del calendario (mismas claves que la paleta)
++const SOLID = {
++  sky: 'bg-sky-500', violet: 'bg-violet-500', emerald: 'bg-emerald-500', amber: 'bg-amber-500',
++  rose: 'bg-rose-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
++  lime: 'bg-lime-500', indigo: 'bg-indigo-500', slate: 'bg-slate-500',
++};
++const solid = (h) => SOLID[h.color] || SOLID.slate;
++
++function HabitEditor({ habit, onClose }) {
++  const { actions } = useStore();
++  const [d, setD] = useState(() => ({
++    name: habit?.name || '',
++    emoji: habit?.emoji || '💪',
++    color: habit?.color || 'emerald',
++    days: habit?.days || ALL_DAYS,
++  }));
++  const set = (p) => setD((x) => ({ ...x, ...p }));
++  const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i].sort() });
++  const valid = d.name.trim() && d.days.length > 0;
++  const daily = d.days.length === 7;
++  const save = () => {
++    if (!valid) return;
++    actions.saveHabit({
++      id: habit?.id,
++      createdAt: habit?.createdAt,
++      name: d.name.trim(),
++      emoji: d.emoji.trim() || '•',
++      color: d.color,
++      days: d.days,
++    });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title={habit ? 'Editar hábito' : 'Nuevo hábito'}>
++      <div className="space-y-4">
++        <Field label="Nombre">
++          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ir al gym, leer, beber agua…" className={inputCls} />
++        </Field>
++        <Field label="Icono">
++          <div className="flex items-center gap-2 mb-2">
++            <input
++              value={d.emoji}
++              maxLength={4}
++              onChange={(e) => set({ emoji: e.target.value })}
++              className={`${inputCls} !w-20 text-center text-xl`}
++              aria-label="Emoji"
++            />
++            <span className="text-xs text-muted">Escribe un emoji o elige uno:</span>
++          </div>
++          <div className="flex flex-wrap gap-1.5">
++            {EMOJIS.map((e) => (
++              <button
++                key={e}
++                type="button"
++                onClick={() => set({ emoji: e })}
++                className={`h-9 w-9 rounded-lg border text-lg ${d.emoji === e ? 'border-red-500 bg-red-500/10' : 'border-line bg-raised'}`}
++              >
++                {e}
++              </button>
++            ))}
++          </div>
++        </Field>
++        <Field label="Color">
++          <div className="flex flex-wrap gap-2">
++            {PALETTE_KEYS.map((k) => (
++              <button
++                key={k}
++                type="button"
++                onClick={() => set({ color: k })}
++                aria-label={PALETTE[k].name}
++                className={`h-8 w-8 rounded-full ${SOLID[k]} flex items-center justify-center ${
++                  d.color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
++                }`}
++              >
++                {d.color === k && <Check size={15} className="text-white" />}
++              </button>
++            ))}
++          </div>
++        </Field>
++        <Field label="Frecuencia">
++          <div className="flex gap-1.5">
++            {WEEKDAY_LABELS.map((l, i) => (
++              <button
++                key={l}
++                type="button"
++                onClick={() => toggleDay(i)}
++                className={`h-10 flex-1 rounded-xl border text-sm font-medium ${
++                  d.days.includes(i) ? 'bg-red-600 border-red-600 text-white' : 'bg-raised border-line text-muted'
++                }`}
++              >
++                {l}
++              </button>
++            ))}
++          </div>
++          <div className="flex gap-3 mt-2 text-xs">
++            <button type="button" onClick={() => set({ days: ALL_DAYS })} className={daily ? 'text-red-500' : 'text-muted'}>
++              Todos los días
++            </button>
++            <button type="button" onClick={() => set({ days: [0, 1, 2, 3, 4] })} className="text-muted">
++              Entre semana
++            </button>
++          </div>
++        </Field>
++      </div>
++      <div className="flex items-center gap-2 mt-6">
++        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
++          Guardar
++        </button>
++        {habit && (
++          <ConfirmButton
++            icon={<Trash2 size={16} />}
++            confirmLabel="¿Borrar todo?"
++            onConfirm={() => {
++              actions.deleteHabit(habit.id);
++              onClose();
++            }}
++          >
++            Borrar
++          </ConfirmButton>
++        )}
++      </div>
++      {habit && <p className="text-xs text-muted mt-3">Borrar un hábito elimina también todo su historial.</p>}
++    </Modal>
++  );
++}
++
++// Cuadrícula mensual de un hábito: color = cumplido, borde rojo = tocaba y se falló, tenue = no toca
++function MonthGrid({ habit, month, now }) {
++  const { habitLog, actions } = useStore();
++  const today = startOfDay(now);
++  const first = new Date(month.getFullYear(), month.getMonth(), 1);
++  const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
++  const lead = dayIndex(first);
++  const created = startOfDay(habit.createdAt);
++  const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
++  return (
++    <div className="grid grid-cols-7 gap-1">
++      {WEEKDAY_LABELS.map((l) => (
++        <div key={l} className="text-center text-[10px] text-muted">{l}</div>
++      ))}
++      {cells.map((d, i) => {
++        if (!d) return <div key={`b${i}`} />;
++        const done = isDone(habitLog, habit.id, d);
++        const due = isDue(habit, d);
++        const future = d > today;
++        const missed = !done && due && d < today && d >= created;
++        const isToday = d.getTime() === today.getTime();
++        return (
++          <button
++            key={i}
++            disabled={future}
++            onClick={() => actions.toggleHabit(habit.id, localDateStamp(d))}
++            aria-label={`${d.getDate()}: ${done ? 'cumplido' : 'sin marcar'}`}
++            className={`aspect-square rounded-md text-[10px] flex items-center justify-center border ${
++              done
++                ? `${solid(habit)} border-transparent text-white font-semibold`
++                : missed
++                  ? 'border-red-500/60 text-muted'
++                  : due
++                    ? 'border-line text-muted'
++                    : 'border-transparent text-muted/40'
++            } ${isToday ? 'ring-1 ring-ink' : ''} ${future ? 'opacity-40' : ''}`}
++          >
++            {d.getDate()}
++          </button>
++        );
++      })}
++    </div>
++  );
++}
++
++export default function HabitsPage() {
++  const { habits, habitLog, actions } = useStore();
++  const now = useNow(60000);
++  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
++  const [editor, setEditor] = useState(null); // { habit, key }
++  const today = startOfDay(now);
++  const todayKey = localDateStamp(today);
++
++  const dueToday = useMemo(() => habits.filter((h) => isDue(h, today)), [habits, today]);
++  const monthLabel = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
++  const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center justify-between">
++        <h1 className="text-xl font-semibold">Hábitos</h1>
++        <button
++          onClick={() => setEditor({ habit: null, key: Date.now() })}
++          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
++        >
++          <Plus size={15} /> Hábito
++        </button>
++      </div>
++
++      {habits.length === 0 ? (
++        <div className="flex flex-col items-center text-center py-14 gap-3">
++          <DictatorMascot mood="neutral" size={80} />
++          <p className="font-medium">Sin hábitos.</p>
++          <p className="text-sm text-muted">Crea el primero con «Hábito». La constancia es lo único que no se negocia.</p>
++        </div>
++      ) : (
++        <>
++          <Card>
++            <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
++            {dueToday.length ? (
++              <ul className="space-y-1">
++                {dueToday.map((h) => {
++                  const done = isDone(habitLog, h.id, todayKey);
++                  const streak = currentStreak(h, habitLog, now);
++                  return (
++                    <li key={h.id} className="flex items-center gap-3 py-1.5">
++                      <button
++                        onClick={() => actions.toggleHabit(h.id, todayKey)}
++                        aria-label={done ? 'Quitar la marca' : 'Marcar cumplido'}
++                        className={`h-8 w-8 shrink-0 rounded-full border flex items-center justify-center ${
++                          done ? `${solid(h)} border-transparent text-white` : 'border-line hover:border-emerald-500'
++                        }`}
++                      >
++                        {done && <Check size={16} />}
++                      </button>
++                      <span className="text-xl">{h.emoji}</span>
++                      <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
++                      <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
++                        <Flame size={14} /> {streak}
++                      </span>
++                    </li>
++                  );
++                })}
++              </ul>
++            ) : (
++              <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>
++            )}
++          </Card>
++
++          <div className="flex items-center justify-between">
++            <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
++              <ChevronLeft size={18} />
++            </button>
++            <span className="text-sm font-semibold capitalize">{monthLabel}</span>
++            <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
++              <ChevronRight size={18} />
++            </button>
++          </div>
++
++          <div className="grid md:grid-cols-2 gap-4">
++            {habits.map((h) => {
++              const monthDone = habitLog.filter(
++                (r) => r.habitId === h.id && r.date.startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`),
++              ).length;
++              return (
++                <Card key={h.id} className="space-y-3">
++                  <div className="flex items-center gap-2">
++                    <span className="text-xl">{h.emoji}</span>
++                    <div className="flex-1 min-w-0">
++                      <p className="text-sm font-semibold truncate">{h.name}</p>
++                      <p className="text-xs text-muted">
++                        {h.days.length === 7 ? 'Todos los días' : h.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
++                        {currentStreak(h, habitLog, now)} · mejor {bestStreak(h, habitLog, now)} · {monthDone} este mes
++                      </p>
++                    </div>
++                    <button
++                      onClick={() => setEditor({ habit: h, key: h.id })}
++                      aria-label={`Editar ${h.name}`}
++                      className="p-1.5 rounded-lg text-muted hover:text-ink"
++                    >
++                      <Pencil size={15} />
++                    </button>
++                  </div>
++                  <MonthGrid habit={h} month={month} now={now} />
++                </Card>
++              );
++            })}
++          </div>
++          <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
++        </>
++      )}
++
++      {editor && <HabitEditor key={editor.key} habit={editor.habit} onClose={() => setEditor(null)} />}
++    </div>
++  );
++}
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index d39525b..fb655e5 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -120,7 +120,7 @@ export default function SettingsPage() {
+       <Card className="divide-y divide-line !py-1">
+         <Row
+           title="Exportar copia de seguridad"
+-          desc="Descarga un .json con tareas, Inbox, categorías, histórico y estadísticas."
++          desc="Descarga un .json con tareas, Inbox, categorías, Uni, hábitos, histórico y estadísticas."
+         >
+           <button onClick={doExport} className={btn}>
+             <Download size={15} /> Exportar
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v1.4 · Fase 1 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v2.0 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index 29e4016..6a33201 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -8,6 +8,7 @@ import { resolveCat } from '../lib/categories.js';
+ import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+ import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+ import FixedEditor from '../components/FixedEditor.jsx';
++import UpcomingUni from '../components/UpcomingUni.jsx';
+ import MonthCalendar from '../components/MonthCalendar.jsx';
+ import ScheduleView from '../components/ScheduleView.jsx';
+ import TaskEditor from '../components/TaskEditor.jsx';
+@@ -15,7 +16,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
+ 
+ const MINUTE_FILTERS = [5, 15, 30];
+ 
+-export default function TodayPage({ onCloseDay }) {
++export default function TodayPage({ onCloseDay, onOpenUni }) {
+   const { tasks, categories, fixed, fixedLog, actions } = useStore();
+   const now = useNow(30000);
+ 
+@@ -62,6 +63,9 @@ export default function TodayPage({ onCloseDay }) {
+         </button>
+       </div>
+ 
++      {/* 0. Exámenes y entregas de los próximos 7 días */}
++      <UpcomingUni now={now} onOpen={onOpenUni} />
++
+       {/* 1. Calendario mensual */}
+       <MonthCalendar value={anchor} now={now} onPick={setAnchor} />
+ 
+diff --git a/src/pages/UniPage.jsx b/src/pages/UniPage.jsx
+new file mode 100644
+index 0000000..d560a08
+--- /dev/null
++++ b/src/pages/UniPage.jsx
+@@ -0,0 +1,83 @@
++import { useState } from 'react';
++import { ChevronRight, GraduationCap, Plus } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { countdown, upcomingUni } from '../lib/uni.js';
++import GradeSummary from '../components/GradeSummary.jsx';
++import SubjectView from '../components/SubjectView.jsx';
++import DictatorMascot from '../components/DictatorMascot.jsx';
++import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
++
++export default function UniPage() {
++  const { subjects, exams, assignments, topics } = useStore();
++  const now = useNow(60000);
++  const [openId, setOpenId] = useState(null);
++  const [editor, setEditor] = useState(null); // { subject, key }
++
++  const current = subjects.find((s) => s.id === openId);
++  if (current) {
++    return <SubjectView subject={current} onBack={() => setOpenId(null)} />;
++  }
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center justify-between">
++        <h1 className="text-xl font-semibold">Uni</h1>
++        <button
++          onClick={() => setEditor({ subject: null, key: Date.now() })}
++          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
++        >
++          <Plus size={15} /> Asignatura
++        </button>
++      </div>
++
++      {subjects.length ? (
++        <ul className="space-y-3">
++          {subjects.map((s) => {
++            const p = subjectPalette(s);
++            const ex = exams.filter((x) => x.subjectId === s.id);
++            const as = assignments.filter((x) => x.subjectId === s.id);
++            const tp = topics.filter((x) => x.subjectId === s.id);
++            const prog = tp.length ? Math.round((tp.reduce((a, t) => a + t.level / 2, 0) / tp.length) * 100) : null;
++            const next = upcomingUni([s], ex, as, now, 60)[0];
++            return (
++              <li key={s.id}>
++                <button
++                  onClick={() => setOpenId(s.id)}
++                  className="w-full text-left rounded-2xl border border-line bg-surface p-4 space-y-3 active:scale-[0.99] transition-transform"
++                >
++                  <div className="flex items-center gap-3">
++                    <span className={`rounded-lg border px-2 py-1 text-xs font-bold tracking-wider ${p.chip}`}>{s.code}</span>
++                    <span className="flex-1 min-w-0 font-semibold truncate">{s.name}</span>
++                    <ChevronRight size={18} className="text-muted shrink-0" />
++                  </div>
++                  <GradeSummary exams={ex} assignments={as} compact />
++                  <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
++                    {prog !== null && <span>Temario {prog}%</span>}
++                    {next && (
++                      <span className={next.overdue ? 'text-red-500' : ''}>
++                        {next.kind === 'exam' ? 'Examen' : 'Entrega'} {next.name} · {countdown(next.at, now)}
++                      </span>
++                    )}
++                  </div>
++                </button>
++              </li>
++            );
++          })}
++        </ul>
++      ) : (
++        <div className="flex flex-col items-center text-center py-14 gap-3">
++          <DictatorMascot mood="neutral" size={80} />
++          <p className="font-medium flex items-center gap-2">
++            <GraduationCap size={18} /> Sin asignaturas.
++          </p>
++          <p className="text-sm text-muted">Crea la primera con «Asignatura» y empieza a controlar tus notas.</p>
++        </div>
++      )}
++
++      {editor && (
++        <SubjectEditor key={editor.key} subject={editor.subject} onClose={() => setEditor(null)} />
++      )}
++    </div>
++  );
++}
+diff --git a/src/services/notifications.js b/src/services/notifications.js
+index 307fc09..6a2b3ce 100644
+--- a/src/services/notifications.js
++++ b/src/services/notifications.js
+@@ -36,7 +36,7 @@ export async function cancelAll() {
+   }
+ }
+ 
+-export async function syncNotifications(tasks, fixed = [], fixedLog = []) {
++export async function syncNotifications(tasks, fixed = [], fixedLog = [], extra = []) {
+   if (!isNative()) return;
+   try {
+     await cancelAll();
+@@ -46,6 +46,7 @@ export async function syncNotifications(tasks, fixed = [], fixedLog = []) {
+         .filter((t) => t.status === 'planned' && t.start)
+         .map((t) => ({ key: t.id, title: t.title, at: endOf(t) })),
+       ...upcomingTracked(fixed, fixedLog, now),
++      ...extra, // entregas vigiladas: { key, title, at }
+     ]
+       .filter((x) => x.at.getTime() > now.getTime())
+       .sort((a, b) => a.at - b.at)
+diff --git a/src/services/storage.js b/src/services/storage.js
+index 653e7fb..0434adc 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -5,7 +5,7 @@ import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/c
+ 
+ const KEY = 'lifeos:v1';
+ export const APP_ID = 'life-os';
+-export const SCHEMA_VERSION = 1;
++export const SCHEMA_VERSION = 2; // 2 = Fase 2 (Uni + Hábitos). Las copias antiguas (1) se leen igual.
+ 
+ export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+ 
+@@ -15,6 +15,12 @@ export const emptyState = () => ({
+   tasks: [],
+   log: [], // histórico del Dictador: done | failed | postponed
+   fixed: [], // bloques de horario fijo semanal (vigilados por el Dictador solo si track = true)
++  subjects: [], // Uni: { id, name, code, color }
++  exams: [], // { id, subjectId, name, date, weight, minGrade, grade }
++  assignments: [], // { id, subjectId, name, due, weight, minGrade, grade, status, track, trackedSince, dictator, logId }
++  topics: [], // { id, subjectId, name, level 0|1|2 }
++  habits: [], // { id, name, emoji, color, days, createdAt }
++  habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
+   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
+   settings: { theme: 'dark', notifications: false, peek: true },
+   meta: { initialized: true, createdAt: new Date().toISOString() },
+@@ -39,11 +45,19 @@ export function normalize(raw) {
+     log: list(raw.log),
+     fixed: list(raw.fixed),
+     fixedLog: Array.isArray(raw.fixedLog) ? raw.fixedLog : [],
++    subjects: arr(raw.subjects),
++    exams: arr(raw.exams),
++    assignments: arr(raw.assignments),
++    topics: arr(raw.topics),
++    habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
++    habitLog: arr(raw.habitLog),
+     settings: { ...base.settings, ...(raw.settings || {}) },
+     meta: { ...base.meta, ...(raw.meta || {}) },
+   };
+ }
+ 
++const arr = (a) => (Array.isArray(a) ? a : []);
++
+ function cleanCategory(c) {
+   if (!c || !c.id || typeof c.label !== 'string') return null;
+   const subs = Array.isArray(c.subs)
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index e17b136..1b231d8 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -43,6 +43,21 @@ const logEntry = (t, type, extra = {}) => ({
+   ...extra,
+ });
+ 
++const upsert = (list, item) =>
++  list.some((x) => x.id === item.id) ? list.map((x) => (x.id === item.id ? { ...x, ...item } : x)) : [...list, item];
++
++// Entrada del histórico del Dictador para una entrega vigilada (cuenta en la disciplina)
++const uniLogEntry = (s, x, type, extra = {}) => ({
++  id: uid(),
++  taskId: `as-${x.id}`,
++  title: `Entrega: ${x.name}`,
++  category: s.categories.some((c) => c.id === 'uni') ? 'uni' : null,
++  subcategory: null,
++  type,
++  at: new Date().toISOString(),
++  ...extra,
++});
++
+ function reducer(s, a) {
+   switch (a.type) {
+     case 'ADD_INBOX':
+@@ -215,6 +230,106 @@ function reducer(s, a) {
+       };
+     }
+ 
++    // --- Uni ---
++    case 'SUBJECT_SAVE':
++      return { ...s, subjects: upsert(s.subjects, a.subject) };
++    case 'SUBJECT_DELETE':
++      return {
++        ...s,
++        subjects: s.subjects.filter((x) => x.id !== a.id),
++        exams: s.exams.filter((x) => x.subjectId !== a.id),
++        assignments: s.assignments.filter((x) => x.subjectId !== a.id),
++        topics: s.topics.filter((x) => x.subjectId !== a.id),
++      };
++    case 'EXAM_SAVE':
++      return { ...s, exams: upsert(s.exams, a.exam) };
++    case 'EXAM_DELETE':
++      return { ...s, exams: s.exams.filter((x) => x.id !== a.id) };
++
++    case 'ASSIGN_SAVE': {
++      const prev = s.assignments.find((x) => x.id === a.assignment.id);
++      // Igual que los bloques fijos vigilados: no se piden cuentas de antes de activar la vigilancia
++      const trackedSince = a.assignment.track
++        ? prev?.track && prev.trackedSince
++          ? prev.trackedSince
++          : new Date().toISOString()
++        : null;
++      const next = {
++        ...(prev || { status: 'pending', dictator: null, logId: null }),
++        ...a.assignment,
++        track: !!a.assignment.track,
++        trackedSince,
++      };
++      // Si cambia la fecha límite de una entrega ya "fallada", vuelve a vigilarse
++      if (prev && prev.due !== next.due && next.dictator === 'failed') next.dictator = null;
++      return { ...s, assignments: upsert(s.assignments, next) };
++    }
++    case 'ASSIGN_DELETE':
++      return { ...s, assignments: s.assignments.filter((x) => x.id !== a.id) };
++    // Entregada (en el check-in o a mano). Si está vigilada, cuenta como cumplida para el Dictador.
++    case 'ASSIGN_DELIVER': {
++      const x = s.assignments.find((y) => y.id === a.id);
++      if (!x || x.status === 'delivered') return s;
++      const log = [...s.log];
++      let logId = x.logId;
++      if (x.track && !x.dictator) {
++        const entry = uniLogEntry(s, x, 'done', { firstTry: true });
++        log.push(entry);
++        logId = entry.id;
++      }
++      return {
++        ...s,
++        log,
++        assignments: s.assignments.map((y) =>
++          y.id === x.id ? { ...y, status: 'delivered', dictator: x.track ? y.dictator || 'ok' : y.dictator, logId } : y,
++        ),
++      };
++    }
++    case 'ASSIGN_UNDELIVER': {
++      const x = s.assignments.find((y) => y.id === a.id);
++      if (!x) return s;
++      return {
++        ...s,
++        log: x.dictator === 'ok' ? s.log.filter((l) => l.id !== x.logId) : s.log,
++        assignments: s.assignments.map((y) =>
++          y.id === x.id ? { ...y, status: 'pending', dictator: y.dictator === 'ok' ? null : y.dictator, logId: y.dictator === 'ok' ? null : y.logId } : y,
++        ),
++      };
++    }
++    // "No" en el check-in de una entrega vigilada: motivo y cuenta como fallo (queda pendiente, sin volver a preguntar)
++    case 'ASSIGN_FAIL': {
++      const x = s.assignments.find((y) => y.id === a.id);
++      if (!x || x.dictator) return s;
++      const entry = uniLogEntry(s, x, 'failed', { reason: a.reason });
++      return {
++        ...s,
++        log: [...s.log, entry],
++        assignments: s.assignments.map((y) => (y.id === x.id ? { ...y, dictator: 'failed', logId: entry.id } : y)),
++      };
++    }
++
++    case 'TOPIC_ADD':
++      return { ...s, topics: [...s.topics, ...a.topics] };
++    case 'TOPIC_SAVE':
++      return { ...s, topics: s.topics.map((t) => (t.id === a.id ? { ...t, ...a.patch } : t)) };
++    case 'TOPIC_DELETE':
++      return { ...s, topics: s.topics.filter((t) => t.id !== a.id) };
++
++    // --- Hábitos ---
++    case 'HABIT_SAVE':
++      return { ...s, habits: upsert(s.habits, a.habit) };
++    case 'HABIT_DELETE':
++      return { ...s, habits: s.habits.filter((h) => h.id !== a.id), habitLog: s.habitLog.filter((r) => r.habitId !== a.id) };
++    case 'HABIT_TOGGLE': {
++      const has = s.habitLog.some((r) => r.habitId === a.habitId && r.date === a.date);
++      return {
++        ...s,
++        habitLog: has
++          ? s.habitLog.filter((r) => !(r.habitId === a.habitId && r.date === a.date))
++          : [...s.habitLog, { habitId: a.habitId, date: a.date }],
++      };
++    }
++
+     case 'SETTINGS':
+       return { ...s, settings: { ...s.settings, ...a.patch } };
+     case 'REPLACE':
+@@ -259,6 +374,30 @@ export function StoreProvider({ children }) {
+       saveSub: (catId, { id, label, color }) =>
+         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
+       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
++      saveSubject: (subject) => dispatch({ type: 'SUBJECT_SAVE', subject: { ...subject, id: subject.id || uid() } }),
++      deleteSubject: (id) => dispatch({ type: 'SUBJECT_DELETE', id }),
++      saveExam: (exam) => dispatch({ type: 'EXAM_SAVE', exam: { ...exam, id: exam.id || uid() } }),
++      deleteExam: (id) => dispatch({ type: 'EXAM_DELETE', id }),
++      saveAssignment: (assignment) =>
++        dispatch({ type: 'ASSIGN_SAVE', assignment: { ...assignment, id: assignment.id || uid() } }),
++      deleteAssignment: (id) => dispatch({ type: 'ASSIGN_DELETE', id }),
++      deliverAssignment: (id) => dispatch({ type: 'ASSIGN_DELIVER', id }),
++      undeliverAssignment: (id) => dispatch({ type: 'ASSIGN_UNDELIVER', id }),
++      failAssignment: (id, reason) => dispatch({ type: 'ASSIGN_FAIL', id, reason }),
++      addTopics: (subjectId, names) =>
++        dispatch({
++          type: 'TOPIC_ADD',
++          topics: names.map((name) => ({ id: uid(), subjectId, name, level: 0 })),
++        }),
++      setTopic: (id, patch) => dispatch({ type: 'TOPIC_SAVE', id, patch }),
++      deleteTopic: (id) => dispatch({ type: 'TOPIC_DELETE', id }),
++      saveHabit: (habit) =>
++        dispatch({
++          type: 'HABIT_SAVE',
++          habit: { ...habit, id: habit.id || uid(), createdAt: habit.createdAt || new Date().toISOString() },
++        }),
++      deleteHabit: (id) => dispatch({ type: 'HABIT_DELETE', id }),
++      toggleHabit: (habitId, date) => dispatch({ type: 'HABIT_TOGGLE', habitId, date }),
+       setSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
+       replaceAll: (next) => dispatch({ type: 'REPLACE', state: next }),
+       reset: () => dispatch({ type: 'RESET' }),
+@@ -268,7 +407,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

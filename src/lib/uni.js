@@ -1,0 +1,136 @@
+// Lógica pura de la pestaña Uni: notas, cuenta atrás, próximos eventos y entregas vigiladas.
+import { addDays, startOfDay } from './dates.js';
+
+export const EXAM_DEFAULT_MIN = 120; // alto visual de un examen en el calendario
+export const ASSIGN_DEFAULT_MIN = 30;
+
+export const fmtNum = (n) => String(Number(n.toFixed(2))).replace('.', ',');
+
+// Parseo de campos numéricos de formulario ('' -> null, acepta coma decimal)
+export const parseNum = (v) => {
+  if (v === '' || v == null) return null;
+  const n = Number(String(v).replace(',', '.'));
+  return Number.isFinite(n) ? n : null;
+};
+
+// Resumen de nota de una asignatura a partir de sus exámenes y entregas.
+export function subjectSummary(exams, assignments) {
+  const items = [
+    ...exams.map((e) => ({ ...e, kind: 'Examen' })),
+    ...assignments.map((a) => ({ ...a, kind: 'Entrega' })),
+  ];
+  const graded = items.filter((x) => x.grade != null && x.weight > 0);
+  const evaluated = Math.min(100, graded.reduce((s, x) => s + x.weight, 0));
+  const points = graded.reduce((s, x) => s + (x.grade * x.weight) / 100, 0); // sobre 10, acumulado
+  const average = evaluated > 0 ? (points / evaluated) * 100 : null;
+  const failedMins = items.filter((x) => x.minGrade != null && x.grade != null && x.grade < x.minGrade);
+  const remaining = Math.max(0, 100 - evaluated);
+
+  let need = null; // { state, value? }
+  if (failedMins.length) {
+    need = { state: 'minFail' };
+  } else if (points >= 5) {
+    need = { state: 'passed' };
+  } else if (remaining <= 0) {
+    need = { state: 'failed' };
+  } else {
+    const value = ((5 - points) / remaining) * 100;
+    need = value > 10 ? { state: 'impossible', value } : { state: 'need', value };
+  }
+  if (!items.some((x) => x.weight > 0) && !failedMins.length) need = { state: 'nodata' };
+
+  return { average, points, evaluated, remaining, failedMins, need, hasData: graded.length > 0 };
+}
+
+export function needText(s) {
+  const n = s.need;
+  if (!n) return '';
+  switch (n.state) {
+    case 'minFail':
+      return `Suspendida por mínima en ${s.failedMins.map((x) => x.name).join(', ')}`;
+    case 'passed':
+      return 'Ya aprobada: llevas 5 o más con lo evaluado';
+    case 'failed':
+      return 'Todo evaluado y por debajo de 5';
+    case 'impossible':
+      return `Imposible aprobar: necesitarías un ${fmtNum(n.value)} en el ${fmtNum(s.remaining)}% restante`;
+    case 'need':
+      return `Necesitas un ${fmtNum(n.value)} de media en el ${fmtNum(s.remaining)}% restante para el 5`;
+    default:
+      return 'Añade pesos y notas para calcular';
+  }
+}
+
+// Cuenta atrás por días naturales
+export function countdown(iso, now) {
+  const d = Math.round((startOfDay(iso) - startOfDay(now)) / 86400000);
+  if (d < 0) return `hace ${-d} d`;
+  if (d === 0) return 'hoy';
+  if (d === 1) return 'mañana';
+  return `en ${d} días`;
+}
+
+// Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
+export function upcomingUni(subjects, exams, assignments, now, days = 7) {
+  const limit = addDays(startOfDay(now), days + 1).getTime();
+  const sub = (id) => subjects.find((s) => s.id === id);
+  const out = [];
+  exams.forEach((e) => {
+    const t = new Date(e.date).getTime();
+    if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
+      out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
+  });
+  assignments.forEach((a) => {
+    const t = new Date(a.due).getTime();
+    if (a.status !== 'delivered' && t < limit && t >= startOfDay(now).getTime() - 7 * 86400000)
+      out.push({ key: `as-${a.id}`, kind: 'assignment', name: a.name, at: a.due, subject: sub(a.subjectId), overdue: t < now.getTime() });
+  });
+  return out.sort((a, b) => new Date(a.at) - new Date(b.at));
+}
+
+// Eventos para el calendario semanal (categoría Uni)
+export function calendarEvents(subjects, exams, assignments) {
+  const sub = (id) => subjects.find((s) => s.id === id);
+  return [
+    ...exams.map((e) => ({
+      id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
+      duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
+    })),
+    ...assignments.map((a) => ({
+      id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
+      duration: ASSIGN_DEFAULT_MIN, done: a.status === 'delivered', subject: sub(a.subjectId),
+    })),
+  ];
+}
+
+const LOOKBACK_DAYS = 7;
+
+// Entregas vigiladas por el Dictador cuya hora límite ya pasó sin marcarse -> check-in
+export function overdueAssignments(assignments, subjects, now) {
+  const since = now.getTime() - LOOKBACK_DAYS * 86400000;
+  return assignments
+    .filter((a) => {
+      if (!a.track || a.status === 'delivered' || a.dictator) return false;
+      const due = new Date(a.due).getTime();
+      const tracked = a.trackedSince ? new Date(a.trackedSince).getTime() : 0;
+      return due <= now.getTime() && due >= Math.max(since, tracked);
+    })
+    .map((a) => {
+      const s = subjects.find((x) => x.id === a.subjectId);
+      return {
+        kind: 'assignment',
+        id: `as-${a.id}`,
+        assignmentId: a.id,
+        title: s ? `${a.name} (${s.code})` : a.name,
+        start: a.due,
+        end: a.due,
+      };
+    });
+}
+
+// Próximos vencimientos vigilados (para notificaciones)
+export function upcomingAssignments(assignments, now) {
+  return assignments
+    .filter((a) => a.track && a.status !== 'delivered' && !a.dictator && new Date(a.due) > now)
+    .map((a) => ({ key: `as-${a.id}`, title: a.name, at: new Date(a.due) }));
+}

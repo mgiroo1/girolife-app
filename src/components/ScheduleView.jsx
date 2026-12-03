@@ -1,6 +1,8 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import { addDays, fmtDay, startOfDay, startOfWeek } from '../lib/dates.js';
+import { useStore } from '../store/StoreProvider.jsx';
+import { calendarEvents } from '../lib/uni.js';
 import CalendarView from './CalendarView.jsx';
 import { Segmented } from './ui.jsx';
 import { CategoryFilter, isHidden } from './CategoryUI.jsx';
@@ -8,7 +10,13 @@ import { CategoryFilter, isHidden } from './CategoryUI.jsx';
 // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
 export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
   const [mode, setMode] = useState('day');
+  const { subjects, exams, assignments } = useStore();
   const [hidden, setHidden] = useState([]);
+  // Exámenes y entregas viven en la categoría Uni: se ocultan con su filtro
+  const events = useMemo(
+    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments)),
+    [subjects, exams, assignments, hidden],
+  );
 
   const visible = useMemo(
     () =>
@@ -65,6 +73,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
         <CalendarView
           tasks={visible}
           fixed={fixed.filter((f) => !isHidden(hidden, f))}
+          events={events}
           mode={mode}
           anchor={anchor}
           now={now}

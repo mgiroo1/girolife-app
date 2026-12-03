@@ -8,6 +8,7 @@ import { resolveCat } from '../lib/categories.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import FixedEditor from '../components/FixedEditor.jsx';
+import UpcomingUni from '../components/UpcomingUni.jsx';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import ScheduleView from '../components/ScheduleView.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
@@ -15,7 +16,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 
 const MINUTE_FILTERS = [5, 15, 30];
 
-export default function TodayPage({ onCloseDay }) {
+export default function TodayPage({ onCloseDay, onOpenUni }) {
   const { tasks, categories, fixed, fixedLog, actions } = useStore();
   const now = useNow(30000);
 
@@ -61,6 +62,9 @@ export default function TodayPage({ onCloseDay }) {
           <Plus size={15} /> Bloque
         </button>
       </div>
+
+      {/* 0. Exámenes y entregas de los próximos 7 días */}
+      <UpcomingUni now={now} onOpen={onOpenUni} />
 
       {/* 1. Calendario mensual */}
       <MonthCalendar value={anchor} now={now} onPick={setAnchor} />
