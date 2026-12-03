@@ -2,20 +2,22 @@ import { useState } from 'react';
 import { AlertTriangle, ChevronLeft, SlidersHorizontal, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { CATEGORIES, DURATIONS } from '../lib/constants.js';
+import { DURATIONS } from '../lib/constants.js';
 import { ageLabel } from '../lib/dates.js';
 import { draftFromTask, patchFromDraft } from '../lib/draft.js';
 import { inboxTasks, isStale } from '../lib/selectors.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
 import TaskForm from '../components/TaskForm.jsx';
 import { ConfirmButton } from '../components/ui.jsx';
+import { CatTag } from '../components/CategoryUI.jsx';
+import { resolveCat } from '../lib/categories.js';
 
 function InboxRow({ task, now }) {
-  const { actions } = useStore();
+  const { actions, categories } = useStore();
   const [open, setOpen] = useState(false);
   const [draft, setDraft] = useState(() => draftFromTask(task));
   const stale = isStale(task, now);
-  const cat = CATEGORIES[task.category];
+  const cat = resolveCat(categories, task.category, task.subcategory);
   const dur = DURATIONS.find((d) => d.v === task.duration);
 
   const save = () => {
@@ -39,7 +41,7 @@ function InboxRow({ task, now }) {
           <p className="font-medium break-words">{task.title}</p>
           <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted">
             <span>{ageLabel(now - new Date(task.createdAt))}</span>
-            {cat && <span className={`rounded-full border px-2 py-0.5 ${cat.chip}`}>{cat.label}</span>}
+            <CatTag cat={cat} />
             {dur && <span className="rounded-full border border-line px-2 py-0.5">{dur.l}</span>}
           </div>
         </div>

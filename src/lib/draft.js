@@ -4,6 +4,7 @@ import { fromLocalInput, toLocalInput } from './dates.js';
 export const draftFromTask = (t) => ({
   title: t?.title || '',
   category: t?.category || null,
+  subcategory: t?.subcategory || null,
   start: toLocalInput(t?.start),
   duration: t?.duration || null,
   priority: t?.priority || 2,
@@ -12,6 +13,7 @@ export const draftFromTask = (t) => ({
 export const patchFromDraft = (d) => ({
   title: d.title.trim(),
   category: d.category,
+  subcategory: d.category ? d.subcategory || null : null,
   start: fromLocalInput(d.start),
   duration: d.duration,
   priority: d.priority,

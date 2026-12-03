@@ -1,22 +1,21 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { CATEGORIES, CATEGORY_KEYS } from '../lib/constants.js';
 import { addDays, fmtDay, startOfDay, startOfWeek } from '../lib/dates.js';
 import CalendarView from './CalendarView.jsx';
-import { Chip, Segmented } from './ui.jsx';
+import { Segmented } from './ui.jsx';
+import { CategoryFilter, isHidden } from './CategoryUI.jsx';
 
 // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
 export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
   const [mode, setMode] = useState('day');
-  const [cats, setCats] = useState(CATEGORY_KEYS);
-  const toggleCat = (k) => setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
+  const [hidden, setHidden] = useState([]);
 
   const visible = useMemo(
     () =>
       tasks.filter(
-        (t) => (t.status === 'planned' || t.status === 'done') && t.start && cats.includes(t.category),
+        (t) => (t.status === 'planned' || t.status === 'done') && t.start && !isHidden(hidden, t),
       ),
-    [tasks, cats],
+    [tasks, hidden],
   );
 
   const step = mode === 'week' ? 7 : 1;
@@ -59,19 +58,13 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
           </button>
           <span className="ml-2 text-sm font-medium capitalize">{label}</span>
         </div>
-        <div className="flex flex-wrap gap-2">
-          {CATEGORY_KEYS.map((k) => (
-            <Chip key={k} active={cats.includes(k)} activeClass={CATEGORIES[k].chip} onClick={() => toggleCat(k)}>
-              {CATEGORIES[k].label}
-            </Chip>
-          ))}
-        </div>
+        <CategoryFilter hidden={hidden} setHidden={setHidden} showNone={fixed.some((f) => !f.category)} />
       </div>
 
       <div className="flex-1 min-h-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))]">
         <CalendarView
           tasks={visible}
-          fixed={fixed.filter((f) => cats.includes(f.category))}
+          fixed={fixed.filter((f) => !isHidden(hidden, f))}
           mode={mode}
           anchor={anchor}
           now={now}

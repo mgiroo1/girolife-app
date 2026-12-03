@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { useStore } from './store/StoreProvider.jsx';
 import { BottomNav, Sidebar } from './components/Nav.jsx';
-import CheckInCard from './components/CheckInCard.jsx';
+import CheckInCard, { AlarmButton, useCheckIns } from './components/CheckInCard.jsx';
 import DayCloseModal from './components/DayCloseModal.jsx';
 import DictatorMascot from './components/DictatorMascot.jsx';
 import PeekingDictator from './components/PeekingDictator.jsx';
@@ -18,6 +18,26 @@ export default function App() {
   const { tasks, fixed, fixedLog, settings } = useStore();
   const [tab, setTab] = useState('today');
   const [closeOpen, setCloseOpen] = useState(false);
+
+  // Tarjeta «El Dictador exige respuesta»: se ve 5 s y se esconde; el huevo «!» la trae de vuelta.
+  const items = useCheckIns();
+  const topId = items[0]?.id ?? null;
+  const [cardOpen, setCardOpen] = useState(true);
+  const [pinned, setPinned] = useState(false); // abierta a mano o a mitad de respuesta: no se esconde sola
+  useEffect(() => {
+    setCardOpen(true);
+    setPinned(false);
+  }, [topId]);
+  useEffect(() => {
+    if (!topId || !cardOpen || pinned) return undefined;
+    const t = setTimeout(() => setCardOpen(false), 5000);
+    return () => clearTimeout(t);
+  }, [topId, cardOpen, pinned]);
+  const showAlarm = items.length > 0 && !cardOpen;
+  const reopen = () => {
+    setPinned(true);
+    setCardOpen(true);
+  };
 
   // Tema
   useEffect(() => {
@@ -54,22 +74,40 @@ export default function App() {
             <DictatorMascot size={26} mood="angry" />
             <span className="font-semibold tracking-tight">GiroLife</span>
           </div>
-          <button
-            onClick={() => setTab('settings')}
-            aria-label="Ajustes"
-            className={`p-2 rounded-lg ${tab === 'settings' ? 'text-red-500' : 'text-muted'}`}
-          >
-            <Settings size={20} />
-          </button>
+          <div className="flex items-center gap-1">
+            {showAlarm && <AlarmButton count={items.length} onClick={reopen} />}
+            <button
+              onClick={() => setTab('settings')}
+              aria-label="Ajustes"
+              className={`p-2 rounded-lg ${tab === 'settings' ? 'text-red-500' : 'text-muted'}`}
+            >
+              <Settings size={20} />
+            </button>
+          </div>
         </header>
 
         <main className="flex-1 overflow-y-auto pb-32 md:pb-10">
-          <CheckInCard />
+          <CheckInCard
+            items={items}
+            open={cardOpen}
+            onEngage={() => setPinned(true)}
+            onHide={() => {
+              setPinned(false);
+              setCardOpen(false);
+            }}
+          />
           {page}
         </main>
       </div>
 
       <BottomNav tab={tab} setTab={setTab} inboxCount={inboxCount} />
+      {showAlarm && (
+        <AlarmButton
+          count={items.length}
+          onClick={reopen}
+          className="hidden md:block fixed top-3 right-4 z-30 bg-surface border border-line"
+        />
+      )}
       <QuickCapture />
       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
       {settings.peek !== false && <PeekingDictator />}

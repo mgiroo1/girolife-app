@@ -1,6 +1,7 @@
 // Capa de persistencia. Es el ÚNICO sitio que toca localStorage.
 // Si algún día cambias a SQLite/Firebase/etc., solo hay que tocar este archivo.
 import { localDateStamp } from '../lib/dates.js';
+import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/categories.js';
 
 const KEY = 'lifeos:v1';
 export const APP_ID = 'life-os';
@@ -10,6 +11,7 @@ export const uid = () => Date.now().toString(36) + Math.random().toString(36).sl
 
 export const emptyState = () => ({
   version: SCHEMA_VERSION,
+  categories: defaultCategories(), // categorías y subcategorías editables en Ajustes
   tasks: [],
   log: [], // histórico del Dictador: done | failed | postponed
   fixed: [], // bloques de horario fijo semanal (vigilados por el Dictador solo si track = true)
@@ -20,16 +22,36 @@ export const emptyState = () => ({
 
 export function normalize(raw) {
   const base = emptyState();
+  // Datos anteriores a la v1.4 no tienen categorías: se crean las de por defecto y "gym" pasa a Deporte · Gym.
+  const legacy = !Array.isArray(raw.categories);
+  const categories = legacy ? base.categories : raw.categories.map(cleanCategory).filter(Boolean);
+  const fix = (x) => sanitizeRefs(legacy ? migrateLegacyCategory(x) : x, categories);
+  const list = (a) => (Array.isArray(a) ? a.map(fix) : []);
+  // Una tarea sin categoría vuelve al Inbox (salvo las hechas, que son histórico).
+  const tasks = list(raw.tasks).map((t) =>
+    t.status !== 'done' && !t.category ? { ...t, status: 'inbox' } : t,
+  );
   return {
     ...base,
     ...raw,
-    tasks: Array.isArray(raw.tasks) ? raw.tasks : [],
-    log: Array.isArray(raw.log) ? raw.log : [],
-    fixed: Array.isArray(raw.fixed) ? raw.fixed : [],
+    categories,
+    tasks,
+    log: list(raw.log),
+    fixed: list(raw.fixed),
     fixedLog: Array.isArray(raw.fixedLog) ? raw.fixedLog : [],
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
+}
+
+function cleanCategory(c) {
+  if (!c || !c.id || typeof c.label !== 'string') return null;
+  const subs = Array.isArray(c.subs)
+    ? c.subs
+        .filter((s) => s && s.id && typeof s.label === 'string')
+        .map((s) => ({ id: s.id, label: s.label, color: s.color || null }))
+    : [];
+  return { id: c.id, label: c.label, color: c.color || 'slate', subs };
 }
 
 export function loadState() {

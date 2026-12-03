@@ -1,6 +1,8 @@
 import { useEffect, useRef } from 'react';
 import { Check, Repeat } from 'lucide-react';
-import { CATEGORIES, DEFAULT_BLOCK_MIN } from '../lib/constants.js';
+import { useStore } from '../store/StoreProvider.jsx';
+import { resolveCat } from '../lib/categories.js';
+import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
@@ -41,6 +43,7 @@ function layoutDay(items) {
 }
 
 function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
+  const { categories } = useStore();
   const isToday = isSameDay(date, now);
   const fx = fixedOnDay(fixed, date);
   const items = layoutDay(
@@ -76,7 +79,7 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
       )}
 
       {fx.map((f) => {
-        const cat = CATEGORIES[f.category];
+        const cat = resolveCat(categories, f.category, f.subcategory);
         return (
           <button
             key={`fx-${f.id}`}
@@ -106,7 +109,7 @@ function DayColumn({ date, tasks, fixed, now, onSlot, onTask, onFixed }) {
       })}
 
       {items.map(({ t, s, e, lane, lanes }) => {
-        const cat = CATEGORIES[t.category];
+        const cat = resolveCat(categories, t.category, t.subcategory);
         const done = t.status === 'done';
         const overdue = !done && endOf(t) <= now;
         return (

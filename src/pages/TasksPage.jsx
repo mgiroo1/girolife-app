@@ -2,31 +2,32 @@ import { useState } from 'react';
 import { Check, ChevronRight, Inbox, Plus } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { CATEGORIES, CATEGORY_KEYS, DURATIONS, PRIORITIES } from '../lib/constants.js';
+import { DURATIONS, PRIORITIES } from '../lib/constants.js';
 import { isSameDay } from '../lib/dates.js';
 import { isStale, todoTasks } from '../lib/selectors.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
-import { Card, Chip } from '../components/ui.jsx';
+import { Card } from '../components/ui.jsx';
+import { CatTag, CategoryFilter, isHidden } from '../components/CategoryUI.jsx';
+import { resolveCat } from '../lib/categories.js';
 import InboxPage from './InboxPage.jsx';
 
 // Lista general de tareas SIN hora (p. ej. "Ordenar ropa") + acceso al Inbox.
 export default function TasksPage() {
-  const { tasks, actions } = useStore();
+  const { tasks, categories, actions } = useStore();
   const now = useNow(60000);
   const [view, setView] = useState('list');
-  const [cats, setCats] = useState(CATEGORY_KEYS);
+  const [hidden, setHidden] = useState([]);
   const [editor, setEditor] = useState(null); // { task, key }
 
   if (view === 'inbox') return <InboxPage onBack={() => setView('list')} />;
 
   const inbox = tasks.filter((t) => t.status === 'inbox');
   const stale = inbox.filter((t) => isStale(t, now)).length;
-  const todos = todoTasks(tasks).filter((t) => cats.includes(t.category));
+  const todos = todoTasks(tasks).filter((t) => !isHidden(hidden, t));
   const doneToday = tasks.filter(
     (t) => t.status === 'done' && !t.start && t.completedAt && isSameDay(new Date(t.completedAt), now),
   );
-  const toggleCat = (k) => setCats((c) => (c.includes(k) ? c.filter((x) => x !== k) : [...c, k]));
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
@@ -72,19 +73,13 @@ export default function TasksPage() {
         <ChevronRight size={18} className="text-muted shrink-0" />
       </button>
 
-      <div className="flex flex-wrap gap-2">
-        {CATEGORY_KEYS.map((k) => (
-          <Chip key={k} active={cats.includes(k)} activeClass={CATEGORIES[k].chip} onClick={() => toggleCat(k)}>
-            {CATEGORIES[k].label}
-          </Chip>
-        ))}
-      </div>
+      <CategoryFilter hidden={hidden} setHidden={setHidden} />
 
       {todos.length ? (
         <Card className="!p-0">
           <ul className="divide-y divide-line">
             {todos.map((t) => {
-              const cat = CATEGORIES[t.category];
+              const cat = resolveCat(categories, t.category, t.subcategory);
               const dur = DURATIONS.find((d) => d.v === t.duration);
               const prio = PRIORITIES.find((p) => p.v === t.priority);
               return (
@@ -97,7 +92,7 @@ export default function TasksPage() {
                   <button onClick={() => setEditor({ task: t, key: t.id })} className="flex-1 min-w-0 text-left">
                     <div className="text-sm break-words">{t.title}</div>
                     <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted">
-                      {cat && <span className={`rounded-full border px-2 py-0.5 ${cat.chip}`}>{cat.label}</span>}
+                      <CatTag cat={cat} />
                       {dur && <span>{dur.l}</span>}
                       {t.priority === 1 && <span className="text-red-500">{prio.l}</span>}
                       {t.postponedCount > 0 && <span>↻ {t.postponedCount}</span>}

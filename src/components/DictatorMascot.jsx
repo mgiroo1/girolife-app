@@ -1,6 +1,6 @@
 // El Dictador: un huevo negro de ojos rojos que te mira mal.
-// mood: 'neutral' | 'angry' | 'pleased'   ·   talking: mueve la boca
-export default function DictatorMascot({ mood = 'neutral', size = 96, talking = false, className = '' }) {
+// mood: 'neutral' | 'angry' | 'pleased'   ·   talking: mueve la boca   ·   mark: '?' | '!' sobre la cabeza
+export default function DictatorMascot({ mood = 'neutral', size = 96, talking = false, mark = null, className = '' }) {
   const angry = mood === 'angry';
   const pleased = mood === 'pleased';
   return (
@@ -63,6 +63,24 @@ export default function DictatorMascot({ mood = 'neutral', size = 96, talking = 
             strokeLinecap="round"
           />
         </>
+      )}
+
+      {/* Signo sobre la cabeza */}
+      {mark && (
+        <text
+          x="60"
+          y="56"
+          textAnchor="middle"
+          fontSize="32"
+          fontWeight="800"
+          fill="#ff3b3b"
+          stroke="#0a0a0c"
+          strokeWidth="3"
+          paintOrder="stroke"
+          className="eye-glow"
+        >
+          {mark}
+        </text>
       )}
 
       {/* Boca */}

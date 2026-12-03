@@ -2,8 +2,9 @@ import { useMemo, useState } from 'react';
 import { CalendarClock, Check, ChevronRight, Clock, Moon, Plus, Repeat, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { CATEGORIES, PRIORITIES } from '../lib/constants.js';
+import { PRIORITIES } from '../lib/constants.js';
 import { endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { resolveCat } from '../lib/categories.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import FixedEditor from '../components/FixedEditor.jsx';
@@ -15,7 +16,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 const MINUTE_FILTERS = [5, 15, 30];
 
 export default function TodayPage({ onCloseDay }) {
-  const { tasks, fixed, fixedLog, actions } = useStore();
+  const { tasks, categories, fixed, fixedLog, actions } = useStore();
   const now = useNow(30000);
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -84,7 +85,7 @@ export default function TodayPage({ onCloseDay }) {
           </h2>
           <ul className="space-y-1.5">
             {fixedToday.map((f) => {
-              const cat = CATEGORIES[f.category];
+              const cat = resolveCat(categories, f.category, f.subcategory);
               const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === dayKey);
               const dueNow = f.track && !rec && new Date(f.end) <= now;
               const future = startOfDay(anchor) > startOfDay(now);
@@ -162,7 +163,7 @@ export default function TodayPage({ onCloseDay }) {
             {dayList.map((t) => {
               const done = t.status === 'done';
               const overdue = !done && endOf(t) <= now;
-              const cat = CATEGORIES[t.category];
+              const cat = resolveCat(categories, t.category, t.subcategory);
               const prio = PRIORITIES.find((p) => p.v === t.priority);
               return (
                 <li key={t.id} className="flex items-center gap-3 py-2.5">
@@ -187,7 +188,7 @@ export default function TodayPage({ onCloseDay }) {
                       {t.postponedCount > 0 && <span>↻ {t.postponedCount}</span>}
                     </div>
                   </button>
-                  {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} title={cat.label} />}
+                  {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} title={cat.full} />}
                 </li>
               );
             })}

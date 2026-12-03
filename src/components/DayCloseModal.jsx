@@ -1,7 +1,7 @@
 import { CalendarClock, Check } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { CATEGORIES } from '../lib/constants.js';
+import { resolveCat } from '../lib/categories.js';
 import { addDays, ageLabel, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
 import { isStale, tasksOnDay } from '../lib/selectors.js';
 import { Modal } from './ui.jsx';
@@ -19,7 +19,8 @@ function Section({ title, count, children }) {
 const Empty = ({ children }) => <p className="text-sm text-muted">{children}</p>;
 
 function Row({ task, right }) {
-  const cat = CATEGORIES[task.category];
+  const { categories } = useStore();
+  const cat = resolveCat(categories, task.category, task.subcategory);
   return (
     <li className="flex items-center gap-2 py-1.5">
       <span className={`h-2 w-2 rounded-full shrink-0 ${cat ? cat.dot : 'bg-muted'}`} />

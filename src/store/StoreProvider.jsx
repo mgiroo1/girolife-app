@@ -10,6 +10,7 @@ const newTask = (title) => ({
   id: uid(),
   title,
   category: null,
+  subcategory: null,
   start: null,
   duration: null,
   priority: 2,
@@ -22,6 +23,7 @@ const newTask = (title) => ({
 // Sin categoría -> Inbox · con categoría y sin hora -> "todo" (lista de Tareas) · con hora -> "planned".
 const normalizeTask = (t) => {
   if (t.status === 'done') return t;
+  if (!t.category) return { ...t, subcategory: null, status: 'inbox' };
   if (t.category && t.start) return { ...t, status: 'planned' };
   if (t.category) return { ...t, status: 'todo' };
   return { ...t, status: 'inbox' };
@@ -35,6 +37,7 @@ const logEntry = (t, type, extra = {}) => ({
   taskId: t.id,
   title: t.title,
   category: t.category,
+  subcategory: t.subcategory || null,
   type,
   at: new Date().toISOString(),
   ...extra,
@@ -137,6 +140,7 @@ function reducer(s, a) {
         fixedId: f.id,
         title: f.title,
         category: f.category,
+        subcategory: f.subcategory || null,
         type: done ? 'done' : 'failed',
         at: new Date().toISOString(),
         ...(done ? { firstTry: true } : { reason: a.reason }),
@@ -157,6 +161,57 @@ function reducer(s, a) {
         ...s,
         fixedLog: s.fixedLog.filter((r) => r.id !== rec.id),
         log: s.log.filter((l) => l.id !== rec.logId),
+      };
+    }
+
+    // --- Categorías y subcategorías (Ajustes) ---
+    case 'CAT_UPSERT': {
+      const label = a.label.trim();
+      if (!label) return s;
+      const exists = s.categories.some((c) => c.id === a.id);
+      return {
+        ...s,
+        categories: exists
+          ? s.categories.map((c) => (c.id === a.id ? { ...c, label, color: a.color } : c))
+          : [...s.categories, { id: a.id, label, color: a.color, subs: [] }],
+      };
+    }
+    // Borrar una categoría: sus tareas/bloques/histórico pasan a "Sin categoría" (las tareas, al Inbox)
+    case 'CAT_DELETE': {
+      const strip = (x) => (x.category === a.id ? { ...x, category: null, subcategory: null } : x);
+      return {
+        ...s,
+        categories: s.categories.filter((c) => c.id !== a.id),
+        tasks: s.tasks.map((t) => normalizeTask(strip(t))),
+        fixed: s.fixed.map(strip),
+        log: s.log.map(strip),
+      };
+    }
+    case 'SUB_UPSERT': {
+      const label = a.label.trim();
+      if (!label) return s;
+      return {
+        ...s,
+        categories: s.categories.map((c) => {
+          if (c.id !== a.catId) return c;
+          const exists = c.subs.some((x) => x.id === a.id);
+          const sub = { id: a.id, label, color: a.color || null };
+          return { ...c, subs: exists ? c.subs.map((x) => (x.id === a.id ? sub : x)) : [...c.subs, sub] };
+        }),
+      };
+    }
+    // Borrar una subcategoría: lo que la usaba se queda en la categoría padre, sin subcategoría
+    case 'SUB_DELETE': {
+      const strip = (x) =>
+        x.category === a.catId && x.subcategory === a.id ? { ...x, subcategory: null } : x;
+      return {
+        ...s,
+        categories: s.categories.map((c) =>
+          c.id === a.catId ? { ...c, subs: c.subs.filter((x) => x.id !== a.id) } : c,
+        ),
+        tasks: s.tasks.map(strip),
+        fixed: s.fixed.map(strip),
+        log: s.log.map(strip),
       };
     }
 
@@ -195,6 +250,15 @@ export function StoreProvider({ children }) {
       completeFixed: (fixedId, date) => dispatch({ type: 'FIXED_DONE', fixedId, date }),
       failFixed: (fixedId, date, reason) => dispatch({ type: 'FIXED_FAIL', fixedId, date, reason }),
       undoFixed: (fixedId, date) => dispatch({ type: 'FIXED_UNDO', fixedId, date }),
+      saveCategory: ({ id, label, color }) => {
+        const cid = id || uid();
+        dispatch({ type: 'CAT_UPSERT', id: cid, label, color });
+        return cid;
+      },
+      deleteCategory: (id) => dispatch({ type: 'CAT_DELETE', id }),
+      saveSub: (catId, { id, label, color }) =>
+        dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
+      deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
       setSettings: (patch) => dispatch({ type: 'SETTINGS', patch }),
       replaceAll: (next) => dispatch({ type: 'REPLACE', state: next }),
       reset: () => dispatch({ type: 'RESET' }),
@@ -204,7 +268,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

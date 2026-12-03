@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { exportBackup, readBackupFile } from '../services/backup.js';
 import { ensurePermission, notificationsAvailable, sendTestNotification } from '../services/notifications.js';
 import { Card, ConfirmButton } from '../components/ui.jsx';
+import CategoriesManager from '../components/CategoriesManager.jsx';
 
 function Row({ title, desc, children }) {
   return (
@@ -114,10 +115,12 @@ export default function SettingsPage() {
         </Row>
       </Card>
 
+      <CategoriesManager />
+
       <Card className="divide-y divide-line !py-1">
         <Row
           title="Exportar copia de seguridad"
-          desc="Descarga un .json con tareas, Inbox, histórico y estadísticas."
+          desc="Descarga un .json con tareas, Inbox, categorías, histórico y estadísticas."
         >
           <button onClick={doExport} className={btn}>
             <Download size={15} /> Exportar
@@ -159,7 +162,7 @@ export default function SettingsPage() {
         </p>
       )}
       <p className="text-xs text-muted text-center pt-2">
-        GiroLife · Fase 1 · Los datos viven solo en este dispositivo. Haz copias.
+        GiroLife v1.4 · Fase 1 · Los datos viven solo en este dispositivo. Haz copias.
       </p>
     </div>
   );

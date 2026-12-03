@@ -1,6 +1,7 @@
-import { CATEGORIES, CATEGORY_KEYS, DURATIONS, PRIORITIES } from '../lib/constants.js';
+import { DURATIONS, PRIORITIES } from '../lib/constants.js';
 import { toLocalInput } from '../lib/dates.js';
 import { Chip, Field, inputCls } from './ui.jsx';
+import { CategoryPicker } from './CategoryUI.jsx';
 
 // Formulario controlado (draft). Lo usan el Inbox (clasificar) y el editor del calendario.
 export default function TaskForm({ draft, onChange, showTitle = false }) {
@@ -34,18 +35,11 @@ export default function TaskForm({ draft, onChange, showTitle = false }) {
       )}
 
       <Field label="Categoría">
-        <div className="flex flex-wrap gap-2">
-          {CATEGORY_KEYS.map((k) => (
-            <Chip
-              key={k}
-              active={draft.category === k}
-              activeClass={CATEGORIES[k].chip}
-              onClick={() => set({ category: draft.category === k ? null : k })}
-            >
-              {CATEGORIES[k].label}
-            </Chip>
-          ))}
-        </div>
+        <CategoryPicker
+          category={draft.category}
+          subcategory={draft.subcategory}
+          onChange={(v) => set(v)}
+        />
       </Field>
 
       <Field label="Fecha y hora">

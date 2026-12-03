@@ -25,6 +25,7 @@ export function seedData() {
     id: uid(),
     title: '',
     category: null,
+    subcategory: null,
     start: null,
     duration: null,
     priority: 2,
@@ -37,11 +38,11 @@ export function seedData() {
 
   s.tasks = [
     // Vencida -> dispara la tarjeta de check-in del Dictador
-    mk({ title: 'Estudiar Álgebra (tema 4)', category: 'uni', status: 'planned', priority: 1,
+    mk({ title: 'Estudiar Álgebra (tema 4)', category: 'uni', subcategory: 'uni-estudio', status: 'planned', priority: 1,
          start: onTheHour(hours(2)), duration: 60, createdAt: hours(30).toISOString() }),
     mk({ title: 'Llamar a la abuela', category: 'social', status: 'planned',
          start: onTheHour(new Date(now.getTime() + 3600000)), duration: 15 }),
-    mk({ title: 'Entreno de pierna', category: 'gym', status: 'planned', priority: 1,
+    mk({ title: 'Entreno de pierna', category: 'deporte', subcategory: 'deporte-gym', status: 'planned', priority: 1,
          start: onTheHour(new Date(now.getTime() + 2 * 3600000)), duration: 60 }),
     mk({ title: 'Leer 20 páginas', category: 'personal', status: 'done',
          start: onTheHour(hours(4)), duration: 30, completedAt: hours(3).toISOString() }),
@@ -65,10 +66,10 @@ export function seedData() {
   });
   s.log = [
     entry('done', 'Leer 20 páginas', 'personal', 3, { firstTry: true }),
-    entry('done', 'Entreno de espalda', 'gym', 20, { firstTry: true }),
+    entry('done', 'Entreno de espalda', 'deporte', 20, { firstTry: true }),
     entry('done', 'Resumen de Historia', 'uni', 26, { firstTry: true }),
     entry('done', 'Pagar el recibo', 'personal', 40, { firstTry: false }),
-    entry('done', 'Cardio 30 min', 'gym', 48, { firstTry: true }),
+    entry('done', 'Cardio 30 min', 'deporte', 48, { firstTry: true }),
     entry('failed', 'Ordenar el escritorio', 'personal', 10, { reason: 'Pereza' }),
     entry('failed', 'Repasar apuntes', 'uni', 28, { reason: 'Pereza' }),
     entry('failed', 'Preparar la compra semanal', 'personal', 50, { reason: 'Me faltó tiempo' }),
@@ -77,7 +78,7 @@ export function seedData() {
   s.fixed = [
     { id: uid(), title: 'Clase de Álgebra', category: 'uni', days: [0, 2], startMin: 9 * 60, endMin: 11 * 60 },
     {
-      id: uid(), title: 'Entreno', category: 'gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30,
+      id: uid(), title: 'Entreno', category: 'deporte', subcategory: 'deporte-gym', days: [1, 3], startMin: 19 * 60, endMin: 20 * 60 + 30,
       track: true, trackedSince: now.toISOString(),
     },
   ];

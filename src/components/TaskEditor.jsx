@@ -9,12 +9,12 @@ import { ConfirmButton, Modal, Segmented } from './ui.jsx';
 
 // Crear / editar un bloque del calendario. Se monta con `key` para reiniciar el borrador.
 export default function TaskEditor({ task, initialStart, onClose }) {
-  const { actions } = useStore();
+  const { actions, categories } = useStore();
   const [kind, setKind] = useState('task');
   const [draft, setDraft] = useState(() =>
     task
       ? draftFromTask(task)
-      : { ...draftFromTask(null), category: 'personal', start: toLocalInput(initialStart) },
+      : { ...draftFromTask(null), category: (categories.find((c) => c.id === 'personal') || categories[0])?.id ?? null, start: toLocalInput(initialStart) },
   );
 
   const valid = draft.title.trim() && draft.category;

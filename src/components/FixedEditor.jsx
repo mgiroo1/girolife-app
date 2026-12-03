@@ -1,18 +1,19 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { CATEGORIES, CATEGORY_KEYS } from '../lib/constants.js';
 import { WEEKDAY_LABELS, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
-import { Chip, ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
+import { CategoryPicker } from './CategoryUI.jsx';
+import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
 // Crear / editar un bloque fijo semanal (clases, entrenos…): días, hora de inicio/fin y categoría.
 export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind }) {
-  const { actions } = useStore();
+  const { actions, categories } = useStore();
   const [d, setD] = useState(() => {
     if (fixed) {
       return {
         title: fixed.title,
         category: fixed.category,
+        subcategory: fixed.subcategory || null,
         days: fixed.days,
         start: minToHHMM(fixed.startMin),
         end: minToHHMM(fixed.endMin),
@@ -21,13 +22,13 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
     }
     const s = initialStart ? new Date(initialStart) : new Date();
     const sm = Math.min(s.getHours() * 60 + (s.getMinutes() >= 30 ? 30 : 0), 22 * 60);
-    return { title: '', category: 'uni', days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
+    return { title: '', category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
   });
   const set = (patch) => setD((x) => ({ ...x, ...patch }));
 
   const startMin = d.start ? hhmmToMin(d.start) : 0;
   const endMin = d.end ? hhmmToMin(d.end) : 0;
-  const valid = d.title.trim() && d.category && d.days.length > 0 && d.start && d.end && endMin > startMin;
+  const valid = d.title.trim() && d.days.length > 0 && d.start && d.end && endMin > startMin;
 
   const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] });
 
@@ -37,6 +38,7 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
       id: fixed?.id,
       title: d.title.trim(),
       category: d.category,
+      subcategory: d.category ? d.subcategory : null,
       days: [...d.days].sort((a, b) => a - b),
       startMin,
       endMin,
@@ -71,18 +73,7 @@ export default function FixedEditor({ fixed, initialStart, onClose, onSwitchKind
         </Field>
 
         <Field label="Categoría">
-          <div className="flex flex-wrap gap-2">
-            {CATEGORY_KEYS.map((k) => (
-              <Chip
-                key={k}
-                active={d.category === k}
-                activeClass={CATEGORIES[k].chip}
-                onClick={() => set({ category: k })}
-              >
-                {CATEGORIES[k].label}
-              </Chip>
-            ))}
-          </div>
+          <CategoryPicker category={d.category} subcategory={d.subcategory} onChange={(v) => set(v)} />
         </Field>
 
         <Field label="Se repite los días">

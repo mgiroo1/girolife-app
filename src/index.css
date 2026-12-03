@@ -84,6 +84,20 @@ button {
   animation: talk 0.26s ease-in-out infinite alternate;
 }
 
+/* Botón-alarma del Dictador: se sacude al principio de cada ciclo de 2 s y descansa el resto */
+@keyframes alarm {
+  0%, 30%, 100% { transform: rotate(0deg); }
+  4% { transform: rotate(-16deg); }
+  9% { transform: rotate(14deg); }
+  14% { transform: rotate(-11deg); }
+  19% { transform: rotate(8deg); }
+  24% { transform: rotate(-4deg); }
+}
+.alarm-shake {
+  transform-origin: 50% 85%;
+  animation: alarm 2s ease-in-out infinite;
+}
+
 @keyframes caret {
   50% { opacity: 0; }
 }
@@ -94,6 +108,7 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .eye-glow,
   .mouth-talk,
+  .alarm-shake,
   .caret {
     animation: none;
   }
