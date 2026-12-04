@@ -49,8 +49,8 @@ function occurrence(f, date, occKey, ov) {
   };
 }
 
-// Ocurrencias (recurrentes y puntuales) que caen en un día, ordenadas por hora. Incluye las canceladas (cancelled = true).
-export function occurrencesOn(fixed, date) {
+// Ocurrencias (recurrentes y puntuales) que caen en un día, ordenadas por hora. Las canceladas no salen salvo que se pida.
+export function occurrencesOn(fixed, date, includeCancelled = false) {
   const stamp = localDateStamp(date);
   const idx = dayIndex(date);
   const out = [];
@@ -68,7 +68,8 @@ export function occurrencesOn(fixed, date) {
       if (ov.moveTo && ov.moveTo === stamp && k !== stamp) out.push(occurrence(f, date, k, ov));
     }
   }
-  return out.sort((a, b) => a.startMin - b.startMin);
+  // Un día cancelado desaparece (no sale en Hoy ni en el calendario); se puede restaurar desde «Toda la serie»
+  return out.filter((o) => includeCancelled || !o.cancelled).sort((a, b) => a.startMin - b.startMin);
 }
 export const fixedOnDay = occurrencesOn;
 

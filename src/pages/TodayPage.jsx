@@ -7,7 +7,7 @@ import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { uniBlocksOn } from '../lib/uni.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
-import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
+import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import OccurrenceModal from '../components/OccurrenceModal.jsx';
 import UpcomingUni from '../components/UpcomingUni.jsx';
 import MonthCalendar from '../components/MonthCalendar.jsx';
@@ -175,12 +175,6 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
                     >
                       {f.title}
                     </span>
-                    {blockKind(f) === 'once' && !f.cancelled && (
-                      <span className="text-[10px] uppercase tracking-wide text-muted border border-line rounded-full px-1.5 py-0.5 shrink-0">
-                        Puntual
-                      </span>
-                    )}
-                    {f.cancelled && <span className="text-xs text-red-500 font-medium shrink-0">Cancelado</span>}
                     {dueNow && <span className="text-xs text-red-500 font-medium shrink-0">Vencida</span>}
                     {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
                   </button>

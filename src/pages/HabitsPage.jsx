@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
+import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
@@ -7,6 +7,7 @@ import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
 import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
 import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
+import ReorderList from '../components/ReorderList.jsx';
 import { Card, Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
 const pal = (h) => PALETTE[h.color] || PALETTE.slate;
@@ -42,7 +43,6 @@ function HabitEditor({ habit, onClose }) {
   const set = (p) => setD((x) => ({ ...x, ...p }));
   const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i].sort() });
   const valid = d.name.trim() && d.days.length > 0;
-  const daily = d.days.length === 7;
   const save = () => {
     if (!valid) return;
     actions.saveHabit({
@@ -105,14 +105,6 @@ function HabitEditor({ habit, onClose }) {
                 {l}
               </button>
             ))}
-          </div>
-          <div className="flex gap-3 mt-2 text-xs">
-            <button type="button" onClick={() => set({ days: ALL_DAYS })} className={daily ? 'text-red-500' : 'text-muted'}>
-              Todos los días
-            </button>
-            <button type="button" onClick={() => set({ days: [0, 1, 2, 3, 4] })} className="text-muted">
-              Entre semana
-            </button>
           </div>
         </Field>
       </div>
@@ -272,6 +264,7 @@ export default function HabitsPage() {
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [editor, setEditor] = useState(null); // { habit, key }
   const [view, setView] = useState('calendar');
+  const [sorting, setSorting] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
   const today = startOfDay(now);
   const todayKey = localDateStamp(today);
@@ -286,13 +279,41 @@ export default function HabitsPage() {
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Hábitos</h1>
-        <button
-          onClick={() => setEditor({ habit: null, key: Date.now() })}
-          className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
-        >
-          <Plus size={15} /> Hábito
-        </button>
+        <div className="flex items-center gap-2">
+          {habits.length > 1 && (
+            <button
+              onClick={() => setSorting((v) => !v)}
+              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm ${
+                sorting ? 'border-red-500 text-red-500' : 'border-line text-muted'
+              }`}
+            >
+              <ArrowUpDown size={15} /> {sorting ? 'Listo' : 'Ordenar'}
+            </button>
+          )}
+          <button
+            onClick={() => setEditor({ habit: null, key: Date.now() })}
+            className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"
+          >
+            <Plus size={15} /> Hábito
+          </button>
+        </div>
       </div>
+
+      {sorting && habits.length > 1 && (
+        <>
+          <p className="text-xs text-muted">Mantén pulsado ⋮⋮ y arrastra, o usa las flechas. El orden se usa en toda la pestaña.</p>
+          <ReorderList
+            items={habits}
+            onReorder={actions.reorderHabits}
+            renderContent={(h) => (
+              <div className="flex items-center gap-2 min-w-0">
+                <Mark h={h} />
+                <span className="truncate text-sm font-medium">{h.name}</span>
+              </div>
+            )}
+          />
+        </>
+      )}
 
       {habits.length === 0 ? (
         <div className="flex flex-col items-center text-center py-14 gap-3">
@@ -300,7 +321,7 @@ export default function HabitsPage() {
           <p className="font-medium">Sin hábitos.</p>
           <p className="text-sm text-muted">Crea el primero con «Hábito». La constancia es lo único que no se negocia.</p>
         </div>
-      ) : (
+      ) : sorting ? null : (
         <>
           <Card>
             <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>

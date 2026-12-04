@@ -1,14 +1,17 @@
 import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
-import { localDateStamp } from '../lib/dates.js';
+import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
+import { fmtDay, localDateStamp } from '../lib/dates.js';
 import { CategoryPicker } from './CategoryUI.jsx';
 import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
 // Crear / editar un bloque de la Agenda: recurrente (días de la semana) o puntual (una fecha concreta).
 export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly', onClose, onSwitchKind }) {
   const { actions, categories } = useStore();
+  const cancelledDays = fixed && fixed.overrides
+    ? Object.entries(fixed.overrides).filter(([, o]) => o.cancelled).map(([k]) => k).sort()
+    : [];
   const [d, setD] = useState(() => {
     if (fixed) {
       return {
@@ -120,6 +123,24 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
           label="Requiere confirmación (Modo Dictador)"
           desc="Al terminar, el Dictador te preguntará si fuiste. Cuenta para tu disciplina."
         />
+
+        {cancelledDays.length > 0 && (
+          <Field label="Días cancelados">
+            <div className="flex flex-wrap gap-2">
+              {cancelledDays.map((k) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => actions.overrideFixed(fixed.id, k, null)}
+                  className="rounded-full border border-line bg-raised px-3 py-1 text-xs text-muted"
+                  title="Restaurar este día"
+                >
+                  {fmtDay(stampToDate(k), { weekday: 'short', day: 'numeric', month: 'short' })} · restaurar
+                </button>
+              ))}
+            </div>
+          </Field>
+        )}
       </div>
 
       <div className="flex items-center gap-2 mt-6">

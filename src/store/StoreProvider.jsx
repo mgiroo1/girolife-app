@@ -355,6 +355,13 @@ function reducer(s, a) {
       };
     }
 
+    // Orden manual de asignaturas y hábitos (el orden del array es el que se ve)
+    case 'REORDER': {
+      const order = new Map(a.ids.map((id, i) => [id, i]));
+      const by = (x, y) => (order.get(x.id) ?? 1e9) - (order.get(y.id) ?? 1e9);
+      return { ...s, [a.list]: [...s[a.list]].sort(by) };
+    }
+
     case 'SETTINGS':
       return { ...s, settings: { ...s.settings, ...a.patch } };
     case 'REPLACE':
@@ -400,6 +407,8 @@ export function StoreProvider({ children }) {
       saveSub: (catId, { id, label, color }) =>
         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
+      reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
+      reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
       saveSubject: (subject) => dispatch({ type: 'SUBJECT_SAVE', subject: { ...subject, id: subject.id || uid() } }),
       deleteSubject: (id) => dispatch({ type: 'SUBJECT_DELETE', id }),
       saveExam: (exam) => dispatch({ type: 'EXAM_SAVE', exam: { ...exam, id: exam.id || uid() } }),
