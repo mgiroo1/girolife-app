@@ -18,9 +18,9 @@ export default function GradeSummary({ exams, assignments, labs = [], compact = 
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
         <div>
           <span className={`${compact ? 'text-xl' : 'text-3xl'} font-bold tabular-nums`}>
-            {s.average == null ? '—' : fmtNum(s.average)}
+            {s.hasData ? fmtNum(s.points) : '—'}
           </span>
-          <span className="text-xs text-muted ml-1">media ponderada</span>
+          <span className="text-xs text-muted ml-1">acumulada sobre 10</span>
         </div>
         <span className="text-xs text-muted tabular-nums">{fmtNum(s.evaluated)}% evaluado</span>
       </div>

@@ -1,0 +1,88 @@
+diff --git a/package.json b/package.json
+index 7d1cac2..d7535ce 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "2.2.0",
++  "version": "2.3.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/components/GradeSummary.jsx b/src/components/GradeSummary.jsx
+index 0035606..b3d0d24 100644
+--- a/src/components/GradeSummary.jsx
++++ b/src/components/GradeSummary.jsx
+@@ -18,9 +18,9 @@ export default function GradeSummary({ exams, assignments, labs = [], compact =
+       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+         <div>
+           <span className={`${compact ? 'text-xl' : 'text-3xl'} font-bold tabular-nums`}>
+-            {s.average == null ? '—' : fmtNum(s.average)}
++            {s.hasData ? fmtNum(s.points) : '—'}
+           </span>
+-          <span className="text-xs text-muted ml-1">media ponderada</span>
++          <span className="text-xs text-muted ml-1">acumulada sobre 10</span>
+         </div>
+         <span className="text-xs text-muted tabular-nums">{fmtNum(s.evaluated)}% evaluado</span>
+       </div>
+diff --git a/src/components/UpcomingUni.jsx b/src/components/UpcomingUni.jsx
+index e08c5e9..916daea 100644
+--- a/src/components/UpcomingUni.jsx
++++ b/src/components/UpcomingUni.jsx
+@@ -3,7 +3,7 @@ import { useStore } from '../store/StoreProvider.jsx';
+ import { countdown, upcomingUni } from '../lib/uni.js';
+ import { PALETTE } from '../lib/categories.js';
+ 
+-// Bloque compacto de «Hoy»: exámenes y entregas de los próximos 7 días con cuenta atrás.
++// Bloque compacto de «Hoy»: exámenes (hasta 30 días) y entregas/labs (7 días) con cuenta atrás.
+ export default function UpcomingUni({ now, onOpen }) {
+   const { subjects, exams, assignments, labs } = useStore();
+   const list = upcomingUni(subjects, exams, assignments, now, 7, labs);
+@@ -14,7 +14,7 @@ export default function UpcomingUni({ now, onOpen }) {
+       className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 space-y-1.5 active:scale-[0.99] transition-transform"
+     >
+       <h2 className="text-[11px] uppercase tracking-wider text-muted flex items-center gap-1.5">
+-        <GraduationCap size={12} /> Uni · próximos 7 días
++        <GraduationCap size={12} /> Uni · próximos avisos
+       </h2>
+       <ul className="space-y-1">
+         {list.map((x) => {
+diff --git a/src/lib/uni.js b/src/lib/uni.js
+index 89b1851..f2a1c4b 100644
+--- a/src/lib/uni.js
++++ b/src/lib/uni.js
+@@ -71,14 +71,16 @@ export function countdown(iso, now) {
+   return `en ${d} días`;
+ }
+ 
+-// Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
+-export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = []) {
++// Avisos de Uni: entregas y labs de los próximos `days` días (y entregas vencidas sin entregar) y exámenes sin nota
++// de los próximos `examDays` días (se preparan con más antelación).
++export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = [], examDays = 30) {
+   const limit = addDays(startOfDay(now), days + 1).getTime();
++  const examLimit = addDays(startOfDay(now), examDays + 1).getTime();
+   const sub = (id) => subjects.find((s) => s.id === id);
+   const out = [];
+   exams.forEach((e) => {
+     const t = new Date(e.date).getTime();
+-    if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
++    if (e.grade == null && t >= startOfDay(now).getTime() && t < examLimit)
+       out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
+   });
+   labs.forEach((l) => {
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index e2ee855..c444bfd 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v2.2 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v2.3 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );

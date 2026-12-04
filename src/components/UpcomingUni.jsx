@@ -3,7 +3,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { countdown, upcomingUni } from '../lib/uni.js';
 import { PALETTE } from '../lib/categories.js';
 
-// Bloque compacto de «Hoy»: exámenes y entregas de los próximos 7 días con cuenta atrás.
+// Bloque compacto de «Hoy»: exámenes (hasta 30 días) y entregas/labs (7 días) con cuenta atrás.
 export default function UpcomingUni({ now, onOpen }) {
   const { subjects, exams, assignments, labs } = useStore();
   const list = upcomingUni(subjects, exams, assignments, now, 7, labs);
@@ -14,7 +14,7 @@ export default function UpcomingUni({ now, onOpen }) {
       className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 space-y-1.5 active:scale-[0.99] transition-transform"
     >
       <h2 className="text-[11px] uppercase tracking-wider text-muted flex items-center gap-1.5">
-        <GraduationCap size={12} /> Uni · próximos 7 días
+        <GraduationCap size={12} /> Uni · próximos avisos
       </h2>
       <ul className="space-y-1">
         {list.map((x) => {

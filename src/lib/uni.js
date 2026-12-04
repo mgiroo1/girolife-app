@@ -71,14 +71,16 @@ export function countdown(iso, now) {
   return `en ${d} días`;
 }
 
-// Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
-export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = []) {
+// Avisos de Uni: entregas y labs de los próximos `days` días (y entregas vencidas sin entregar) y exámenes sin nota
+// de los próximos `examDays` días (se preparan con más antelación).
+export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = [], examDays = 30) {
   const limit = addDays(startOfDay(now), days + 1).getTime();
+  const examLimit = addDays(startOfDay(now), examDays + 1).getTime();
   const sub = (id) => subjects.find((s) => s.id === id);
   const out = [];
   exams.forEach((e) => {
     const t = new Date(e.date).getTime();
-    if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
+    if (e.grade == null && t >= startOfDay(now).getTime() && t < examLimit)
       out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
   });
   labs.forEach((l) => {
