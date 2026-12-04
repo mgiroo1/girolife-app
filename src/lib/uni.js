@@ -14,10 +14,11 @@ export const parseNum = (v) => {
 };
 
 // Resumen de nota de una asignatura a partir de sus exámenes y entregas.
-export function subjectSummary(exams, assignments) {
+export function subjectSummary(exams, assignments, labs = []) {
   const items = [
     ...exams.map((e) => ({ ...e, kind: 'Examen' })),
     ...assignments.map((a) => ({ ...a, kind: 'Entrega' })),
+    ...labs.map((l) => ({ ...l, kind: 'Lab' })),
   ];
   const graded = items.filter((x) => x.grade != null && x.weight > 0);
   const evaluated = Math.min(100, graded.reduce((s, x) => s + x.weight, 0));
@@ -71,7 +72,7 @@ export function countdown(iso, now) {
 }
 
 // Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
-export function upcomingUni(subjects, exams, assignments, now, days = 7) {
+export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = []) {
   const limit = addDays(startOfDay(now), days + 1).getTime();
   const sub = (id) => subjects.find((s) => s.id === id);
   const out = [];
@@ -79,6 +80,11 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7) {
     const t = new Date(e.date).getTime();
     if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
       out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
+  });
+  labs.forEach((l) => {
+    const t = new Date(l.date).getTime();
+    if (!l.done && t >= startOfDay(now).getTime() && t < limit)
+      out.push({ key: `lb-${l.id}`, kind: 'lab', name: l.name, at: l.date, subject: sub(l.subjectId) });
   });
   assignments.forEach((a) => {
     const t = new Date(a.due).getTime();
@@ -89,12 +95,16 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7) {
 }
 
 // Eventos para el calendario semanal (categoría Uni)
-export function calendarEvents(subjects, exams, assignments) {
+export function calendarEvents(subjects, exams, assignments, labs = []) {
   const sub = (id) => subjects.find((s) => s.id === id);
   return [
     ...exams.map((e) => ({
       id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
       duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
+    })),
+    ...labs.map((l) => ({
+      id: `lb-${l.id}`, isEvent: true, kind: 'lab', title: `Lab ${l.name}`, start: l.date,
+      duration: EXAM_DEFAULT_MIN, done: !!l.done, subject: sub(l.subjectId),
     })),
     ...assignments.map((a) => ({
       id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,

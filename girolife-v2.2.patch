@@ -1,0 +1,851 @@
+diff --git a/package.json b/package.json
+index 8aac5fb..7d1cac2 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "2.1.0",
++  "version": "2.2.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/App.jsx b/src/App.jsx
+index 0ff8f2f..d4f87b3 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -113,7 +113,7 @@ export default function App() {
+           className="hidden md:block fixed top-3 right-4 z-30 bg-surface border border-line"
+         />
+       )}
+-      <QuickCapture />
++      {tab === 'today' && <QuickCapture />}
+       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
+       {settings.peek !== false && <PeekingDictator />}
+     </div>
+diff --git a/src/components/CategoriesManager.jsx b/src/components/CategoriesManager.jsx
+index da7158c..76cdacf 100644
+--- a/src/components/CategoriesManager.jsx
++++ b/src/components/CategoriesManager.jsx
+@@ -29,7 +29,7 @@ function ColorDots({ value, onChange, allowInherit = false }) {
+             value === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
+           }`}
+         >
+-          {value === k && <Check size={14} className="text-white" />}
++          {value === k && <Check size={14} className="text-white mix-blend-difference" />}
+         </button>
+       ))}
+     </div>
+diff --git a/src/components/GradeSummary.jsx b/src/components/GradeSummary.jsx
+index f4d61ba..0035606 100644
+--- a/src/components/GradeSummary.jsx
++++ b/src/components/GradeSummary.jsx
+@@ -11,8 +11,8 @@ const NEED_TONE = {
+ };
+ 
+ // Nota media ponderada, % evaluado, alerta de mínima y nota necesaria para el 5.
+-export default function GradeSummary({ exams, assignments, compact = false }) {
+-  const s = subjectSummary(exams, assignments);
++export default function GradeSummary({ exams, assignments, labs = [], compact = false }) {
++  const s = subjectSummary(exams, assignments, labs);
+   return (
+     <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
+       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">
+diff --git a/src/components/ScheduleView.jsx b/src/components/ScheduleView.jsx
+index 7b1420e..f2481e2 100644
+--- a/src/components/ScheduleView.jsx
++++ b/src/components/ScheduleView.jsx
+@@ -10,12 +10,12 @@ import { CategoryFilter, isHidden } from './CategoryUI.jsx';
+ // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
+ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
+   const [mode, setMode] = useState('day');
+-  const { subjects, exams, assignments } = useStore();
++  const { subjects, exams, assignments, labs } = useStore();
+   const [hidden, setHidden] = useState([]);
+   // Exámenes y entregas viven en la categoría Uni: se ocultan con su filtro
+   const events = useMemo(
+-    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments)),
+-    [subjects, exams, assignments, hidden],
++    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments, labs)),
++    [subjects, exams, assignments, labs, hidden],
+   );
+ 
+   const visible = useMemo(
+diff --git a/src/components/SubjectEditor.jsx b/src/components/SubjectEditor.jsx
+index 5754383..ee652f0 100644
+--- a/src/components/SubjectEditor.jsx
++++ b/src/components/SubjectEditor.jsx
+@@ -44,7 +44,7 @@ export function SubjectEditor({ subject, onClose, onSaved }) {
+                   color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
+                 }`}
+               >
+-                {color === k && <Check size={15} className="text-white" />}
++                {color === k && <Check size={15} className="text-white mix-blend-difference" />}
+               </button>
+             ))}
+           </div>
+diff --git a/src/components/SubjectView.jsx b/src/components/SubjectView.jsx
+index 2a1ee7a..b504243 100644
+--- a/src/components/SubjectView.jsx
++++ b/src/components/SubjectView.jsx
+@@ -287,6 +287,140 @@ function AssignmentsTab({ subject }) {
+   );
+ }
+ 
++// ---------- Lab ----------
++function LabEditor({ subject, lab, onClose }) {
++  const { actions } = useStore();
++  const [d, setD] = useState(() => ({
++    name: lab?.name || '',
++    date: toLocalInput(lab?.date) || '',
++    weight: lab?.weight != null ? String(lab.weight) : '',
++    minGrade: lab?.minGrade != null ? String(lab.minGrade) : '',
++    grade: lab?.grade != null ? String(lab.grade) : '',
++    done: !!lab?.done,
++  }));
++  const set = (p) => setD((x) => ({ ...x, ...p }));
++  const w = parseNum(d.weight);
++  const m = parseNum(d.minGrade);
++  const g = parseNum(d.grade);
++  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
++  const save = () => {
++    if (!valid) return;
++    actions.saveLab({
++      id: lab?.id,
++      subjectId: subject.id,
++      name: d.name.trim(),
++      date: fromLocalInput(d.date),
++      weight: w,
++      minGrade: m,
++      grade: g,
++      done: d.done,
++    });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title={lab ? 'Editar lab' : 'Nuevo lab'}>
++      <div className="space-y-4">
++        <Field label="Nombre">
++          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 3 · Circuitos" className={inputCls} />
++        </Field>
++        <Field label="Fecha y hora">
++          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
++        </Field>
++        <div className="grid grid-cols-2 gap-3">
++          <Field label="Peso % (opcional)">
++            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
++          </Field>
++          <Field label="Mínima (opcional)">
++            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
++          </Field>
++        </div>
++        <Field label="Nota obtenida (0–10, opcional)">
++          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
++        </Field>
++        <Switch checked={d.done} onChange={(v) => set({ done: v })} label="Realizado" desc="Marca la sesión de laboratorio como hecha." />
++      </div>
++      <div className="flex items-center gap-2 mt-6">
++        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
++          Guardar
++        </button>
++        {lab && (
++          <ConfirmButton
++            icon={<Trash2 size={16} />}
++            onConfirm={() => {
++              actions.deleteLab(lab.id);
++              onClose();
++            }}
++          >
++            Borrar
++          </ConfirmButton>
++        )}
++      </div>
++      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
++    </Modal>
++  );
++}
++
++function LabsTab({ subject }) {
++  const { labs, actions } = useStore();
++  const now = useNow(60000);
++  const [editor, setEditor] = useState(null);
++  const list = useMemo(
++    () =>
++      labs
++        .filter((l) => l.subjectId === subject.id)
++        .sort((a, b) => !!a.done - !!b.done || new Date(a.date) - new Date(b.date)),
++    [labs, subject.id],
++  );
++  return (
++    <div className="space-y-3">
++      <button
++        onClick={() => setEditor({ lab: null, key: Date.now() })}
++        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
++      >
++        <Plus size={15} /> Lab
++      </button>
++      {list.length ? (
++        <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
++          {list.map((l) => {
++            const low = l.grade != null && l.minGrade != null && l.grade < l.minGrade;
++            return (
++              <li key={l.id} className="flex items-center gap-3 px-4 py-3">
++                <button
++                  onClick={() => actions.saveLab({ ...l, done: !l.done })}
++                  aria-label={l.done ? 'Marcar pendiente' : 'Marcar realizado'}
++                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
++                    l.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
++                  }`}
++                >
++                  {l.done && <Check size={14} />}
++                </button>
++                <button onClick={() => setEditor({ lab: l, key: l.id })} className="flex-1 min-w-0 text-left">
++                  <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
++                  <div className="text-xs text-muted">
++                    {when(l.date)}
++                    {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
++                    {l.minGrade != null ? ` · mín. ${fmtNum(l.minGrade)}` : ''}
++                  </div>
++                </button>
++                {l.grade != null ? (
++                  <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>{fmtNum(l.grade)}</span>
++                ) : l.done ? null : (
++                  <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">
++                    {countdown(l.date, now)}
++                  </span>
++                )}
++              </li>
++            );
++          })}
++        </ul>
++      ) : (
++        <p className="text-sm text-muted">Sin sesiones de lab. Añade la primera.</p>
++      )}
++      {editor && <LabEditor key={editor.key} subject={subject} lab={editor.lab} onClose={() => setEditor(null)} />}
++    </div>
++  );
++}
++
+ // ---------- Temario ----------
+ const LEVELS = [
+   { v: 0, l: 'Sin empezar', on: 'bg-raised text-ink border-ink/40' },
+@@ -376,12 +510,13 @@ function TopicsTab({ subject }) {
+ 
+ // ---------- Vista de asignatura ----------
+ export default function SubjectView({ subject, onBack }) {
+-  const { exams, assignments } = useStore();
++  const { exams, assignments, labs } = useStore();
+   const [tab, setTab] = useState('exams');
+   const [editing, setEditing] = useState(false);
+   const p = subjectPalette(subject);
+   const ex = exams.filter((x) => x.subjectId === subject.id);
+   const as = assignments.filter((x) => x.subjectId === subject.id);
++  const lb = labs.filter((x) => x.subjectId === subject.id);
+ 
+   return (
+     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+@@ -397,7 +532,7 @@ export default function SubjectView({ subject, onBack }) {
+       </div>
+ 
+       <div className="rounded-2xl border border-line bg-surface p-4">
+-        <GradeSummary exams={ex} assignments={as} />
++        <GradeSummary exams={ex} assignments={as} labs={lb} />
+       </div>
+ 
+       <Segmented
+@@ -406,12 +541,14 @@ export default function SubjectView({ subject, onBack }) {
+         options={[
+           { v: 'exams', l: 'Exámenes' },
+           { v: 'assignments', l: 'Entregas' },
++          { v: 'labs', l: 'Lab' },
+           { v: 'topics', l: 'Temario' },
+         ]}
+       />
+ 
+       {tab === 'exams' && <ExamsTab subject={subject} />}
+       {tab === 'assignments' && <AssignmentsTab subject={subject} />}
++      {tab === 'labs' && <LabsTab subject={subject} />}
+       {tab === 'topics' && <TopicsTab subject={subject} />}
+ 
+       {editing && <SubjectEditor subject={subject} onClose={() => setEditing(false)} onSaved={(k) => k === 'deleted' && onBack()} />}
+diff --git a/src/components/UpcomingUni.jsx b/src/components/UpcomingUni.jsx
+index a76a4ad..e08c5e9 100644
+--- a/src/components/UpcomingUni.jsx
++++ b/src/components/UpcomingUni.jsx
+@@ -5,8 +5,8 @@ import { PALETTE } from '../lib/categories.js';
+ 
+ // Bloque compacto de «Hoy»: exámenes y entregas de los próximos 7 días con cuenta atrás.
+ export default function UpcomingUni({ now, onOpen }) {
+-  const { subjects, exams, assignments } = useStore();
+-  const list = upcomingUni(subjects, exams, assignments, now, 7);
++  const { subjects, exams, assignments, labs } = useStore();
++  const list = upcomingUni(subjects, exams, assignments, now, 7, labs);
+   if (!list.length) return null;
+   return (
+     <button
+@@ -26,7 +26,7 @@ export default function UpcomingUni({ now, onOpen }) {
+                 <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>
+               )}
+               <span className="flex-1 min-w-0 truncate">
+-                {x.kind === 'exam' ? 'Examen' : 'Entrega'} {x.name}
++                {x.kind === 'exam' ? 'Examen' : x.kind === 'lab' ? 'Lab' : 'Entrega'} {x.name}
+               </span>
+               <span className={`text-xs whitespace-nowrap ${urgent ? 'text-red-500 font-semibold' : 'text-muted'}`}>
+                 {x.overdue ? 'vencida' : countdown(x.at, now)}
+diff --git a/src/lib/categories.js b/src/lib/categories.js
+index fb53fa6..95cc7b1 100644
+--- a/src/lib/categories.js
++++ b/src/lib/categories.js
+@@ -71,6 +71,41 @@ export const PALETTE = {
+     block: 'bg-indigo-500/20 border-indigo-500',
+     fixed: 'bg-indigo-500/10 border-indigo-500/60',
+   },
++  yellow: {
++    name: 'Amarillo',
++    chip: 'bg-yellow-400/15 text-yellow-400 border-yellow-400/40',
++    dot: 'bg-yellow-400',
++    block: 'bg-yellow-400/20 border-yellow-400',
++    fixed: 'bg-yellow-400/10 border-yellow-400/60',
++  },
++  navy: {
++    name: 'Azul oscuro',
++    chip: 'bg-blue-800/25 text-blue-400 border-blue-700/60',
++    dot: 'bg-blue-700',
++    block: 'bg-blue-800/30 border-blue-700',
++    fixed: 'bg-blue-800/15 border-blue-700/60',
++  },
++  maroon: {
++    name: 'Rojo oscuro',
++    chip: 'bg-red-800/25 text-red-400 border-red-700/60',
++    dot: 'bg-red-800',
++    block: 'bg-red-800/30 border-red-700',
++    fixed: 'bg-red-800/15 border-red-700/60',
++  },
++  white: {
++    name: 'Blanco',
++    chip: 'bg-zinc-200/15 text-ink border-zinc-300/60',
++    dot: 'bg-white border border-zinc-400',
++    block: 'bg-zinc-200/25 border-zinc-300',
++    fixed: 'bg-zinc-200/15 border-zinc-300/60',
++  },
++  black: {
++    name: 'Negro',
++    chip: 'bg-black/30 text-ink border-zinc-500/70',
++    dot: 'bg-black border border-zinc-500',
++    block: 'bg-zinc-900/60 border-zinc-500',
++    fixed: 'bg-zinc-900/40 border-zinc-500/70',
++  },
+   slate: {
+     name: 'Gris',
+     chip: 'bg-slate-500/15 text-slate-500 border-slate-500/40',
+diff --git a/src/lib/seed.js b/src/lib/seed.js
+index 85a389d..5c72594 100644
+--- a/src/lib/seed.js
++++ b/src/lib/seed.js
+@@ -109,6 +109,10 @@ export function seedData() {
+     { id: uid(), subjectId: alg, name: 'Hoja de problemas 3', due: inDays(-12, 23), weight: 10, minGrade: null, grade: 8, status: 'delivered', track: false, trackedSince: null, dictator: null, logId: null },
+     { id: uid(), subjectId: fis, name: 'Práctica de laboratorio', due: inDays(1, 20), weight: 20, minGrade: null, grade: null, status: 'pending', track: true, trackedSince: now.toISOString(), dictator: null, logId: null },
+   ];
++  s.labs = [
++    { id: uid(), subjectId: fis, name: 'Lab 1 · Péndulo', date: inDays(-6, 12), weight: 10, minGrade: null, grade: 7.5, done: true },
++    { id: uid(), subjectId: fis, name: 'Lab 2 · Circuitos', date: inDays(4, 12), weight: 10, minGrade: null, grade: null, done: false },
++  ];
+   s.topics = [
+     ['Matrices', 2], ['Determinantes', 1], ['Espacios vectoriales', 0], ['Diagonalización', 0],
+   ].map(([name, level]) => ({ id: uid(), subjectId: alg, name, level }));
+@@ -117,8 +121,8 @@ export function seedData() {
+   const h1 = uid();
+   const h2 = uid();
+   s.habits = [
+-    { id: h1, name: 'Leer 20 minutos', emoji: '📚', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
+-    { id: h2, name: 'Ir al gym', emoji: '💪', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
++    { id: h1, name: 'Leer 20 minutos', emoji: '', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
++    { id: h2, name: 'Ir al gym', emoji: '', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
+   ];
+   s.habitLog = [];
+   for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });
+diff --git a/src/lib/uni.js b/src/lib/uni.js
+index d3d69c5..89b1851 100644
+--- a/src/lib/uni.js
++++ b/src/lib/uni.js
+@@ -14,10 +14,11 @@ export const parseNum = (v) => {
+ };
+ 
+ // Resumen de nota de una asignatura a partir de sus exámenes y entregas.
+-export function subjectSummary(exams, assignments) {
++export function subjectSummary(exams, assignments, labs = []) {
+   const items = [
+     ...exams.map((e) => ({ ...e, kind: 'Examen' })),
+     ...assignments.map((a) => ({ ...a, kind: 'Entrega' })),
++    ...labs.map((l) => ({ ...l, kind: 'Lab' })),
+   ];
+   const graded = items.filter((x) => x.grade != null && x.weight > 0);
+   const evaluated = Math.min(100, graded.reduce((s, x) => s + x.weight, 0));
+@@ -71,7 +72,7 @@ export function countdown(iso, now) {
+ }
+ 
+ // Exámenes (sin nota aún) y entregas pendientes de los próximos `days` días (y entregas ya vencidas sin entregar)
+-export function upcomingUni(subjects, exams, assignments, now, days = 7) {
++export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = []) {
+   const limit = addDays(startOfDay(now), days + 1).getTime();
+   const sub = (id) => subjects.find((s) => s.id === id);
+   const out = [];
+@@ -80,6 +81,11 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7) {
+     if (e.grade == null && t >= startOfDay(now).getTime() && t < limit)
+       out.push({ key: `ex-${e.id}`, kind: 'exam', name: e.name, at: e.date, subject: sub(e.subjectId) });
+   });
++  labs.forEach((l) => {
++    const t = new Date(l.date).getTime();
++    if (!l.done && t >= startOfDay(now).getTime() && t < limit)
++      out.push({ key: `lb-${l.id}`, kind: 'lab', name: l.name, at: l.date, subject: sub(l.subjectId) });
++  });
+   assignments.forEach((a) => {
+     const t = new Date(a.due).getTime();
+     if (a.status !== 'delivered' && t < limit && t >= startOfDay(now).getTime() - 7 * 86400000)
+@@ -89,13 +95,17 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7) {
+ }
+ 
+ // Eventos para el calendario semanal (categoría Uni)
+-export function calendarEvents(subjects, exams, assignments) {
++export function calendarEvents(subjects, exams, assignments, labs = []) {
+   const sub = (id) => subjects.find((s) => s.id === id);
+   return [
+     ...exams.map((e) => ({
+       id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
+       duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
+     })),
++    ...labs.map((l) => ({
++      id: `lb-${l.id}`, isEvent: true, kind: 'lab', title: `Lab ${l.name}`, start: l.date,
++      duration: EXAM_DEFAULT_MIN, done: !!l.done, subject: sub(l.subjectId),
++    })),
+     ...assignments.map((a) => ({
+       id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
+       duration: ASSIGN_DEFAULT_MIN, done: a.status === 'delivered', subject: sub(a.subjectId),
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index 8c28f85..de65423 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -7,23 +7,35 @@ import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
+ import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
+ import DictatorMascot from '../components/DictatorMascot.jsx';
+-import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
++import { Card, Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
+ 
+-const EMOJIS = ['💪', '📚', '🏃', '💧', '🧘', '😴', '🥗', '✍️', '🎸', '🧹', '💊', '🚭'];
+ const pal = (h) => PALETTE[h.color] || PALETTE.slate;
+ // Color sólido para las casillas del calendario (mismas claves que la paleta)
+ const SOLID = {
+   sky: 'bg-sky-500', violet: 'bg-violet-500', emerald: 'bg-emerald-500', amber: 'bg-amber-500',
+   rose: 'bg-rose-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
+   lime: 'bg-lime-500', indigo: 'bg-indigo-500', slate: 'bg-slate-500',
++  yellow: 'bg-yellow-400 !text-zinc-900', navy: 'bg-blue-800', maroon: 'bg-red-800',
++  white: 'bg-white !text-zinc-900', black: 'bg-black !border-zinc-500',
+ };
+ const solid = (h) => SOLID[h.color] || SOLID.slate;
+ 
++// Icono opcional: el emoji si lo hay; si no, un punto del color del hábito
++function Mark({ h }) {
++  return h.emoji ? (
++    <span className="text-xl w-7 text-center shrink-0">{h.emoji}</span>
++  ) : (
++    <span className="w-7 flex items-center justify-center shrink-0">
++      <span className={`h-3 w-3 rounded-full border border-line ${solid(h)}`} />
++    </span>
++  );
++}
++
+ function HabitEditor({ habit, onClose }) {
+   const { actions } = useStore();
+   const [d, setD] = useState(() => ({
+     name: habit?.name || '',
+-    emoji: habit?.emoji || '💪',
++    emoji: habit?.emoji || '',
+     color: habit?.color || 'emerald',
+     days: habit?.days || ALL_DAYS,
+   }));
+@@ -37,7 +49,7 @@ function HabitEditor({ habit, onClose }) {
+       id: habit?.id,
+       createdAt: habit?.createdAt,
+       name: d.name.trim(),
+-      emoji: d.emoji.trim() || '•',
++      emoji: d.emoji.trim(),
+       color: d.color,
+       days: d.days,
+     });
+@@ -49,28 +61,17 @@ function HabitEditor({ habit, onClose }) {
+         <Field label="Nombre">
+           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ir al gym, leer, beber agua…" className={inputCls} />
+         </Field>
+-        <Field label="Icono">
+-          <div className="flex items-center gap-2 mb-2">
++        <Field label="Icono (opcional)">
++          <div className="flex items-center gap-2">
+             <input
+               value={d.emoji}
+               maxLength={4}
+               onChange={(e) => set({ emoji: e.target.value })}
++              placeholder="—"
+               className={`${inputCls} !w-20 text-center text-xl`}
+               aria-label="Emoji"
+             />
+-            <span className="text-xs text-muted">Escribe un emoji o elige uno:</span>
+-          </div>
+-          <div className="flex flex-wrap gap-1.5">
+-            {EMOJIS.map((e) => (
+-              <button
+-                key={e}
+-                type="button"
+-                onClick={() => set({ emoji: e })}
+-                className={`h-9 w-9 rounded-lg border text-lg ${d.emoji === e ? 'border-red-500 bg-red-500/10' : 'border-line bg-raised'}`}
+-              >
+-                {e}
+-              </button>
+-            ))}
++            <span className="text-xs text-muted">Escribe un emoji si quieres; si no, se usa un punto de color.</span>
+           </div>
+         </Field>
+         <Field label="Color">
+@@ -81,11 +82,11 @@ function HabitEditor({ habit, onClose }) {
+                 type="button"
+                 onClick={() => set({ color: k })}
+                 aria-label={PALETTE[k].name}
+-                className={`h-8 w-8 rounded-full ${SOLID[k]} flex items-center justify-center ${
++                className={`h-8 w-8 rounded-full border border-line ${SOLID[k]} flex items-center justify-center ${
+                   d.color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
+                 }`}
+               >
+-                {d.color === k && <Check size={15} className="text-white" />}
++                {d.color === k && <Check size={15} className="text-white mix-blend-difference" />}
+               </button>
+             ))}
+           </div>
+@@ -182,16 +183,103 @@ function MonthGrid({ habit, month, now }) {
+   );
+ }
+ 
++// Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
++function MonthChart({ habits, habitLog, month, now }) {
++  const [sel, setSel] = useState(null);
++  const y = month.getFullYear();
++  const m = month.getMonth();
++  const dim = new Date(y, m + 1, 0).getDate();
++  const total = habits.length;
++  const ids = new Set(habits.map((h) => h.id));
++  const today = startOfDay(now);
++  const counts = Array.from({ length: dim }, (_, i) => {
++    const stamp = localDateStamp(new Date(y, m, i + 1));
++    return habitLog.filter((r) => r.date === stamp && ids.has(r.habitId)).length;
++  });
++  const shown = counts.map((c, i) => (new Date(y, m, i + 1) <= today ? c : null)); // días futuros sin dato
++  const past = shown.filter((c) => c !== null);
++  const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
++
++  const W = 340;
++  const H = 170;
++  const L = 24;
++  const B = 20;
++  const T = 8;
++  const R = 6;
++  const max = Math.max(total, 1);
++  const step = max > 10 ? Math.ceil(max / 5) : 1;
++  const ticks = [];
++  for (let v = 0; v <= max; v += step) ticks.push(v);
++  const cw = (W - L - R) / dim;
++  const px = (i) => L + cw * i + cw / 2;
++  const py = (v) => T + (H - T - B) * (1 - v / max);
++  const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
++
++  return (
++    <Card className="space-y-3">
++      <div className="flex items-end justify-between">
++        <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
++        <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
++      </div>
++      <svg viewBox={`0 0 ${W} ${H}`} className="w-full text-muted" role="img" aria-label="Hábitos completados por día del mes">
++        {ticks.map((v) => (
++          <g key={v}>
++            <line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="currentColor" strokeOpacity="0.2" />
++            <text x={L - 5} y={py(v) + 3} textAnchor="end" fontSize="9" fill="currentColor">{v}</text>
++          </g>
++        ))}
++        {shown.map((c, i) =>
++          c === null ? null : (
++            <rect
++              key={`b${i}`}
++              x={px(i) - cw * 0.3}
++              y={py(c)}
++              width={cw * 0.6}
++              height={Math.max(py(0) - py(c), 0)}
++              rx="2"
++              fill="rgb(239 68 68)"
++              fillOpacity={sel === i ? 0.55 : 0.25}
++            />
++          ),
++        )}
++        {pts.length > 1 && (
++          <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="rgb(239 68 68)" strokeWidth="2" strokeLinejoin="round" />
++        )}
++        {pts.map((p, i) => (
++          <circle key={`p${i}`} cx={p[0]} cy={p[1]} r="2.6" fill="rgb(239 68 68)" />
++        ))}
++        {Array.from({ length: dim }, (_, i) => i + 1)
++          .filter((d) => d === 1 || d % 5 === 0 || d === dim)
++          .map((d) => (
++            <text key={d} x={px(d - 1)} y={H - 6} textAnchor="middle" fontSize="9" fill="currentColor">{d}</text>
++          ))}
++        {Array.from({ length: dim }, (_, i) => (
++          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onClick={() => setSel(sel === i ? null : i)} />
++        ))}
++      </svg>
++      <p className="text-xs text-muted">
++        {sel !== null && shown[sel] !== null
++          ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
++          : 'Toca un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
++      </p>
++    </Card>
++  );
++}
++
+ export default function HabitsPage() {
+   const { habits, habitLog, actions } = useStore();
+   const now = useNow(60000);
+   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+   const [editor, setEditor] = useState(null); // { habit, key }
++  const [view, setView] = useState('calendar');
++  const [selectedId, setSelectedId] = useState(null);
+   const today = startOfDay(now);
+   const todayKey = localDateStamp(today);
+ 
+   const dueToday = useMemo(() => habits.filter((h) => isDue(h, today)), [habits, today]);
+   const monthLabel = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
++  const selected = habits.find((h) => h.id === selectedId) || habits[0] || null;
++  const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+ 
+   return (
+@@ -232,7 +320,7 @@ export default function HabitsPage() {
+                       >
+                         {done && <Check size={16} />}
+                       </button>
+-                      <span className="text-xl">{h.emoji}</span>
++                      <Mark h={h} />
+                       <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+                       <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
+                         <Flame size={14} /> {streak}
+@@ -246,6 +334,15 @@ export default function HabitsPage() {
+             )}
+           </Card>
+ 
++          <Segmented
++            value={view}
++            onChange={setView}
++            options={[
++              { v: 'calendar', l: 'Calendario' },
++              { v: 'chart', l: 'Gráfico' },
++            ]}
++          />
++
+           <div className="flex items-center justify-between">
+             <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
+               <ChevronLeft size={18} />
+@@ -256,36 +353,42 @@ export default function HabitsPage() {
+             </button>
+           </div>
+ 
+-          <div className="grid md:grid-cols-2 gap-4">
+-            {habits.map((h) => {
+-              const monthDone = habitLog.filter(
+-                (r) => r.habitId === h.id && r.date.startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`),
+-              ).length;
+-              return (
+-                <Card key={h.id} className="space-y-3">
+-                  <div className="flex items-center gap-2">
+-                    <span className="text-xl">{h.emoji}</span>
+-                    <div className="flex-1 min-w-0">
+-                      <p className="text-sm font-semibold truncate">{h.name}</p>
+-                      <p className="text-xs text-muted">
+-                        {h.days.length === 7 ? 'Todos los días' : h.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
+-                        {currentStreak(h, habitLog, now)} · mejor {bestStreak(h, habitLog, now)} · {monthDone} este mes
+-                      </p>
+-                    </div>
+-                    <button
+-                      onClick={() => setEditor({ habit: h, key: h.id })}
+-                      aria-label={`Editar ${h.name}`}
+-                      className="p-1.5 rounded-lg text-muted hover:text-ink"
+-                    >
+-                      <Pencil size={15} />
+-                    </button>
++          {view === 'calendar' && selected && (
++            <>
++              <div className="flex flex-wrap gap-2">
++                {habits.map((h) => (
++                  <Chip key={h.id} active={h.id === selected.id} onClick={() => setSelectedId(h.id)}>
++                    {h.emoji ? `${h.emoji} ` : ''}
++                    {h.name}
++                  </Chip>
++                ))}
++              </div>
++              <Card className="space-y-3">
++                <div className="flex items-center gap-2">
++                  <Mark h={selected} />
++                  <div className="flex-1 min-w-0">
++                    <p className="text-sm font-semibold truncate">{selected.name}</p>
++                    <p className="text-xs text-muted">
++                      {selected.days.length === 7 ? 'Todos los días' : selected.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
++                      {currentStreak(selected, habitLog, now)} · mejor {bestStreak(selected, habitLog, now)} ·{' '}
++                      {habitLog.filter((r) => r.habitId === selected.id && r.date.startsWith(monthPrefix)).length} este mes
++                    </p>
+                   </div>
+-                  <MonthGrid habit={h} month={month} now={now} />
+-                </Card>
+-              );
+-            })}
+-          </div>
+-          <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
++                  <button
++                    onClick={() => setEditor({ habit: selected, key: selected.id })}
++                    aria-label={`Editar ${selected.name}`}
++                    className="p-1.5 rounded-lg text-muted hover:text-ink"
++                  >
++                    <Pencil size={15} />
++                  </button>
++                </div>
++                <MonthGrid habit={selected} month={month} now={now} />
++              </Card>
++              <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
++            </>
++          )}
++
++          {view === 'chart' && <MonthChart habits={habits} habitLog={habitLog} month={month} now={now} />}
+         </>
+       )}
+ 
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index 04f0cf9..e2ee855 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v2.1 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v2.2 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index e776675..196066d 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -146,7 +146,6 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+                       </span>
+                     )}
+                     {f.cancelled && <span className="text-xs text-red-500 font-medium shrink-0">Cancelado</span>}
+-                    {f.modified && !f.cancelled && <span className="text-xs text-amber-500 shrink-0">Cambiado</span>}
+                     {dueNow && <span className="text-xs text-red-500 font-medium shrink-0">Vencida</span>}
+                     {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
+                   </button>
+diff --git a/src/pages/UniPage.jsx b/src/pages/UniPage.jsx
+index d560a08..ee1c8b9 100644
+--- a/src/pages/UniPage.jsx
++++ b/src/pages/UniPage.jsx
+@@ -9,7 +9,7 @@ import DictatorMascot from '../components/DictatorMascot.jsx';
+ import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
+ 
+ export default function UniPage() {
+-  const { subjects, exams, assignments, topics } = useStore();
++  const { subjects, exams, assignments, labs, topics } = useStore();
+   const now = useNow(60000);
+   const [openId, setOpenId] = useState(null);
+   const [editor, setEditor] = useState(null); // { subject, key }
+@@ -37,9 +37,10 @@ export default function UniPage() {
+             const p = subjectPalette(s);
+             const ex = exams.filter((x) => x.subjectId === s.id);
+             const as = assignments.filter((x) => x.subjectId === s.id);
++            const lb = labs.filter((x) => x.subjectId === s.id);
+             const tp = topics.filter((x) => x.subjectId === s.id);
+             const prog = tp.length ? Math.round((tp.reduce((a, t) => a + t.level / 2, 0) / tp.length) * 100) : null;
+-            const next = upcomingUni([s], ex, as, now, 60)[0];
++            const next = upcomingUni([s], ex, as, now, 60, lb)[0];
+             return (
+               <li key={s.id}>
+                 <button
+@@ -51,12 +52,12 @@ export default function UniPage() {
+                     <span className="flex-1 min-w-0 font-semibold truncate">{s.name}</span>
+                     <ChevronRight size={18} className="text-muted shrink-0" />
+                   </div>
+-                  <GradeSummary exams={ex} assignments={as} compact />
++                  <GradeSummary exams={ex} assignments={as} labs={lb} compact />
+                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
+                     {prog !== null && <span>Temario {prog}%</span>}
+                     {next && (
+                       <span className={next.overdue ? 'text-red-500' : ''}>
+-                        {next.kind === 'exam' ? 'Examen' : 'Entrega'} {next.name} · {countdown(next.at, now)}
++                        {next.kind === 'exam' ? 'Examen' : next.kind === 'lab' ? 'Lab' : 'Entrega'} {next.name} · {countdown(next.at, now)}
+                       </span>
+                     )}
+                   </div>
+diff --git a/src/services/storage.js b/src/services/storage.js
+index aa0dcd6..5bfc4f8 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -18,6 +18,7 @@ export const emptyState = () => ({
+   subjects: [], // Uni: { id, name, code, color }
+   exams: [], // { id, subjectId, name, date, weight, minGrade, grade }
+   assignments: [], // { id, subjectId, name, due, weight, minGrade, grade, status, track, trackedSince, dictator, logId }
++  labs: [], // Uni: sesiones de laboratorio { id, subjectId, name, date, weight, minGrade, grade, done }
+   topics: [], // { id, subjectId, name, level 0|1|2 }
+   habits: [], // { id, name, emoji, color, days, createdAt }
+   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
+@@ -48,6 +49,7 @@ export function normalize(raw) {
+     subjects: arr(raw.subjects),
+     exams: arr(raw.exams),
+     assignments: arr(raw.assignments),
++    labs: arr(raw.labs),
+     topics: arr(raw.topics),
+     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
+     habitLog: arr(raw.habitLog),
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 9032e71..f6f8444 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -258,6 +258,7 @@ function reducer(s, a) {
+         subjects: s.subjects.filter((x) => x.id !== a.id),
+         exams: s.exams.filter((x) => x.subjectId !== a.id),
+         assignments: s.assignments.filter((x) => x.subjectId !== a.id),
++        labs: s.labs.filter((x) => x.subjectId !== a.id),
+         topics: s.topics.filter((x) => x.subjectId !== a.id),
+       };
+     case 'EXAM_SAVE':
+@@ -265,6 +266,11 @@ function reducer(s, a) {
+     case 'EXAM_DELETE':
+       return { ...s, exams: s.exams.filter((x) => x.id !== a.id) };
+ 
++    case 'LAB_SAVE':
++      return { ...s, labs: upsert(s.labs, a.lab) };
++    case 'LAB_DELETE':
++      return { ...s, labs: s.labs.filter((x) => x.id !== a.id) };
++
+     case 'ASSIGN_SAVE': {
+       const prev = s.assignments.find((x) => x.id === a.assignment.id);
+       // Igual que los bloques fijos vigilados: no se piden cuentas de antes de activar la vigilancia
+@@ -398,6 +404,8 @@ export function StoreProvider({ children }) {
+       deleteSubject: (id) => dispatch({ type: 'SUBJECT_DELETE', id }),
+       saveExam: (exam) => dispatch({ type: 'EXAM_SAVE', exam: { ...exam, id: exam.id || uid() } }),
+       deleteExam: (id) => dispatch({ type: 'EXAM_DELETE', id }),
++      saveLab: (lab) => dispatch({ type: 'LAB_SAVE', lab: { ...lab, id: lab.id || uid() } }),
++      deleteLab: (id) => dispatch({ type: 'LAB_DELETE', id }),
+       saveAssignment: (assignment) =>
+         dispatch({ type: 'ASSIGN_SAVE', assignment: { ...assignment, id: assignment.id || uid() } }),
+       deleteAssignment: (id) => dispatch({ type: 'ASSIGN_DELETE', id }),
+@@ -427,7 +435,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

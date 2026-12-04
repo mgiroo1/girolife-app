@@ -109,6 +109,10 @@ export function seedData() {
     { id: uid(), subjectId: alg, name: 'Hoja de problemas 3', due: inDays(-12, 23), weight: 10, minGrade: null, grade: 8, status: 'delivered', track: false, trackedSince: null, dictator: null, logId: null },
     { id: uid(), subjectId: fis, name: 'Práctica de laboratorio', due: inDays(1, 20), weight: 20, minGrade: null, grade: null, status: 'pending', track: true, trackedSince: now.toISOString(), dictator: null, logId: null },
   ];
+  s.labs = [
+    { id: uid(), subjectId: fis, name: 'Lab 1 · Péndulo', date: inDays(-6, 12), weight: 10, minGrade: null, grade: 7.5, done: true },
+    { id: uid(), subjectId: fis, name: 'Lab 2 · Circuitos', date: inDays(4, 12), weight: 10, minGrade: null, grade: null, done: false },
+  ];
   s.topics = [
     ['Matrices', 2], ['Determinantes', 1], ['Espacios vectoriales', 0], ['Diagonalización', 0],
   ].map(([name, level]) => ({ id: uid(), subjectId: alg, name, level }));
@@ -117,8 +121,8 @@ export function seedData() {
   const h1 = uid();
   const h2 = uid();
   s.habits = [
-    { id: h1, name: 'Leer 20 minutos', emoji: '📚', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
-    { id: h2, name: 'Ir al gym', emoji: '💪', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
+    { id: h1, name: 'Leer 20 minutos', emoji: '', color: 'violet', days: [0, 1, 2, 3, 4, 5, 6], createdAt: addDays(startOfDay(now), -30).toISOString() },
+    { id: h2, name: 'Ir al gym', emoji: '', color: 'emerald', days: [0, 2, 4], createdAt: addDays(startOfDay(now), -30).toISOString() },
   ];
   s.habitLog = [];
   for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });

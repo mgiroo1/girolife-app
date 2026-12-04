@@ -11,8 +11,8 @@ const NEED_TONE = {
 };
 
 // Nota media ponderada, % evaluado, alerta de mínima y nota necesaria para el 5.
-export default function GradeSummary({ exams, assignments, compact = false }) {
-  const s = subjectSummary(exams, assignments);
+export default function GradeSummary({ exams, assignments, labs = [], compact = false }) {
+  const s = subjectSummary(exams, assignments, labs);
   return (
     <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">

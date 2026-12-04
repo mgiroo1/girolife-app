@@ -9,7 +9,7 @@ import DictatorMascot from '../components/DictatorMascot.jsx';
 import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
 
 export default function UniPage() {
-  const { subjects, exams, assignments, topics } = useStore();
+  const { subjects, exams, assignments, labs, topics } = useStore();
   const now = useNow(60000);
   const [openId, setOpenId] = useState(null);
   const [editor, setEditor] = useState(null); // { subject, key }
@@ -37,9 +37,10 @@ export default function UniPage() {
             const p = subjectPalette(s);
             const ex = exams.filter((x) => x.subjectId === s.id);
             const as = assignments.filter((x) => x.subjectId === s.id);
+            const lb = labs.filter((x) => x.subjectId === s.id);
             const tp = topics.filter((x) => x.subjectId === s.id);
             const prog = tp.length ? Math.round((tp.reduce((a, t) => a + t.level / 2, 0) / tp.length) * 100) : null;
-            const next = upcomingUni([s], ex, as, now, 60)[0];
+            const next = upcomingUni([s], ex, as, now, 60, lb)[0];
             return (
               <li key={s.id}>
                 <button
@@ -51,12 +52,12 @@ export default function UniPage() {
                     <span className="flex-1 min-w-0 font-semibold truncate">{s.name}</span>
                     <ChevronRight size={18} className="text-muted shrink-0" />
                   </div>
-                  <GradeSummary exams={ex} assignments={as} compact />
+                  <GradeSummary exams={ex} assignments={as} labs={lb} compact />
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
                     {prog !== null && <span>Temario {prog}%</span>}
                     {next && (
                       <span className={next.overdue ? 'text-red-500' : ''}>
-                        {next.kind === 'exam' ? 'Examen' : 'Entrega'} {next.name} · {countdown(next.at, now)}
+                        {next.kind === 'exam' ? 'Examen' : next.kind === 'lab' ? 'Lab' : 'Entrega'} {next.name} · {countdown(next.at, now)}
                       </span>
                     )}
                   </div>

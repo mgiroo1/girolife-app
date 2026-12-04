@@ -113,7 +113,7 @@ export default function App() {
           className="hidden md:block fixed top-3 right-4 z-30 bg-surface border border-line"
         />
       )}
-      <QuickCapture />
+      {tab === 'today' && <QuickCapture />}
       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
       {settings.peek !== false && <PeekingDictator />}
     </div>

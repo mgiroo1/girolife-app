@@ -10,12 +10,12 @@ import { CategoryFilter, isHidden } from './CategoryUI.jsx';
 // Horario ampliado a pantalla completa: solo él, con vista Día/Semanal y filtros de categoría.
 export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onClose, onSlot, onTask, onFixed, onNew }) {
   const [mode, setMode] = useState('day');
-  const { subjects, exams, assignments } = useStore();
+  const { subjects, exams, assignments, labs } = useStore();
   const [hidden, setHidden] = useState([]);
   // Exámenes y entregas viven en la categoría Uni: se ocultan con su filtro
   const events = useMemo(
-    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments)),
-    [subjects, exams, assignments, hidden],
+    () => (hidden.includes('uni') ? [] : calendarEvents(subjects, exams, assignments, labs)),
+    [subjects, exams, assignments, labs, hidden],
   );
 
   const visible = useMemo(

@@ -18,6 +18,7 @@ export const emptyState = () => ({
   subjects: [], // Uni: { id, name, code, color }
   exams: [], // { id, subjectId, name, date, weight, minGrade, grade }
   assignments: [], // { id, subjectId, name, due, weight, minGrade, grade, status, track, trackedSince, dictator, logId }
+  labs: [], // Uni: sesiones de laboratorio { id, subjectId, name, date, weight, minGrade, grade, done }
   topics: [], // { id, subjectId, name, level 0|1|2 }
   habits: [], // { id, name, emoji, color, days, createdAt }
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
@@ -48,6 +49,7 @@ export function normalize(raw) {
     subjects: arr(raw.subjects),
     exams: arr(raw.exams),
     assignments: arr(raw.assignments),
+    labs: arr(raw.labs),
     topics: arr(raw.topics),
     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
     habitLog: arr(raw.habitLog),

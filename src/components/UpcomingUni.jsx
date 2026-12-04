@@ -5,8 +5,8 @@ import { PALETTE } from '../lib/categories.js';
 
 // Bloque compacto de «Hoy»: exámenes y entregas de los próximos 7 días con cuenta atrás.
 export default function UpcomingUni({ now, onOpen }) {
-  const { subjects, exams, assignments } = useStore();
-  const list = upcomingUni(subjects, exams, assignments, now, 7);
+  const { subjects, exams, assignments, labs } = useStore();
+  const list = upcomingUni(subjects, exams, assignments, now, 7, labs);
   if (!list.length) return null;
   return (
     <button
@@ -26,7 +26,7 @@ export default function UpcomingUni({ now, onOpen }) {
                 <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>
               )}
               <span className="flex-1 min-w-0 truncate">
-                {x.kind === 'exam' ? 'Examen' : 'Entrega'} {x.name}
+                {x.kind === 'exam' ? 'Examen' : x.kind === 'lab' ? 'Lab' : 'Entrega'} {x.name}
               </span>
               <span className={`text-xs whitespace-nowrap ${urgent ? 'text-red-500 font-semibold' : 'text-muted'}`}>
                 {x.overdue ? 'vencida' : countdown(x.at, now)}

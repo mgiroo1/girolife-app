@@ -287,6 +287,140 @@ function AssignmentsTab({ subject }) {
   );
 }
 
+// ---------- Lab ----------
+function LabEditor({ subject, lab, onClose }) {
+  const { actions } = useStore();
+  const [d, setD] = useState(() => ({
+    name: lab?.name || '',
+    date: toLocalInput(lab?.date) || '',
+    weight: lab?.weight != null ? String(lab.weight) : '',
+    minGrade: lab?.minGrade != null ? String(lab.minGrade) : '',
+    grade: lab?.grade != null ? String(lab.grade) : '',
+    done: !!lab?.done,
+  }));
+  const set = (p) => setD((x) => ({ ...x, ...p }));
+  const w = parseNum(d.weight);
+  const m = parseNum(d.minGrade);
+  const g = parseNum(d.grade);
+  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
+  const save = () => {
+    if (!valid) return;
+    actions.saveLab({
+      id: lab?.id,
+      subjectId: subject.id,
+      name: d.name.trim(),
+      date: fromLocalInput(d.date),
+      weight: w,
+      minGrade: m,
+      grade: g,
+      done: d.done,
+    });
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title={lab ? 'Editar lab' : 'Nuevo lab'}>
+      <div className="space-y-4">
+        <Field label="Nombre">
+          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 3 · Circuitos" className={inputCls} />
+        </Field>
+        <Field label="Fecha y hora">
+          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+        </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Peso % (opcional)">
+            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
+          </Field>
+          <Field label="Mínima (opcional)">
+            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
+          </Field>
+        </div>
+        <Field label="Nota obtenida (0–10, opcional)">
+          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
+        </Field>
+        <Switch checked={d.done} onChange={(v) => set({ done: v })} label="Realizado" desc="Marca la sesión de laboratorio como hecha." />
+      </div>
+      <div className="flex items-center gap-2 mt-6">
+        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
+          Guardar
+        </button>
+        {lab && (
+          <ConfirmButton
+            icon={<Trash2 size={16} />}
+            onConfirm={() => {
+              actions.deleteLab(lab.id);
+              onClose();
+            }}
+          >
+            Borrar
+          </ConfirmButton>
+        )}
+      </div>
+      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
+    </Modal>
+  );
+}
+
+function LabsTab({ subject }) {
+  const { labs, actions } = useStore();
+  const now = useNow(60000);
+  const [editor, setEditor] = useState(null);
+  const list = useMemo(
+    () =>
+      labs
+        .filter((l) => l.subjectId === subject.id)
+        .sort((a, b) => !!a.done - !!b.done || new Date(a.date) - new Date(b.date)),
+    [labs, subject.id],
+  );
+  return (
+    <div className="space-y-3">
+      <button
+        onClick={() => setEditor({ lab: null, key: Date.now() })}
+        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
+      >
+        <Plus size={15} /> Lab
+      </button>
+      {list.length ? (
+        <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
+          {list.map((l) => {
+            const low = l.grade != null && l.minGrade != null && l.grade < l.minGrade;
+            return (
+              <li key={l.id} className="flex items-center gap-3 px-4 py-3">
+                <button
+                  onClick={() => actions.saveLab({ ...l, done: !l.done })}
+                  aria-label={l.done ? 'Marcar pendiente' : 'Marcar realizado'}
+                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
+                    l.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
+                  }`}
+                >
+                  {l.done && <Check size={14} />}
+                </button>
+                <button onClick={() => setEditor({ lab: l, key: l.id })} className="flex-1 min-w-0 text-left">
+                  <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
+                  <div className="text-xs text-muted">
+                    {when(l.date)}
+                    {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
+                    {l.minGrade != null ? ` · mín. ${fmtNum(l.minGrade)}` : ''}
+                  </div>
+                </button>
+                {l.grade != null ? (
+                  <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>{fmtNum(l.grade)}</span>
+                ) : l.done ? null : (
+                  <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">
+                    {countdown(l.date, now)}
+                  </span>
+                )}
+              </li>
+            );
+          })}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">Sin sesiones de lab. Añade la primera.</p>
+      )}
+      {editor && <LabEditor key={editor.key} subject={subject} lab={editor.lab} onClose={() => setEditor(null)} />}
+    </div>
+  );
+}
+
 // ---------- Temario ----------
 const LEVELS = [
   { v: 0, l: 'Sin empezar', on: 'bg-raised text-ink border-ink/40' },
@@ -376,12 +510,13 @@ function TopicsTab({ subject }) {
 
 // ---------- Vista de asignatura ----------
 export default function SubjectView({ subject, onBack }) {
-  const { exams, assignments } = useStore();
+  const { exams, assignments, labs } = useStore();
   const [tab, setTab] = useState('exams');
   const [editing, setEditing] = useState(false);
   const p = subjectPalette(subject);
   const ex = exams.filter((x) => x.subjectId === subject.id);
   const as = assignments.filter((x) => x.subjectId === subject.id);
+  const lb = labs.filter((x) => x.subjectId === subject.id);
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
@@ -397,7 +532,7 @@ export default function SubjectView({ subject, onBack }) {
       </div>
 
       <div className="rounded-2xl border border-line bg-surface p-4">
-        <GradeSummary exams={ex} assignments={as} />
+        <GradeSummary exams={ex} assignments={as} labs={lb} />
       </div>
 
       <Segmented
@@ -406,12 +541,14 @@ export default function SubjectView({ subject, onBack }) {
         options={[
           { v: 'exams', l: 'Exámenes' },
           { v: 'assignments', l: 'Entregas' },
+          { v: 'labs', l: 'Lab' },
           { v: 'topics', l: 'Temario' },
         ]}
       />
 
       {tab === 'exams' && <ExamsTab subject={subject} />}
       {tab === 'assignments' && <AssignmentsTab subject={subject} />}
+      {tab === 'labs' && <LabsTab subject={subject} />}
       {tab === 'topics' && <TopicsTab subject={subject} />}
 
       {editing && <SubjectEditor subject={subject} onClose={() => setEditing(false)} onSaved={(k) => k === 'deleted' && onBack()} />}

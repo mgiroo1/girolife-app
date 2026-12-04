@@ -29,7 +29,7 @@ function ColorDots({ value, onChange, allowInherit = false }) {
             value === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
           }`}
         >
-          {value === k && <Check size={14} className="text-white" />}
+          {value === k && <Check size={14} className="text-white mix-blend-difference" />}
         </button>
       ))}
     </div>

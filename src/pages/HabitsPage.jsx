@@ -7,23 +7,35 @@ import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
 import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
 import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
-import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
+import { Card, Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
-const EMOJIS = ['💪', '📚', '🏃', '💧', '🧘', '😴', '🥗', '✍️', '🎸', '🧹', '💊', '🚭'];
 const pal = (h) => PALETTE[h.color] || PALETTE.slate;
 // Color sólido para las casillas del calendario (mismas claves que la paleta)
 const SOLID = {
   sky: 'bg-sky-500', violet: 'bg-violet-500', emerald: 'bg-emerald-500', amber: 'bg-amber-500',
   rose: 'bg-rose-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
   lime: 'bg-lime-500', indigo: 'bg-indigo-500', slate: 'bg-slate-500',
+  yellow: 'bg-yellow-400 !text-zinc-900', navy: 'bg-blue-800', maroon: 'bg-red-800',
+  white: 'bg-white !text-zinc-900', black: 'bg-black !border-zinc-500',
 };
 const solid = (h) => SOLID[h.color] || SOLID.slate;
+
+// Icono opcional: el emoji si lo hay; si no, un punto del color del hábito
+function Mark({ h }) {
+  return h.emoji ? (
+    <span className="text-xl w-7 text-center shrink-0">{h.emoji}</span>
+  ) : (
+    <span className="w-7 flex items-center justify-center shrink-0">
+      <span className={`h-3 w-3 rounded-full border border-line ${solid(h)}`} />
+    </span>
+  );
+}
 
 function HabitEditor({ habit, onClose }) {
   const { actions } = useStore();
   const [d, setD] = useState(() => ({
     name: habit?.name || '',
-    emoji: habit?.emoji || '💪',
+    emoji: habit?.emoji || '',
     color: habit?.color || 'emerald',
     days: habit?.days || ALL_DAYS,
   }));
@@ -37,7 +49,7 @@ function HabitEditor({ habit, onClose }) {
       id: habit?.id,
       createdAt: habit?.createdAt,
       name: d.name.trim(),
-      emoji: d.emoji.trim() || '•',
+      emoji: d.emoji.trim(),
       color: d.color,
       days: d.days,
     });
@@ -49,28 +61,17 @@ function HabitEditor({ habit, onClose }) {
         <Field label="Nombre">
           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Ir al gym, leer, beber agua…" className={inputCls} />
         </Field>
-        <Field label="Icono">
-          <div className="flex items-center gap-2 mb-2">
+        <Field label="Icono (opcional)">
+          <div className="flex items-center gap-2">
             <input
               value={d.emoji}
               maxLength={4}
               onChange={(e) => set({ emoji: e.target.value })}
+              placeholder="—"
               className={`${inputCls} !w-20 text-center text-xl`}
               aria-label="Emoji"
             />
-            <span className="text-xs text-muted">Escribe un emoji o elige uno:</span>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            {EMOJIS.map((e) => (
-              <button
-                key={e}
-                type="button"
-                onClick={() => set({ emoji: e })}
-                className={`h-9 w-9 rounded-lg border text-lg ${d.emoji === e ? 'border-red-500 bg-red-500/10' : 'border-line bg-raised'}`}
-              >
-                {e}
-              </button>
-            ))}
+            <span className="text-xs text-muted">Escribe un emoji si quieres; si no, se usa un punto de color.</span>
           </div>
         </Field>
         <Field label="Color">
@@ -81,11 +82,11 @@ function HabitEditor({ habit, onClose }) {
                 type="button"
                 onClick={() => set({ color: k })}
                 aria-label={PALETTE[k].name}
-                className={`h-8 w-8 rounded-full ${SOLID[k]} flex items-center justify-center ${
+                className={`h-8 w-8 rounded-full border border-line ${SOLID[k]} flex items-center justify-center ${
                   d.color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
                 }`}
               >
-                {d.color === k && <Check size={15} className="text-white" />}
+                {d.color === k && <Check size={15} className="text-white mix-blend-difference" />}
               </button>
             ))}
           </div>
@@ -182,16 +183,103 @@ function MonthGrid({ habit, month, now }) {
   );
 }
 
+// Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
+function MonthChart({ habits, habitLog, month, now }) {
+  const [sel, setSel] = useState(null);
+  const y = month.getFullYear();
+  const m = month.getMonth();
+  const dim = new Date(y, m + 1, 0).getDate();
+  const total = habits.length;
+  const ids = new Set(habits.map((h) => h.id));
+  const today = startOfDay(now);
+  const counts = Array.from({ length: dim }, (_, i) => {
+    const stamp = localDateStamp(new Date(y, m, i + 1));
+    return habitLog.filter((r) => r.date === stamp && ids.has(r.habitId)).length;
+  });
+  const shown = counts.map((c, i) => (new Date(y, m, i + 1) <= today ? c : null)); // días futuros sin dato
+  const past = shown.filter((c) => c !== null);
+  const avg = past.length ? past.reduce((a, b) => a + b, 0) / past.length : 0;
+
+  const W = 340;
+  const H = 170;
+  const L = 24;
+  const B = 20;
+  const T = 8;
+  const R = 6;
+  const max = Math.max(total, 1);
+  const step = max > 10 ? Math.ceil(max / 5) : 1;
+  const ticks = [];
+  for (let v = 0; v <= max; v += step) ticks.push(v);
+  const cw = (W - L - R) / dim;
+  const px = (i) => L + cw * i + cw / 2;
+  const py = (v) => T + (H - T - B) * (1 - v / max);
+  const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
+
+  return (
+    <Card className="space-y-3">
+      <div className="flex items-end justify-between">
+        <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
+        <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
+      </div>
+      <svg viewBox={`0 0 ${W} ${H}`} className="w-full text-muted" role="img" aria-label="Hábitos completados por día del mes">
+        {ticks.map((v) => (
+          <g key={v}>
+            <line x1={L} x2={W - R} y1={py(v)} y2={py(v)} stroke="currentColor" strokeOpacity="0.2" />
+            <text x={L - 5} y={py(v) + 3} textAnchor="end" fontSize="9" fill="currentColor">{v}</text>
+          </g>
+        ))}
+        {shown.map((c, i) =>
+          c === null ? null : (
+            <rect
+              key={`b${i}`}
+              x={px(i) - cw * 0.3}
+              y={py(c)}
+              width={cw * 0.6}
+              height={Math.max(py(0) - py(c), 0)}
+              rx="2"
+              fill="rgb(239 68 68)"
+              fillOpacity={sel === i ? 0.55 : 0.25}
+            />
+          ),
+        )}
+        {pts.length > 1 && (
+          <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="rgb(239 68 68)" strokeWidth="2" strokeLinejoin="round" />
+        )}
+        {pts.map((p, i) => (
+          <circle key={`p${i}`} cx={p[0]} cy={p[1]} r="2.6" fill="rgb(239 68 68)" />
+        ))}
+        {Array.from({ length: dim }, (_, i) => i + 1)
+          .filter((d) => d === 1 || d % 5 === 0 || d === dim)
+          .map((d) => (
+            <text key={d} x={px(d - 1)} y={H - 6} textAnchor="middle" fontSize="9" fill="currentColor">{d}</text>
+          ))}
+        {Array.from({ length: dim }, (_, i) => (
+          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onClick={() => setSel(sel === i ? null : i)} />
+        ))}
+      </svg>
+      <p className="text-xs text-muted">
+        {sel !== null && shown[sel] !== null
+          ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
+          : 'Toca un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
+      </p>
+    </Card>
+  );
+}
+
 export default function HabitsPage() {
   const { habits, habitLog, actions } = useStore();
   const now = useNow(60000);
   const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
   const [editor, setEditor] = useState(null); // { habit, key }
+  const [view, setView] = useState('calendar');
+  const [selectedId, setSelectedId] = useState(null);
   const today = startOfDay(now);
   const todayKey = localDateStamp(today);
 
   const dueToday = useMemo(() => habits.filter((h) => isDue(h, today)), [habits, today]);
   const monthLabel = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+  const selected = habits.find((h) => h.id === selectedId) || habits[0] || null;
+  const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
 
   return (
@@ -232,7 +320,7 @@ export default function HabitsPage() {
                       >
                         {done && <Check size={16} />}
                       </button>
-                      <span className="text-xl">{h.emoji}</span>
+                      <Mark h={h} />
                       <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
                       <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
                         <Flame size={14} /> {streak}
@@ -246,6 +334,15 @@ export default function HabitsPage() {
             )}
           </Card>
 
+          <Segmented
+            value={view}
+            onChange={setView}
+            options={[
+              { v: 'calendar', l: 'Calendario' },
+              { v: 'chart', l: 'Gráfico' },
+            ]}
+          />
+
           <div className="flex items-center justify-between">
             <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
               <ChevronLeft size={18} />
@@ -256,36 +353,42 @@ export default function HabitsPage() {
             </button>
           </div>
 
-          <div className="grid md:grid-cols-2 gap-4">
-            {habits.map((h) => {
-              const monthDone = habitLog.filter(
-                (r) => r.habitId === h.id && r.date.startsWith(`${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`),
-              ).length;
-              return (
-                <Card key={h.id} className="space-y-3">
-                  <div className="flex items-center gap-2">
-                    <span className="text-xl">{h.emoji}</span>
-                    <div className="flex-1 min-w-0">
-                      <p className="text-sm font-semibold truncate">{h.name}</p>
-                      <p className="text-xs text-muted">
-                        {h.days.length === 7 ? 'Todos los días' : h.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
-                        {currentStreak(h, habitLog, now)} · mejor {bestStreak(h, habitLog, now)} · {monthDone} este mes
-                      </p>
-                    </div>
-                    <button
-                      onClick={() => setEditor({ habit: h, key: h.id })}
-                      aria-label={`Editar ${h.name}`}
-                      className="p-1.5 rounded-lg text-muted hover:text-ink"
-                    >
-                      <Pencil size={15} />
-                    </button>
+          {view === 'calendar' && selected && (
+            <>
+              <div className="flex flex-wrap gap-2">
+                {habits.map((h) => (
+                  <Chip key={h.id} active={h.id === selected.id} onClick={() => setSelectedId(h.id)}>
+                    {h.emoji ? `${h.emoji} ` : ''}
+                    {h.name}
+                  </Chip>
+                ))}
+              </div>
+              <Card className="space-y-3">
+                <div className="flex items-center gap-2">
+                  <Mark h={selected} />
+                  <div className="flex-1 min-w-0">
+                    <p className="text-sm font-semibold truncate">{selected.name}</p>
+                    <p className="text-xs text-muted">
+                      {selected.days.length === 7 ? 'Todos los días' : selected.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
+                      {currentStreak(selected, habitLog, now)} · mejor {bestStreak(selected, habitLog, now)} ·{' '}
+                      {habitLog.filter((r) => r.habitId === selected.id && r.date.startsWith(monthPrefix)).length} este mes
+                    </p>
                   </div>
-                  <MonthGrid habit={h} month={month} now={now} />
-                </Card>
-              );
-            })}
-          </div>
-          <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
+                  <button
+                    onClick={() => setEditor({ habit: selected, key: selected.id })}
+                    aria-label={`Editar ${selected.name}`}
+                    className="p-1.5 rounded-lg text-muted hover:text-ink"
+                  >
+                    <Pencil size={15} />
+                  </button>
+                </div>
+                <MonthGrid habit={selected} month={month} now={now} />
+              </Card>
+              <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
+            </>
+          )}
+
+          {view === 'chart' && <MonthChart habits={habits} habitLog={habitLog} month={month} now={now} />}
         </>
       )}
 

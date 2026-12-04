@@ -44,7 +44,7 @@ export function SubjectEditor({ subject, onClose, onSaved }) {
                   color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
                 }`}
               >
-                {color === k && <Check size={15} className="text-white" />}
+                {color === k && <Check size={15} className="text-white mix-blend-difference" />}
               </button>
             ))}
           </div>

@@ -258,12 +258,18 @@ function reducer(s, a) {
         subjects: s.subjects.filter((x) => x.id !== a.id),
         exams: s.exams.filter((x) => x.subjectId !== a.id),
         assignments: s.assignments.filter((x) => x.subjectId !== a.id),
+        labs: s.labs.filter((x) => x.subjectId !== a.id),
         topics: s.topics.filter((x) => x.subjectId !== a.id),
       };
     case 'EXAM_SAVE':
       return { ...s, exams: upsert(s.exams, a.exam) };
     case 'EXAM_DELETE':
       return { ...s, exams: s.exams.filter((x) => x.id !== a.id) };
+
+    case 'LAB_SAVE':
+      return { ...s, labs: upsert(s.labs, a.lab) };
+    case 'LAB_DELETE':
+      return { ...s, labs: s.labs.filter((x) => x.id !== a.id) };
 
     case 'ASSIGN_SAVE': {
       const prev = s.assignments.find((x) => x.id === a.assignment.id);
@@ -398,6 +404,8 @@ export function StoreProvider({ children }) {
       deleteSubject: (id) => dispatch({ type: 'SUBJECT_DELETE', id }),
       saveExam: (exam) => dispatch({ type: 'EXAM_SAVE', exam: { ...exam, id: exam.id || uid() } }),
       deleteExam: (id) => dispatch({ type: 'EXAM_DELETE', id }),
+      saveLab: (lab) => dispatch({ type: 'LAB_SAVE', lab: { ...lab, id: lab.id || uid() } }),
+      deleteLab: (id) => dispatch({ type: 'LAB_DELETE', id }),
       saveAssignment: (assignment) =>
         dispatch({ type: 'ASSIGN_SAVE', assignment: { ...assignment, id: assignment.id || uid() } }),
       deleteAssignment: (id) => dispatch({ type: 'ASSIGN_DELETE', id }),
@@ -427,7 +435,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

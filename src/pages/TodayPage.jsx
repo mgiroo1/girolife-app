@@ -146,7 +146,6 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
                       </span>
                     )}
                     {f.cancelled && <span className="text-xs text-red-500 font-medium shrink-0">Cancelado</span>}
-                    {f.modified && !f.cancelled && <span className="text-xs text-amber-500 shrink-0">Cambiado</span>}
                     {dueNow && <span className="text-xs text-red-500 font-medium shrink-0">Vencida</span>}
                     {cat && <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${cat.dot}`} />}
                   </button>
