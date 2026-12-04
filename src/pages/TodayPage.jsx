@@ -4,7 +4,8 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { PRIORITIES } from '../lib/constants.js';
 import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
-import { resolveCat } from '../lib/categories.js';
+import { PALETTE, resolveCat } from '../lib/categories.js';
+import { uniBlocksOn } from '../lib/uni.js';
 import { sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import OccurrenceModal from '../components/OccurrenceModal.jsx';
@@ -17,7 +18,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 const MINUTE_FILTERS = [5, 15, 30];
 
 export default function TodayPage({ onCloseDay, onOpenUni }) {
-  const { tasks, categories, fixed, fixedLog, actions } = useStore();
+  const { tasks, categories, fixed, fixedLog, subjects, exams, labs, actions } = useStore();
   const now = useNow(30000);
 
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
@@ -27,6 +28,15 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
   const [editor, setEditor] = useState(null); // { task, start, key }
   const [occModal, setOccModal] = useState(null); // { occ, key }
   const fixedToday = useMemo(() => fixedOnDay(fixed, anchor), [fixed, anchor]);
+  // Agenda del día: bloques fijos/puntuales + exámenes y labs (puntuales, informativos), por hora
+  const agenda = useMemo(
+    () =>
+      [
+        ...fixedToday.map((f) => ({ type: 'fixed', f, startMin: f.startMin })),
+        ...uniBlocksOn(subjects, exams, labs, anchor).map((u) => ({ type: 'uni', u, startMin: u.startMin })),
+      ].sort((a, b) => a.startMin - b.startMin),
+    [fixedToday, subjects, exams, labs, anchor],
+  );
 
   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
@@ -81,13 +91,38 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
       </button>
 
       {/* Agenda / Bloques del día: recurrentes y puntuales (casilla solo si el Dictador lo vigila) */}
-      {fixedToday.length > 0 && (
+      {agenda.length > 0 && (
         <Card>
           <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
             <Repeat size={12} /> Agenda / Bloques
           </h2>
           <ul className="space-y-1.5">
-            {fixedToday.map((f) => {
+            {agenda.map((it) => {
+              if (it.type === 'uni') {
+                const u = it.u;
+                const p = PALETTE[u.subject?.color] || PALETTE.slate;
+                return (
+                  <li key={u.key} className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${p.fixed} ${u.done ? 'opacity-55' : ''}`}>
+                    <span className="h-7 w-7 shrink-0 flex items-center justify-center">
+                      <span title="Informativo" className="h-2 w-2 rounded-full bg-muted/50" />
+                    </span>
+                    <button onClick={onOpenUni} className="flex-1 min-w-0 flex items-center gap-3 text-left">
+                      <span className="text-xs tabular-nums text-muted w-[84px] shrink-0">
+                        {minToHHMM(u.startMin)}–{minToHHMM(u.endMin)}
+                      </span>
+                      <span className={`flex-1 min-w-0 truncate text-sm ${u.done ? 'line-through text-muted' : ''}`}>
+                        {u.subject ? `${u.subject.code} · ` : ''}
+                        {u.name}
+                      </span>
+                      <span className="text-[10px] uppercase tracking-wide border border-current rounded-full px-1.5 py-0.5 shrink-0 opacity-80">
+                        {u.kind === 'exam' ? 'Examen' : 'Lab'}
+                      </span>
+                      <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${p.dot}`} />
+                    </button>
+                  </li>
+                );
+              }
+              const f = it.f;
               const cat = resolveCat(categories, f.category, f.subcategory);
               const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === f.occKey);
               const markable = f.track && !f.cancelled;

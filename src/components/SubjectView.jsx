@@ -5,12 +5,35 @@ import { useNow } from '../hooks/useNow.js';
 import { uid } from '../services/storage.js';
 import { fromLocalInput, fmtDay, fmtTime, toLocalInput } from '../lib/dates.js';
 import { countdown, fmtNum, parseNum } from '../lib/uni.js';
+import { hhmmToMin, minToHHMM } from '../lib/fixed.js';
 import GradeSummary from './GradeSummary.jsx';
 import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
 import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
 const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
 const inRange = (n, lo, hi) => n == null || (n >= lo && n <= hi);
+// 'YYYY-MM-DDTHH:MM' (datetime-local) -> minutos del día
+const startMinOf = (v) => (v && v.length >= 16 ? hhmmToMin(v.slice(11, 16)) : null);
+const endOk = (date, end) => !end || startMinOf(date) == null || hhmmToMin(end) > startMinOf(date);
+
+// Campos de inicio (fecha + hora) y fin (hora) de un examen / lab
+function TimeFields({ d, set }) {
+  const onStart = (v) => {
+    const sm = startMinOf(v);
+    // Mientras no toques la hora de fin, se propone 2 h después del inicio
+    set(d.endTouched || sm == null ? { date: v } : { date: v, end: minToHHMM(Math.min(sm + 120, 1439)) });
+  };
+  return (
+    <>
+      <Field label="Fecha y hora de inicio">
+        <input type="datetime-local" value={d.date} onChange={(e) => onStart(e.target.value)} className={inputCls} />
+      </Field>
+      <Field label="Hora de fin">
+        <input type="time" value={d.end} onChange={(e) => set({ end: e.target.value, endTouched: true })} className={inputCls} />
+      </Field>
+    </>
+  );
+}
 
 // ---------- Exámenes ----------
 function ExamEditor({ subject, exam, onClose }) {
@@ -18,6 +41,8 @@ function ExamEditor({ subject, exam, onClose }) {
   const [d, setD] = useState(() => ({
     name: exam?.name || '',
     date: toLocalInput(exam?.date) || '',
+    end: exam?.endMin != null ? minToHHMM(exam.endMin) : '',
+    endTouched: exam?.endMin != null,
     weight: exam?.weight != null ? String(exam.weight) : '',
     minGrade: exam?.minGrade != null ? String(exam.minGrade) : '',
     grade: exam?.grade != null ? String(exam.grade) : '',
@@ -26,7 +51,7 @@ function ExamEditor({ subject, exam, onClose }) {
   const w = parseNum(d.weight);
   const m = parseNum(d.minGrade);
   const g = parseNum(d.grade);
-  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
+  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
   const save = () => {
     if (!valid) return;
     actions.saveExam({
@@ -34,6 +59,7 @@ function ExamEditor({ subject, exam, onClose }) {
       subjectId: subject.id,
       name: d.name.trim(),
       date: fromLocalInput(d.date),
+      endMin: d.end ? hhmmToMin(d.end) : null,
       weight: w,
       minGrade: m,
       grade: g,
@@ -46,9 +72,7 @@ function ExamEditor({ subject, exam, onClose }) {
         <Field label="Nombre">
           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Parcial 1" className={inputCls} />
         </Field>
-        <Field label="Fecha y hora">
-          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
-        </Field>
+        <TimeFields d={d} set={set} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Peso (%)">
             <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="30" className={inputCls} />
@@ -77,7 +101,7 @@ function ExamEditor({ subject, exam, onClose }) {
           </ConfirmButton>
         )}
       </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
+      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
     </Modal>
   );
 }
@@ -108,7 +132,7 @@ function ExamsTab({ subject }) {
                   <div className="flex-1 min-w-0">
                     <div className="text-sm font-medium truncate">{e.name}</div>
                     <div className="text-xs text-muted">
-                      {when(e.date)}
+                      {when(e.date)}{e.endMin != null ? `–${minToHHMM(e.endMin)}` : ''}
                       {e.weight != null ? ` · ${fmtNum(e.weight)}%` : ''}
                       {e.minGrade != null ? ` · mín. ${fmtNum(e.minGrade)}` : ''}
                     </div>
@@ -293,6 +317,8 @@ function LabEditor({ subject, lab, onClose }) {
   const [d, setD] = useState(() => ({
     name: lab?.name || '',
     date: toLocalInput(lab?.date) || '',
+    end: lab?.endMin != null ? minToHHMM(lab.endMin) : '',
+    endTouched: lab?.endMin != null,
     weight: lab?.weight != null ? String(lab.weight) : '',
     minGrade: lab?.minGrade != null ? String(lab.minGrade) : '',
     grade: lab?.grade != null ? String(lab.grade) : '',
@@ -302,7 +328,7 @@ function LabEditor({ subject, lab, onClose }) {
   const w = parseNum(d.weight);
   const m = parseNum(d.minGrade);
   const g = parseNum(d.grade);
-  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
+  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
   const save = () => {
     if (!valid) return;
     actions.saveLab({
@@ -310,6 +336,7 @@ function LabEditor({ subject, lab, onClose }) {
       subjectId: subject.id,
       name: d.name.trim(),
       date: fromLocalInput(d.date),
+      endMin: d.end ? hhmmToMin(d.end) : null,
       weight: w,
       minGrade: m,
       grade: g,
@@ -323,9 +350,7 @@ function LabEditor({ subject, lab, onClose }) {
         <Field label="Nombre">
           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 3 · Circuitos" className={inputCls} />
         </Field>
-        <Field label="Fecha y hora">
-          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
-        </Field>
+        <TimeFields d={d} set={set} />
         <div className="grid grid-cols-2 gap-3">
           <Field label="Peso % (opcional)">
             <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
@@ -355,7 +380,7 @@ function LabEditor({ subject, lab, onClose }) {
           </ConfirmButton>
         )}
       </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
+      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
     </Modal>
   );
 }
@@ -397,7 +422,7 @@ function LabsTab({ subject }) {
                 <button onClick={() => setEditor({ lab: l, key: l.id })} className="flex-1 min-w-0 text-left">
                   <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
                   <div className="text-xs text-muted">
-                    {when(l.date)}
+                    {when(l.date)}{l.endMin != null ? `–${minToHHMM(l.endMin)}` : ''}
                     {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
                     {l.minGrade != null ? ` · mín. ${fmtNum(l.minGrade)}` : ''}
                   </div>

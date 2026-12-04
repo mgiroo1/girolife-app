@@ -1,0 +1,298 @@
+diff --git a/package.json b/package.json
+index d7535ce..7b3661a 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "2.3.0",
++  "version": "2.4.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/components/SubjectView.jsx b/src/components/SubjectView.jsx
+index b504243..6087745 100644
+--- a/src/components/SubjectView.jsx
++++ b/src/components/SubjectView.jsx
+@@ -5,12 +5,35 @@ import { useNow } from '../hooks/useNow.js';
+ import { uid } from '../services/storage.js';
+ import { fromLocalInput, fmtDay, fmtTime, toLocalInput } from '../lib/dates.js';
+ import { countdown, fmtNum, parseNum } from '../lib/uni.js';
++import { hhmmToMin, minToHHMM } from '../lib/fixed.js';
+ import GradeSummary from './GradeSummary.jsx';
+ import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
+ import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
+ 
+ const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
+ const inRange = (n, lo, hi) => n == null || (n >= lo && n <= hi);
++// 'YYYY-MM-DDTHH:MM' (datetime-local) -> minutos del día
++const startMinOf = (v) => (v && v.length >= 16 ? hhmmToMin(v.slice(11, 16)) : null);
++const endOk = (date, end) => !end || startMinOf(date) == null || hhmmToMin(end) > startMinOf(date);
++
++// Campos de inicio (fecha + hora) y fin (hora) de un examen / lab
++function TimeFields({ d, set }) {
++  const onStart = (v) => {
++    const sm = startMinOf(v);
++    // Mientras no toques la hora de fin, se propone 2 h después del inicio
++    set(d.endTouched || sm == null ? { date: v } : { date: v, end: minToHHMM(Math.min(sm + 120, 1439)) });
++  };
++  return (
++    <>
++      <Field label="Fecha y hora de inicio">
++        <input type="datetime-local" value={d.date} onChange={(e) => onStart(e.target.value)} className={inputCls} />
++      </Field>
++      <Field label="Hora de fin">
++        <input type="time" value={d.end} onChange={(e) => set({ end: e.target.value, endTouched: true })} className={inputCls} />
++      </Field>
++    </>
++  );
++}
+ 
+ // ---------- Exámenes ----------
+ function ExamEditor({ subject, exam, onClose }) {
+@@ -18,6 +41,8 @@ function ExamEditor({ subject, exam, onClose }) {
+   const [d, setD] = useState(() => ({
+     name: exam?.name || '',
+     date: toLocalInput(exam?.date) || '',
++    end: exam?.endMin != null ? minToHHMM(exam.endMin) : '',
++    endTouched: exam?.endMin != null,
+     weight: exam?.weight != null ? String(exam.weight) : '',
+     minGrade: exam?.minGrade != null ? String(exam.minGrade) : '',
+     grade: exam?.grade != null ? String(exam.grade) : '',
+@@ -26,7 +51,7 @@ function ExamEditor({ subject, exam, onClose }) {
+   const w = parseNum(d.weight);
+   const m = parseNum(d.minGrade);
+   const g = parseNum(d.grade);
+-  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
++  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
+   const save = () => {
+     if (!valid) return;
+     actions.saveExam({
+@@ -34,6 +59,7 @@ function ExamEditor({ subject, exam, onClose }) {
+       subjectId: subject.id,
+       name: d.name.trim(),
+       date: fromLocalInput(d.date),
++      endMin: d.end ? hhmmToMin(d.end) : null,
+       weight: w,
+       minGrade: m,
+       grade: g,
+@@ -46,9 +72,7 @@ function ExamEditor({ subject, exam, onClose }) {
+         <Field label="Nombre">
+           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Parcial 1" className={inputCls} />
+         </Field>
+-        <Field label="Fecha y hora">
+-          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+-        </Field>
++        <TimeFields d={d} set={set} />
+         <div className="grid grid-cols-2 gap-3">
+           <Field label="Peso (%)">
+             <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="30" className={inputCls} />
+@@ -77,7 +101,7 @@ function ExamEditor({ subject, exam, onClose }) {
+           </ConfirmButton>
+         )}
+       </div>
+-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
++      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
+     </Modal>
+   );
+ }
+@@ -108,7 +132,7 @@ function ExamsTab({ subject }) {
+                   <div className="flex-1 min-w-0">
+                     <div className="text-sm font-medium truncate">{e.name}</div>
+                     <div className="text-xs text-muted">
+-                      {when(e.date)}
++                      {when(e.date)}{e.endMin != null ? `–${minToHHMM(e.endMin)}` : ''}
+                       {e.weight != null ? ` · ${fmtNum(e.weight)}%` : ''}
+                       {e.minGrade != null ? ` · mín. ${fmtNum(e.minGrade)}` : ''}
+                     </div>
+@@ -293,6 +317,8 @@ function LabEditor({ subject, lab, onClose }) {
+   const [d, setD] = useState(() => ({
+     name: lab?.name || '',
+     date: toLocalInput(lab?.date) || '',
++    end: lab?.endMin != null ? minToHHMM(lab.endMin) : '',
++    endTouched: lab?.endMin != null,
+     weight: lab?.weight != null ? String(lab.weight) : '',
+     minGrade: lab?.minGrade != null ? String(lab.minGrade) : '',
+     grade: lab?.grade != null ? String(lab.grade) : '',
+@@ -302,7 +328,7 @@ function LabEditor({ subject, lab, onClose }) {
+   const w = parseNum(d.weight);
+   const m = parseNum(d.minGrade);
+   const g = parseNum(d.grade);
+-  const valid = d.name.trim() && d.date && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
++  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
+   const save = () => {
+     if (!valid) return;
+     actions.saveLab({
+@@ -310,6 +336,7 @@ function LabEditor({ subject, lab, onClose }) {
+       subjectId: subject.id,
+       name: d.name.trim(),
+       date: fromLocalInput(d.date),
++      endMin: d.end ? hhmmToMin(d.end) : null,
+       weight: w,
+       minGrade: m,
+       grade: g,
+@@ -323,9 +350,7 @@ function LabEditor({ subject, lab, onClose }) {
+         <Field label="Nombre">
+           <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 3 · Circuitos" className={inputCls} />
+         </Field>
+-        <Field label="Fecha y hora">
+-          <input type="datetime-local" value={d.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} />
+-        </Field>
++        <TimeFields d={d} set={set} />
+         <div className="grid grid-cols-2 gap-3">
+           <Field label="Peso % (opcional)">
+             <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
+@@ -355,7 +380,7 @@ function LabEditor({ subject, lab, onClose }) {
+           </ConfirmButton>
+         )}
+       </div>
+-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha. Peso 0–100 y notas 0–10.</p>}
++      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
+     </Modal>
+   );
+ }
+@@ -397,7 +422,7 @@ function LabsTab({ subject }) {
+                 <button onClick={() => setEditor({ lab: l, key: l.id })} className="flex-1 min-w-0 text-left">
+                   <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
+                   <div className="text-xs text-muted">
+-                    {when(l.date)}
++                    {when(l.date)}{l.endMin != null ? `–${minToHHMM(l.endMin)}` : ''}
+                     {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
+                     {l.minGrade != null ? ` · mín. ${fmtNum(l.minGrade)}` : ''}
+                   </div>
+diff --git a/src/lib/uni.js b/src/lib/uni.js
+index f2a1c4b..ea2d1ff 100644
+--- a/src/lib/uni.js
++++ b/src/lib/uni.js
+@@ -96,17 +96,35 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7, labs =
+   return out.sort((a, b) => new Date(a.at) - new Date(b.at));
+ }
+ 
++// Franja horaria de un examen/lab: empieza en `date` y termina a `endMin` (minutos del día) o, si no se puso, 2 h después.
++export function span(x) {
++  const d = new Date(x.date);
++  const startMin = d.getHours() * 60 + d.getMinutes();
++  const endMin = x.endMin != null && x.endMin > startMin ? x.endMin : Math.min(1440, startMin + EXAM_DEFAULT_MIN);
++  return { startMin, endMin };
++}
++
++// Exámenes y labs de un día concreto, como bloques puntuales de la Agenda (ordenados por hora)
++export function uniBlocksOn(subjects, exams, labs, day) {
++  const sub = (id) => subjects.find((s) => s.id === id);
++  const same = (iso) => startOfDay(iso).getTime() === startOfDay(day).getTime();
++  return [
++    ...exams.filter((e) => same(e.date)).map((e) => ({ key: `ex-${e.id}`, kind: 'exam', name: e.name, subject: sub(e.subjectId), done: e.grade != null, ...span(e) })),
++    ...labs.filter((l) => same(l.date)).map((l) => ({ key: `lb-${l.id}`, kind: 'lab', name: l.name, subject: sub(l.subjectId), done: !!l.done, ...span(l) })),
++  ].sort((a, b) => a.startMin - b.startMin);
++}
++
+ // Eventos para el calendario semanal (categoría Uni)
+ export function calendarEvents(subjects, exams, assignments, labs = []) {
+   const sub = (id) => subjects.find((s) => s.id === id);
+   return [
+     ...exams.map((e) => ({
+       id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
+-      duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
++      duration: span(e).endMin - span(e).startMin, done: e.grade != null, subject: sub(e.subjectId),
+     })),
+     ...labs.map((l) => ({
+       id: `lb-${l.id}`, isEvent: true, kind: 'lab', title: `Lab ${l.name}`, start: l.date,
+-      duration: EXAM_DEFAULT_MIN, done: !!l.done, subject: sub(l.subjectId),
++      duration: span(l).endMin - span(l).startMin, done: !!l.done, subject: sub(l.subjectId),
+     })),
+     ...assignments.map((a) => ({
+       id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index c444bfd..64d6f03 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v2.3 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v2.4 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index 196066d..0ca7826 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -4,7 +4,8 @@ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { PRIORITIES } from '../lib/constants.js';
+ import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+-import { resolveCat } from '../lib/categories.js';
++import { PALETTE, resolveCat } from '../lib/categories.js';
++import { uniBlocksOn } from '../lib/uni.js';
+ import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+ import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
+ import OccurrenceModal from '../components/OccurrenceModal.jsx';
+@@ -17,7 +18,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
+ const MINUTE_FILTERS = [5, 15, 30];
+ 
+ export default function TodayPage({ onCloseDay, onOpenUni }) {
+-  const { tasks, categories, fixed, fixedLog, actions } = useStore();
++  const { tasks, categories, fixed, fixedLog, subjects, exams, labs, actions } = useStore();
+   const now = useNow(30000);
+ 
+   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
+@@ -27,6 +28,15 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+   const [editor, setEditor] = useState(null); // { task, start, key }
+   const [occModal, setOccModal] = useState(null); // { occ, key }
+   const fixedToday = useMemo(() => fixedOnDay(fixed, anchor), [fixed, anchor]);
++  // Agenda del día: bloques fijos/puntuales + exámenes y labs (puntuales, informativos), por hora
++  const agenda = useMemo(
++    () =>
++      [
++        ...fixedToday.map((f) => ({ type: 'fixed', f, startMin: f.startMin })),
++        ...uniBlocksOn(subjects, exams, labs, anchor).map((u) => ({ type: 'uni', u, startMin: u.startMin })),
++      ].sort((a, b) => a.startMin - b.startMin),
++    [fixedToday, subjects, exams, labs, anchor],
++  );
+ 
+   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
+   const shortTasks = useMemo(
+@@ -81,13 +91,38 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+       </button>
+ 
+       {/* Agenda / Bloques del día: recurrentes y puntuales (casilla solo si el Dictador lo vigila) */}
+-      {fixedToday.length > 0 && (
++      {agenda.length > 0 && (
+         <Card>
+           <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2 flex items-center gap-1.5">
+             <Repeat size={12} /> Agenda / Bloques
+           </h2>
+           <ul className="space-y-1.5">
+-            {fixedToday.map((f) => {
++            {agenda.map((it) => {
++              if (it.type === 'uni') {
++                const u = it.u;
++                const p = PALETTE[u.subject?.color] || PALETTE.slate;
++                return (
++                  <li key={u.key} className={`flex items-center gap-3 rounded-xl border px-3 py-2 ${p.fixed} ${u.done ? 'opacity-55' : ''}`}>
++                    <span className="h-7 w-7 shrink-0 flex items-center justify-center">
++                      <span title="Informativo" className="h-2 w-2 rounded-full bg-muted/50" />
++                    </span>
++                    <button onClick={onOpenUni} className="flex-1 min-w-0 flex items-center gap-3 text-left">
++                      <span className="text-xs tabular-nums text-muted w-[84px] shrink-0">
++                        {minToHHMM(u.startMin)}–{minToHHMM(u.endMin)}
++                      </span>
++                      <span className={`flex-1 min-w-0 truncate text-sm ${u.done ? 'line-through text-muted' : ''}`}>
++                        {u.subject ? `${u.subject.code} · ` : ''}
++                        {u.name}
++                      </span>
++                      <span className="text-[10px] uppercase tracking-wide border border-current rounded-full px-1.5 py-0.5 shrink-0 opacity-80">
++                        {u.kind === 'exam' ? 'Examen' : 'Lab'}
++                      </span>
++                      <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${p.dot}`} />
++                    </button>
++                  </li>
++                );
++              }
++              const f = it.f;
+               const cat = resolveCat(categories, f.category, f.subcategory);
+               const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === f.occKey);
+               const markable = f.track && !f.cancelled;

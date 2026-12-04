@@ -96,17 +96,35 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = 
   return out.sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
+// Franja horaria de un examen/lab: empieza en `date` y termina a `endMin` (minutos del día) o, si no se puso, 2 h después.
+export function span(x) {
+  const d = new Date(x.date);
+  const startMin = d.getHours() * 60 + d.getMinutes();
+  const endMin = x.endMin != null && x.endMin > startMin ? x.endMin : Math.min(1440, startMin + EXAM_DEFAULT_MIN);
+  return { startMin, endMin };
+}
+
+// Exámenes y labs de un día concreto, como bloques puntuales de la Agenda (ordenados por hora)
+export function uniBlocksOn(subjects, exams, labs, day) {
+  const sub = (id) => subjects.find((s) => s.id === id);
+  const same = (iso) => startOfDay(iso).getTime() === startOfDay(day).getTime();
+  return [
+    ...exams.filter((e) => same(e.date)).map((e) => ({ key: `ex-${e.id}`, kind: 'exam', name: e.name, subject: sub(e.subjectId), done: e.grade != null, ...span(e) })),
+    ...labs.filter((l) => same(l.date)).map((l) => ({ key: `lb-${l.id}`, kind: 'lab', name: l.name, subject: sub(l.subjectId), done: !!l.done, ...span(l) })),
+  ].sort((a, b) => a.startMin - b.startMin);
+}
+
 // Eventos para el calendario semanal (categoría Uni)
 export function calendarEvents(subjects, exams, assignments, labs = []) {
   const sub = (id) => subjects.find((s) => s.id === id);
   return [
     ...exams.map((e) => ({
       id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
-      duration: EXAM_DEFAULT_MIN, done: e.grade != null, subject: sub(e.subjectId),
+      duration: span(e).endMin - span(e).startMin, done: e.grade != null, subject: sub(e.subjectId),
     })),
     ...labs.map((l) => ({
       id: `lb-${l.id}`, isEvent: true, kind: 'lab', title: `Lab ${l.name}`, start: l.date,
-      duration: EXAM_DEFAULT_MIN, done: !!l.done, subject: sub(l.subjectId),
+      duration: span(l).endMin - span(l).startMin, done: !!l.done, subject: sub(l.subjectId),
     })),
     ...assignments.map((a) => ({
       id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
