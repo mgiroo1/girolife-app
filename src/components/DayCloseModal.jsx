@@ -1,8 +1,10 @@
-import { CalendarClock, Check } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { CalendarClock, Check, Smile, Zap } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { resolveCat } from '../lib/categories.js';
-import { addDays, ageLabel, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+import { addDays, ageLabel, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { SCALE_BG } from '../lib/mood.js';
 import { isStale, tasksOnDay } from '../lib/selectors.js';
 import { Modal } from './ui.jsx';
 
@@ -17,6 +19,33 @@ function Section({ title, count, children }) {
   );
 }
 const Empty = ({ children }) => <p className="text-sm text-muted">{children}</p>;
+
+// Selector 1–5 con escala de color (rojo → verde)
+function Scale({ icon: Icon, label, value, onChange }) {
+  return (
+    <div className="flex items-center gap-3">
+      <span className="flex items-center gap-1.5 w-24 shrink-0 text-sm font-medium">
+        <Icon size={16} className="text-muted" /> {label}
+      </span>
+      <div className="flex flex-1 gap-1.5">
+        {[1, 2, 3, 4, 5].map((n) => (
+          <button
+            key={n}
+            type="button"
+            onClick={() => onChange(value === n ? null : n)}
+            aria-label={`${label} ${n}`}
+            aria-pressed={value === n}
+            className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition-colors ${
+              value === n ? `${SCALE_BG[n]} border-transparent ${n === 3 ? 'text-zinc-900' : 'text-white'}` : 'border-line bg-raised text-muted'
+            }`}
+          >
+            {n}
+          </button>
+        ))}
+      </div>
+    </div>
+  );
+}
 
 function Row({ task, right }) {
   const { categories } = useStore();
@@ -34,9 +63,27 @@ function Row({ task, right }) {
 }
 
 export default function DayCloseModal({ open, onClose }) {
-  const { tasks, actions } = useStore();
+  const { tasks, moodLog, actions } = useStore();
   const now = useNow(60000);
   const today = startOfDay(now);
+  const todayKey = localDateStamp(today);
+
+  // Revisión rápida de hoy (se rellena con lo ya guardado si reabres el cierre)
+  const [mood, setMood] = useState(null);
+  const [energy, setEnergy] = useState(null);
+  const [note, setNote] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const r = moodLog.find((x) => x.date === todayKey);
+    setMood(r?.mood ?? null);
+    setEnergy(r?.energy ?? null);
+    setNote(r?.note || '');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open]);
+  const closeDay = () => {
+    actions.saveDayReview({ date: todayKey, mood, energy, note });
+    onClose();
+  };
   const tomorrow = addDays(today, 1);
 
   // Completado hoy, ordenado de la hora más temprana a la más tardía
@@ -128,7 +175,22 @@ export default function DayCloseModal({ open, onClose }) {
         )}
       </Section>
 
-      <button onClick={onClose} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
+      <Section title="Revisión rápida">
+        <div className="space-y-3">
+          <Scale icon={Smile} label="Ánimo" value={mood} onChange={setMood} />
+          <Scale icon={Zap} label="Energía" value={energy} onChange={setEnergy} />
+          <input
+            value={note}
+            maxLength={80}
+            onChange={(e) => setNote(e.target.value)}
+            onKeyDown={(e) => e.key === 'Enter' && closeDay()}
+            placeholder="Resumen / Lo mejor de hoy (opcional)"
+            className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm outline-none focus:border-red-500"
+          />
+        </div>
+      </Section>
+
+      <button onClick={closeDay} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
         Cerrar el día
       </button>
     </Modal>

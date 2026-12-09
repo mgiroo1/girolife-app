@@ -21,6 +21,7 @@ export const emptyState = () => ({
   labs: [], // Uni: sesiones de laboratorio { id, subjectId, name, date, weight, minGrade, grade, done }
   topics: [], // { id, subjectId, name, level 0|1|2 }
   habits: [], // { id, name, emoji, color, days, createdAt }
+  moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
   settings: { theme: 'dark', notifications: false, peek: true },
@@ -53,6 +54,7 @@ export function normalize(raw) {
     topics: arr(raw.topics),
     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
     habitLog: arr(raw.habitLog),
+    moodLog: arr(raw.moodLog),
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };

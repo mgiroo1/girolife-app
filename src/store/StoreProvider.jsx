@@ -1,4 +1,7 @@
 // Estado global + acciones. Persiste a través de services/storage.js.
+import { isDone, isDue } from '../lib/habits.js';
+import { stampToDate } from '../lib/fixed.js';
+import { isDayCheck } from '../lib/mood.js';
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import { emptyState, loadState, saveState, uid } from '../services/storage.js';
 import { addDays, startOfDay, withDay } from '../lib/dates.js';
@@ -362,6 +365,23 @@ function reducer(s, a) {
       return { ...s, [a.list]: [...s[a.list]].sort(by) };
     }
 
+    // Cierre del día: guarda la revisión (ánimo/energía/resumen) y marca «Day check» si tocaba hoy
+    case 'DAY_REVIEW': {
+      const has = a.mood != null || a.energy != null || (a.note || '').trim();
+      const rest = s.moodLog.filter((r) => r.date !== a.date);
+      const moodLog = has
+        ? [...rest, { date: a.date, mood: a.mood ?? null, energy: a.energy ?? null, note: (a.note || '').trim() }]
+        : rest;
+      const dc = s.habits.find(isDayCheck);
+      const day = stampToDate(a.date);
+      const mark = dc && isDue(dc, day) && !isDone(s.habitLog, dc.id, a.date);
+      return {
+        ...s,
+        moodLog,
+        habitLog: mark ? [...s.habitLog, { habitId: dc.id, date: a.date }] : s.habitLog,
+      };
+    }
+
     case 'SETTINGS':
       return { ...s, settings: { ...s.settings, ...a.patch } };
     case 'REPLACE':
@@ -407,6 +427,7 @@ export function StoreProvider({ children }) {
       saveSub: (catId, { id, label, color }) =>
         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
+      saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
       saveSubject: (subject) => dispatch({ type: 'SUBJECT_SAVE', subject: { ...subject, id: subject.id || uid() } }),
@@ -444,7 +465,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

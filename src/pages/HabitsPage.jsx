@@ -258,6 +258,67 @@ function MonthChart({ habits, habitLog, month, now }) {
   );
 }
 
+// Vista de un hábito: cabecera con editar, rachas y su calendario mensual
+function HabitDetail({ habit, onBack }) {
+  const { habitLog } = useStore();
+  const now = useNow(60000);
+  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+  const [editing, setEditing] = useState(false);
+  const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+  const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+  return (
+    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+      <div className="flex items-center gap-2">
+        <button onClick={onBack} aria-label="Volver a Hábitos" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
+          <ChevronLeft size={22} />
+        </button>
+        <Mark h={habit} />
+        <h1 className="flex-1 min-w-0 text-xl font-semibold truncate">{habit.name}</h1>
+        <button
+          onClick={() => setEditing(true)}
+          className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted hover:text-ink"
+        >
+          <Pencil size={15} /> Editar
+        </button>
+      </div>
+
+      <Card className="grid grid-cols-3 gap-3 text-center">
+        <div>
+          <p className="text-2xl font-bold tabular-nums text-amber-500">{currentStreak(habit, habitLog, now)}</p>
+          <p className="text-xs text-muted">racha actual</p>
+        </div>
+        <div>
+          <p className="text-2xl font-bold tabular-nums">{bestStreak(habit, habitLog, now)}</p>
+          <p className="text-xs text-muted">mejor racha</p>
+        </div>
+        <div>
+          <p className="text-2xl font-bold tabular-nums">{habitLog.filter((r) => r.habitId === habit.id && r.date.startsWith(prefix)).length}</p>
+          <p className="text-xs text-muted">este mes</p>
+        </div>
+      </Card>
+
+      <div className="flex items-center justify-between">
+        <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
+          <ChevronLeft size={18} />
+        </button>
+        <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
+        <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
+          <ChevronRight size={18} />
+        </button>
+      </div>
+      <Card className="space-y-3">
+        <p className="text-xs text-muted">
+          {habit.days.length === 7 ? 'Todos los días' : habit.days.map((i) => WEEKDAY_LABELS[i]).join('-')}
+        </p>
+        <MonthGrid habit={habit} month={month} now={now} />
+      </Card>
+      <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
+
+      {editing && <HabitEditor habit={habit} onClose={() => setEditing(false)} />}
+    </div>
+  );
+}
+
 export default function HabitsPage() {
   const { habits, habitLog, actions } = useStore();
   const now = useNow(60000);
@@ -266,6 +327,7 @@ export default function HabitsPage() {
   const [view, setView] = useState('calendar');
   const [sorting, setSorting] = useState(false);
   const [selectedId, setSelectedId] = useState(null);
+  const [openId, setOpenId] = useState(null); // hábito abierto en su propia vista
   const today = startOfDay(now);
   const todayKey = localDateStamp(today);
 
@@ -274,6 +336,9 @@ export default function HabitsPage() {
   const selected = habits.find((h) => h.id === selectedId) || habits[0] || null;
   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+
+  const openHabit = habits.find((h) => h.id === openId);
+  if (openHabit) return <HabitDetail habit={openHabit} onBack={() => setOpenId(null)} />;
 
   return (
     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
@@ -341,8 +406,11 @@ export default function HabitsPage() {
                       >
                         {done && <Check size={16} />}
                       </button>
-                      <Mark h={h} />
-                      <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+                      <button onClick={() => setOpenId(h.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`Abrir ${h.name}`}>
+                        <Mark h={h} />
+                        <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+                        <ChevronRight size={14} className="text-muted shrink-0" />
+                      </button>
                       <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
                         <Flame size={14} /> {streak}
                       </span>
@@ -376,9 +444,14 @@ export default function HabitsPage() {
 
           {view === 'calendar' && selected && (
             <>
-              <div className="flex flex-wrap gap-2">
+              <div className="flex gap-2 overflow-x-auto snap-x -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {habits.map((h) => (
-                  <Chip key={h.id} active={h.id === selected.id} onClick={() => setSelectedId(h.id)}>
+                  <Chip
+                    key={h.id}
+                    active={h.id === selected.id}
+                    onClick={() => setSelectedId(h.id)}
+                    className="shrink-0 snap-start whitespace-nowrap"
+                  >
                     {h.emoji ? `${h.emoji} ` : ''}
                     {h.name}
                   </Chip>

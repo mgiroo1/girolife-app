@@ -1,5 +1,7 @@
 // "Veredicto del Dictador": mensaje directo generado por reglas sobre los datos actuales.
 // period: 'day' | 'week' | 'month'
+import { fmt1 } from './mood.js';
+
 const WHEN = { day: 'hoy', week: 'esta semana', month: 'este mes' };
 
 const EXCUSE_LINES = {
@@ -13,7 +15,7 @@ const EXCUSE_LINES = {
     `Se te olvida (${p}% de tus fallos). Para eso existen las notificaciones y el calendario. Úsalos.`,
 };
 
-export function buildVerdict(s, period = 'week', habits = null) {
+export function buildVerdict(s, period = 'week', habits = null, mood = null) {
   const when = WHEN[period] || WHEN.week;
   const parts = [];
   let tone = 'neutral';
@@ -83,6 +85,30 @@ export function buildVerdict(s, period = 'week', habits = null) {
     }
   }
 
-  const mood = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';
-  return { tone, title, message: parts.join(' '), mood };
+  // Ánimo y energía: media semanal y cruce con hábitos incumplidos
+  if (mood && mood.week.n >= 2) {
+    const { energy, mood: animo, prevEnergy } = mood.week;
+    if (energy != null && energy <= 2.5) {
+      parts.push(
+        `Tu energía media esta semana es ${fmt1(energy)}/5. Un dictador no gobierna con la batería a medias: duerme, come y muévete como si importara.`,
+      );
+      if (tone === 'good') tone = 'warn';
+    } else if (energy != null && animo != null && energy >= 4 && animo >= 4) {
+      parts.push(`Ánimo ${fmt1(animo)} y energía ${fmt1(energy)} de media. Con esa batería no hay excusa que valga.`);
+    }
+    if (energy != null && prevEnergy != null && prevEnergy - energy >= 1) {
+      parts.push(`Tu energía ha caído ${fmt1(prevEnergy - energy)} puntos respecto a la semana pasada. Averigua por qué antes de que se note en lo demás.`);
+    }
+  }
+  if (mood && mood.insights.length) {
+    const i = mood.insights[0];
+    const m = i.metric === 'energy' ? 'energía' : 'ánimo';
+    parts.push(
+      `Tu ${m} baja ${fmt1(i.gap)} puntos los días que incumples «${i.habit}» (${fmt1(i.withoutAvg)} frente a ${fmt1(i.withAvg)}). Ahí tienes la causa: arregla eso primero.`,
+    );
+    if (tone === 'good') tone = 'warn';
+  }
+
+  const moodFace = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';
+  return { tone, title, message: parts.join(' '), mood: moodFace };
 }

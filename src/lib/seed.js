@@ -127,6 +127,13 @@ export function seedData() {
   s.habitLog = [];
   for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });
   [-2, -4, -7, -9, -11].forEach((n) => s.habitLog.push({ habitId: h2, date: localDateStamp(addDays(startOfDay(now), n)) }));
+  // Revisión emocional de los últimos días (la energía baja los días que no lees, para que se vea el cruce)
+  s.moodLog = [];
+  for (let i = 1; i <= 12; i++) {
+    const stamp = localDateStamp(addDays(startOfDay(now), -i));
+    const read = s.habitLog.some((r) => r.habitId === h1 && r.date === stamp);
+    s.moodLog.push({ date: stamp, mood: read ? 4 : 3, energy: read ? 4 : 2, note: read && i === 1 ? 'Buen día' : '' });
+  }
 
   return s;
 }

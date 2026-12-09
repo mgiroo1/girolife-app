@@ -1,0 +1,582 @@
+diff --git a/package.json b/package.json
+index 7025c35..17d2263 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "2.5.0",
++  "version": "2.6.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/components/DayCloseModal.jsx b/src/components/DayCloseModal.jsx
+index dc399f7..ea7f2f4 100644
+--- a/src/components/DayCloseModal.jsx
++++ b/src/components/DayCloseModal.jsx
+@@ -1,8 +1,10 @@
+-import { CalendarClock, Check } from 'lucide-react';
++import { useEffect, useState } from 'react';
++import { CalendarClock, Check, Smile, Zap } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { resolveCat } from '../lib/categories.js';
+-import { addDays, ageLabel, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
++import { addDays, ageLabel, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
++import { SCALE_BG } from '../lib/mood.js';
+ import { isStale, tasksOnDay } from '../lib/selectors.js';
+ import { Modal } from './ui.jsx';
+ 
+@@ -18,6 +20,33 @@ function Section({ title, count, children }) {
+ }
+ const Empty = ({ children }) => <p className="text-sm text-muted">{children}</p>;
+ 
++// Selector 1–5 con escala de color (rojo → verde)
++function Scale({ icon: Icon, label, value, onChange }) {
++  return (
++    <div className="flex items-center gap-3">
++      <span className="flex items-center gap-1.5 w-24 shrink-0 text-sm font-medium">
++        <Icon size={16} className="text-muted" /> {label}
++      </span>
++      <div className="flex flex-1 gap-1.5">
++        {[1, 2, 3, 4, 5].map((n) => (
++          <button
++            key={n}
++            type="button"
++            onClick={() => onChange(value === n ? null : n)}
++            aria-label={`${label} ${n}`}
++            aria-pressed={value === n}
++            className={`h-10 flex-1 rounded-xl border text-sm font-semibold transition-colors ${
++              value === n ? `${SCALE_BG[n]} border-transparent ${n === 3 ? 'text-zinc-900' : 'text-white'}` : 'border-line bg-raised text-muted'
++            }`}
++          >
++            {n}
++          </button>
++        ))}
++      </div>
++    </div>
++  );
++}
++
+ function Row({ task, right }) {
+   const { categories } = useStore();
+   const cat = resolveCat(categories, task.category, task.subcategory);
+@@ -34,9 +63,27 @@ function Row({ task, right }) {
+ }
+ 
+ export default function DayCloseModal({ open, onClose }) {
+-  const { tasks, actions } = useStore();
++  const { tasks, moodLog, actions } = useStore();
+   const now = useNow(60000);
+   const today = startOfDay(now);
++  const todayKey = localDateStamp(today);
++
++  // Revisión rápida de hoy (se rellena con lo ya guardado si reabres el cierre)
++  const [mood, setMood] = useState(null);
++  const [energy, setEnergy] = useState(null);
++  const [note, setNote] = useState('');
++  useEffect(() => {
++    if (!open) return;
++    const r = moodLog.find((x) => x.date === todayKey);
++    setMood(r?.mood ?? null);
++    setEnergy(r?.energy ?? null);
++    setNote(r?.note || '');
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [open]);
++  const closeDay = () => {
++    actions.saveDayReview({ date: todayKey, mood, energy, note });
++    onClose();
++  };
+   const tomorrow = addDays(today, 1);
+ 
+   // Completado hoy, ordenado de la hora más temprana a la más tardía
+@@ -128,7 +175,22 @@ export default function DayCloseModal({ open, onClose }) {
+         )}
+       </Section>
+ 
+-      <button onClick={onClose} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
++      <Section title="Revisión rápida">
++        <div className="space-y-3">
++          <Scale icon={Smile} label="Ánimo" value={mood} onChange={setMood} />
++          <Scale icon={Zap} label="Energía" value={energy} onChange={setEnergy} />
++          <input
++            value={note}
++            maxLength={80}
++            onChange={(e) => setNote(e.target.value)}
++            onKeyDown={(e) => e.key === 'Enter' && closeDay()}
++            placeholder="Resumen / Lo mejor de hoy (opcional)"
++            className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm outline-none focus:border-red-500"
++          />
++        </div>
++      </Section>
++
++      <button onClick={closeDay} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
+         Cerrar el día
+       </button>
+     </Modal>
+diff --git a/src/lib/mood.js b/src/lib/mood.js
+new file mode 100644
+index 0000000..f145dd7
+--- /dev/null
++++ b/src/lib/mood.js
+@@ -0,0 +1,67 @@
++// Revisión emocional diaria (Ánimo y Energía, 1–5) y su cruce con los hábitos. Funciones puras.
++import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
++import { isDone, isDue } from './habits.js';
++
++export const SCALE_BG = ['', 'bg-red-500', 'bg-orange-500', 'bg-yellow-400', 'bg-lime-500', 'bg-emerald-500'];
++export const SCALE_TEXT = ['', 'text-red-500', 'text-orange-500', 'text-yellow-400', 'text-lime-500', 'text-emerald-500'];
++export const fmt1 = (n) => String(Number(n.toFixed(1))).replace('.', ',');
++
++const avg = (a) => (a.length ? a.reduce((x, y) => x + y, 0) / a.length : null);
++const valuesOf = (list, k) => list.map((r) => r[k]).filter((v) => v != null);
++const NOTE_HABIT = 'day check';
++export const isDayCheck = (h) => h.name.trim().toLowerCase().replace(/\s+/g, ' ') === NOTE_HABIT;
++
++// Media de la semana actual (lunes–domingo) y de la anterior, más los 7 días para la tira
++export function weekMood(moodLog, now) {
++  const start = startOfWeek(now);
++  const inRange = (from) => {
++    const a = localDateStamp(from);
++    const b = localDateStamp(addDays(from, 7));
++    return moodLog.filter((r) => r.date >= a && r.date < b);
++  };
++  const cur = inRange(start);
++  const prev = inRange(addDays(start, -7));
++  const days = Array.from({ length: 7 }, (_, i) => {
++    const d = addDays(start, i);
++    const r = moodLog.find((x) => x.date === localDateStamp(d));
++    return { date: d, mood: r?.mood ?? null, energy: r?.energy ?? null, note: r?.note || '' };
++  });
++  return {
++    days,
++    n: cur.length,
++    mood: avg(valuesOf(cur, 'mood')),
++    energy: avg(valuesOf(cur, 'energy')),
++    prevMood: avg(valuesOf(prev, 'mood')),
++    prevEnergy: avg(valuesOf(prev, 'energy')),
++  };
++}
++
++// ¿Baja tu ánimo/energía los días que NO cumples un hábito? Compara las medias de los días con revisión
++// (últimos `days` días) en que el hábito tocaba y se cumplió frente a los que tocaba y se incumplió.
++export function habitInsights(habits, habitLog, moodLog, now, days = 45, minEach = 3, minGap = 0.7) {
++  const today = startOfDay(now);
++  const out = [];
++  for (const h of habits) {
++    if (isDayCheck(h)) continue; // el propio "Day check" va ligado a la revisión: no aporta
++    const created = startOfDay(h.createdAt || 0);
++    const by = { energy: { yes: [], no: [] }, mood: { yes: [], no: [] } };
++    for (let i = 0; i < days; i++) {
++      const d = addDays(today, -i);
++      if (d < created || !isDue(h, d)) continue;
++      const r = moodLog.find((x) => x.date === localDateStamp(d));
++      if (!r) continue;
++      const done = isDone(habitLog, h.id, d);
++      for (const k of ['energy', 'mood']) if (r[k] != null) by[k][done ? 'yes' : 'no'].push(r[k]);
++    }
++    for (const k of ['energy', 'mood']) {
++      const { yes, no } = by[k];
++      if (yes.length < minEach || no.length < minEach) continue;
++      const withH = avg(yes);
++      const without = avg(no);
++      if (withH - without >= minGap) {
++        out.push({ habit: h.name, metric: k, withAvg: withH, withoutAvg: without, gap: withH - without, nYes: yes.length, nNo: no.length });
++      }
++    }
++  }
++  return out.sort((a, b) => b.gap - a.gap).slice(0, 3);
++}
+diff --git a/src/lib/seed.js b/src/lib/seed.js
+index 5c72594..0ed32b9 100644
+--- a/src/lib/seed.js
++++ b/src/lib/seed.js
+@@ -127,6 +127,13 @@ export function seedData() {
+   s.habitLog = [];
+   for (let i = 0; i < 9; i++) s.habitLog.push({ habitId: h1, date: localDateStamp(addDays(startOfDay(now), -i)) });
+   [-2, -4, -7, -9, -11].forEach((n) => s.habitLog.push({ habitId: h2, date: localDateStamp(addDays(startOfDay(now), n)) }));
++  // Revisión emocional de los últimos días (la energía baja los días que no lees, para que se vea el cruce)
++  s.moodLog = [];
++  for (let i = 1; i <= 12; i++) {
++    const stamp = localDateStamp(addDays(startOfDay(now), -i));
++    const read = s.habitLog.some((r) => r.habitId === h1 && r.date === stamp);
++    s.moodLog.push({ date: stamp, mood: read ? 4 : 3, energy: read ? 4 : 2, note: read && i === 1 ? 'Buen día' : '' });
++  }
+ 
+   return s;
+ }
+diff --git a/src/lib/verdict.js b/src/lib/verdict.js
+index d240d23..4bbeaf4 100644
+--- a/src/lib/verdict.js
++++ b/src/lib/verdict.js
+@@ -1,5 +1,7 @@
+ // "Veredicto del Dictador": mensaje directo generado por reglas sobre los datos actuales.
+ // period: 'day' | 'week' | 'month'
++import { fmt1 } from './mood.js';
++
+ const WHEN = { day: 'hoy', week: 'esta semana', month: 'este mes' };
+ 
+ const EXCUSE_LINES = {
+@@ -13,7 +15,7 @@ const EXCUSE_LINES = {
+     `Se te olvida (${p}% de tus fallos). Para eso existen las notificaciones y el calendario. Úsalos.`,
+ };
+ 
+-export function buildVerdict(s, period = 'week', habits = null) {
++export function buildVerdict(s, period = 'week', habits = null, mood = null) {
+   const when = WHEN[period] || WHEN.week;
+   const parts = [];
+   let tone = 'neutral';
+@@ -83,6 +85,30 @@ export function buildVerdict(s, period = 'week', habits = null) {
+     }
+   }
+ 
+-  const mood = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';
+-  return { tone, title, message: parts.join(' '), mood };
++  // Ánimo y energía: media semanal y cruce con hábitos incumplidos
++  if (mood && mood.week.n >= 2) {
++    const { energy, mood: animo, prevEnergy } = mood.week;
++    if (energy != null && energy <= 2.5) {
++      parts.push(
++        `Tu energía media esta semana es ${fmt1(energy)}/5. Un dictador no gobierna con la batería a medias: duerme, come y muévete como si importara.`,
++      );
++      if (tone === 'good') tone = 'warn';
++    } else if (energy != null && animo != null && energy >= 4 && animo >= 4) {
++      parts.push(`Ánimo ${fmt1(animo)} y energía ${fmt1(energy)} de media. Con esa batería no hay excusa que valga.`);
++    }
++    if (energy != null && prevEnergy != null && prevEnergy - energy >= 1) {
++      parts.push(`Tu energía ha caído ${fmt1(prevEnergy - energy)} puntos respecto a la semana pasada. Averigua por qué antes de que se note en lo demás.`);
++    }
++  }
++  if (mood && mood.insights.length) {
++    const i = mood.insights[0];
++    const m = i.metric === 'energy' ? 'energía' : 'ánimo';
++    parts.push(
++      `Tu ${m} baja ${fmt1(i.gap)} puntos los días que incumples «${i.habit}» (${fmt1(i.withoutAvg)} frente a ${fmt1(i.withAvg)}). Ahí tienes la causa: arregla eso primero.`,
++    );
++    if (tone === 'good') tone = 'warn';
++  }
++
++  const moodFace = tone === 'good' ? 'pleased' : tone === 'neutral' ? 'neutral' : 'angry';
++  return { tone, title, message: parts.join(' '), mood: moodFace };
+ }
+diff --git a/src/pages/DictatorPage.jsx b/src/pages/DictatorPage.jsx
+index 052989e..b9a37ae 100644
+--- a/src/pages/DictatorPage.jsx
++++ b/src/pages/DictatorPage.jsx
+@@ -1,11 +1,12 @@
+ import { useMemo, useState } from 'react';
+-import { Flame, Moon, ThumbsDown, ThumbsUp } from 'lucide-react';
++import { Flame, Moon, Smile, ThumbsDown, ThumbsUp, Zap } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { useTypewriter } from '../hooks/useTypewriter.js';
+ import { computeStats } from '../lib/stats.js';
+ import { buildVerdict } from '../lib/verdict.js';
+ import { habitsSummary } from '../lib/habits.js';
++import { SCALE_BG, SCALE_TEXT, fmt1, habitInsights, weekMood } from '../lib/mood.js';
+ import DictatorMascot from '../components/DictatorMascot.jsx';
+ import { Card, Segmented } from '../components/ui.jsx';
+ 
+@@ -30,12 +31,17 @@ const TONE_TEXT = {
+ };
+ 
+ export default function DictatorPage({ onCloseDay }) {
+-  const { tasks, log, habits, habitLog } = useStore();
++  const { tasks, log, habits, habitLog, moodLog } = useStore();
+   const now = useNow(60000);
+   const [period, setPeriod] = useState('week');
+   const stats = useMemo(() => computeStats({ tasks, log }, now, period), [tasks, log, now, period]);
+   const hs = useMemo(() => habitsSummary(habits, habitLog, now), [habits, habitLog, now]);
+-  const verdict = useMemo(() => buildVerdict(stats, period, hs), [stats, period, hs]);
++  const wm = useMemo(() => weekMood(moodLog, now), [moodLog, now]);
++  const insights = useMemo(() => habitInsights(habits, habitLog, moodLog, now), [habits, habitLog, moodLog, now]);
++  const verdict = useMemo(
++    () => buildVerdict(stats, period, hs, { week: wm, insights }),
++    [stats, period, hs, wm, insights],
++  );
+   const { shown, done: spoken } = useTypewriter(verdict.message);
+   const d = stats.discipline;
+ 
+@@ -157,6 +163,74 @@ export default function DictatorPage({ onCloseDay }) {
+         </Card>
+       </div>
+ 
++      {/* Ánimo y energía (media semanal) */}
++      <Card>
++        <h2 className="text-sm font-semibold mb-3 flex items-center gap-2">
++          <Smile size={16} className="text-red-500" /> Ánimo y energía · esta semana
++        </h2>
++        {wm.n > 0 ? (
++          <>
++            <div className="grid grid-cols-2 gap-4">
++              {[
++                { k: 'mood', l: 'Ánimo', v: wm.mood, p: wm.prevMood, I: Smile },
++                { k: 'energy', l: 'Energía', v: wm.energy, p: wm.prevEnergy, I: Zap },
++              ].map(({ k, l, v, p, I }) => (
++                <div key={k}>
++                  <p className={`text-3xl font-bold tabular-nums ${v != null ? SCALE_TEXT[Math.round(v)] : ''}`}>
++                    {v != null ? fmt1(v) : '—'}
++                    <span className="text-sm font-normal text-muted"> /5</span>
++                  </p>
++                  <p className="text-sm text-muted flex items-center gap-1">
++                    <I size={13} /> {l}
++                    {v != null && p != null && Math.abs(v - p) >= 0.1 && (
++                      <span className={v >= p ? 'text-emerald-500' : 'text-red-500'}>
++                        {' '}
++                        · {v >= p ? '+' : '−'}
++                        {fmt1(Math.abs(v - p))} vs. anterior
++                      </span>
++                    )}
++                  </p>
++                </div>
++              ))}
++            </div>
++            <div className="grid grid-cols-7 gap-1.5 mt-4">
++              {wm.days.map((d, i) => (
++                <div key={i} className="text-center space-y-1" title={d.note || undefined}>
++                  <p className="text-[10px] text-muted">{'LMXJVSD'[i]}</p>
++                  {[d.mood, d.energy].map((v, j) => (
++                    <div
++                      key={j}
++                      className={`h-3.5 rounded-md ${v ? SCALE_BG[v] : 'bg-raised border border-line'}`}
++                      aria-label={`${j === 0 ? 'Ánimo' : 'Energía'} ${v ?? 'sin dato'}`}
++                    />
++                  ))}
++                </div>
++              ))}
++            </div>
++            <p className="text-[11px] text-muted mt-2">Fila de arriba: ánimo · fila de abajo: energía.</p>
++            {wm.days.filter((d) => d.note).slice(-1).map((d) => (
++              <p key="n" className="text-sm mt-2 italic text-muted">«{d.note}»</p>
++            ))}
++          </>
++        ) : (
++          <p className="text-sm text-muted">Sin datos esta semana. Rellena Ánimo y Energía en el «Cierre del día».</p>
++        )}
++        {insights.length > 0 && (
++          <div className="mt-4 border-t border-line pt-3 space-y-1.5">
++            <p className="text-[11px] uppercase tracking-wider text-muted">Cruce con tus hábitos</p>
++            {insights.map((i) => (
++              <p key={i.habit + i.metric} className="text-sm">
++                Tu {i.metric === 'energy' ? 'energía' : 'ánimo'} baja{' '}
++                <span className="text-red-500 font-semibold">{fmt1(i.gap)}</span> los días que incumples «{i.habit}»{' '}
++                <span className="text-muted">
++                  ({fmt1(i.withoutAvg)} vs {fmt1(i.withAvg)})
++                </span>
++              </p>
++            ))}
++          </div>
++        )}
++      </Card>
++
+       {/* Hábitos */}
+       {hs.count > 0 && (
+         <Card>
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index 7394940..e2a7345 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -258,6 +258,67 @@ function MonthChart({ habits, habitLog, month, now }) {
+   );
+ }
+ 
++// Vista de un hábito: cabecera con editar, rachas y su calendario mensual
++function HabitDetail({ habit, onBack }) {
++  const { habitLog } = useStore();
++  const now = useNow(60000);
++  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
++  const [editing, setEditing] = useState(false);
++  const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
++  const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center gap-2">
++        <button onClick={onBack} aria-label="Volver a Hábitos" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
++          <ChevronLeft size={22} />
++        </button>
++        <Mark h={habit} />
++        <h1 className="flex-1 min-w-0 text-xl font-semibold truncate">{habit.name}</h1>
++        <button
++          onClick={() => setEditing(true)}
++          className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted hover:text-ink"
++        >
++          <Pencil size={15} /> Editar
++        </button>
++      </div>
++
++      <Card className="grid grid-cols-3 gap-3 text-center">
++        <div>
++          <p className="text-2xl font-bold tabular-nums text-amber-500">{currentStreak(habit, habitLog, now)}</p>
++          <p className="text-xs text-muted">racha actual</p>
++        </div>
++        <div>
++          <p className="text-2xl font-bold tabular-nums">{bestStreak(habit, habitLog, now)}</p>
++          <p className="text-xs text-muted">mejor racha</p>
++        </div>
++        <div>
++          <p className="text-2xl font-bold tabular-nums">{habitLog.filter((r) => r.habitId === habit.id && r.date.startsWith(prefix)).length}</p>
++          <p className="text-xs text-muted">este mes</p>
++        </div>
++      </Card>
++
++      <div className="flex items-center justify-between">
++        <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
++          <ChevronLeft size={18} />
++        </button>
++        <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
++        <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
++          <ChevronRight size={18} />
++        </button>
++      </div>
++      <Card className="space-y-3">
++        <p className="text-xs text-muted">
++          {habit.days.length === 7 ? 'Todos los días' : habit.days.map((i) => WEEKDAY_LABELS[i]).join('-')}
++        </p>
++        <MonthGrid habit={habit} month={month} now={now} />
++      </Card>
++      <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
++
++      {editing && <HabitEditor habit={habit} onClose={() => setEditing(false)} />}
++    </div>
++  );
++}
++
+ export default function HabitsPage() {
+   const { habits, habitLog, actions } = useStore();
+   const now = useNow(60000);
+@@ -266,6 +327,7 @@ export default function HabitsPage() {
+   const [view, setView] = useState('calendar');
+   const [sorting, setSorting] = useState(false);
+   const [selectedId, setSelectedId] = useState(null);
++  const [openId, setOpenId] = useState(null); // hábito abierto en su propia vista
+   const today = startOfDay(now);
+   const todayKey = localDateStamp(today);
+ 
+@@ -275,6 +337,9 @@ export default function HabitsPage() {
+   const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+ 
++  const openHabit = habits.find((h) => h.id === openId);
++  if (openHabit) return <HabitDetail habit={openHabit} onBack={() => setOpenId(null)} />;
++
+   return (
+     <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+       <div className="flex items-center justify-between">
+@@ -341,8 +406,11 @@ export default function HabitsPage() {
+                       >
+                         {done && <Check size={16} />}
+                       </button>
+-                      <Mark h={h} />
+-                      <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
++                      <button onClick={() => setOpenId(h.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`Abrir ${h.name}`}>
++                        <Mark h={h} />
++                        <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
++                        <ChevronRight size={14} className="text-muted shrink-0" />
++                      </button>
+                       <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
+                         <Flame size={14} /> {streak}
+                       </span>
+@@ -376,9 +444,14 @@ export default function HabitsPage() {
+ 
+           {view === 'calendar' && selected && (
+             <>
+-              <div className="flex flex-wrap gap-2">
++              <div className="flex gap-2 overflow-x-auto snap-x -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+                 {habits.map((h) => (
+-                  <Chip key={h.id} active={h.id === selected.id} onClick={() => setSelectedId(h.id)}>
++                  <Chip
++                    key={h.id}
++                    active={h.id === selected.id}
++                    onClick={() => setSelectedId(h.id)}
++                    className="shrink-0 snap-start whitespace-nowrap"
++                  >
+                     {h.emoji ? `${h.emoji} ` : ''}
+                     {h.name}
+                   </Chip>
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index e422006..53490f3 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v2.5 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v2.6 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/services/storage.js b/src/services/storage.js
+index 5bfc4f8..0a2c576 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -21,6 +21,7 @@ export const emptyState = () => ({
+   labs: [], // Uni: sesiones de laboratorio { id, subjectId, name, date, weight, minGrade, grade, done }
+   topics: [], // { id, subjectId, name, level 0|1|2 }
+   habits: [], // { id, name, emoji, color, days, createdAt }
++  moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
+   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
+   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
+   settings: { theme: 'dark', notifications: false, peek: true },
+@@ -53,6 +54,7 @@ export function normalize(raw) {
+     topics: arr(raw.topics),
+     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
+     habitLog: arr(raw.habitLog),
++    moodLog: arr(raw.moodLog),
+     settings: { ...base.settings, ...(raw.settings || {}) },
+     meta: { ...base.meta, ...(raw.meta || {}) },
+   };
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 524a329..63cc18a 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -1,4 +1,7 @@
+ // Estado global + acciones. Persiste a través de services/storage.js.
++import { isDone, isDue } from '../lib/habits.js';
++import { stampToDate } from '../lib/fixed.js';
++import { isDayCheck } from '../lib/mood.js';
+ import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
+ import { emptyState, loadState, saveState, uid } from '../services/storage.js';
+ import { addDays, startOfDay, withDay } from '../lib/dates.js';
+@@ -362,6 +365,23 @@ function reducer(s, a) {
+       return { ...s, [a.list]: [...s[a.list]].sort(by) };
+     }
+ 
++    // Cierre del día: guarda la revisión (ánimo/energía/resumen) y marca «Day check» si tocaba hoy
++    case 'DAY_REVIEW': {
++      const has = a.mood != null || a.energy != null || (a.note || '').trim();
++      const rest = s.moodLog.filter((r) => r.date !== a.date);
++      const moodLog = has
++        ? [...rest, { date: a.date, mood: a.mood ?? null, energy: a.energy ?? null, note: (a.note || '').trim() }]
++        : rest;
++      const dc = s.habits.find(isDayCheck);
++      const day = stampToDate(a.date);
++      const mark = dc && isDue(dc, day) && !isDone(s.habitLog, dc.id, a.date);
++      return {
++        ...s,
++        moodLog,
++        habitLog: mark ? [...s.habitLog, { habitId: dc.id, date: a.date }] : s.habitLog,
++      };
++    }
++
+     case 'SETTINGS':
+       return { ...s, settings: { ...s.settings, ...a.patch } };
+     case 'REPLACE':
+@@ -407,6 +427,7 @@ export function StoreProvider({ children }) {
+       saveSub: (catId, { id, label, color }) =>
+         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
+       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
++      saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
+       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
+       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
+       saveSubject: (subject) => dispatch({ type: 'SUBJECT_SAVE', subject: { ...subject, id: subject.id || uid() } }),
+@@ -444,7 +465,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, moodLog: state.moodLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
