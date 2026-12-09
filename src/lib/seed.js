@@ -70,9 +70,9 @@ export function seedData() {
     entry('done', 'Resumen de Historia', 'uni', 26, { firstTry: true }),
     entry('done', 'Pagar el recibo', 'personal', 40, { firstTry: false }),
     entry('done', 'Cardio 30 min', 'deporte', 48, { firstTry: true }),
-    entry('failed', 'Ordenar el escritorio', 'personal', 10, { reason: 'Pereza' }),
-    entry('failed', 'Repasar apuntes', 'uni', 28, { reason: 'Pereza' }),
-    entry('failed', 'Preparar la compra semanal', 'personal', 50, { reason: 'Me faltó tiempo' }),
+    entry('failed', 'Ordenar el escritorio', 'personal', 10),
+    entry('failed', 'Repasar apuntes', 'uni', 28),
+    entry('failed', 'Preparar la compra semanal', 'personal', 50),
     entry('postponed', 'Preparar la compra semanal', 'personal', 12),
   ];
   s.fixed = [
@@ -134,6 +134,13 @@ export function seedData() {
     const read = s.habitLog.some((r) => r.habitId === h1 && r.date === stamp);
     s.moodLog.push({ date: stamp, mood: read ? 4 : 3, energy: read ? 4 : 2, note: read && i === 1 ? 'Buen día' : '' });
   }
+
+  // Dos evaluaciones de Balance para ver la comparativa
+  const sc = (arr) => Object.fromEntries(s.balanceAreas.map((a, i) => [a.id, arr[i]]));
+  s.balanceLog = [
+    { id: uid(), date: localDateStamp(addDays(startOfDay(now), -32)), scores: sc([5, 4, 5, 6, 4, 6]), note: 'Mes de parciales, poco gym.' },
+    { id: uid(), date: localDateStamp(addDays(startOfDay(now), -2)), scores: sc([7, 6, 4, 6, 6, 5]), note: 'Mejor rutina; duermo poco.' },
+  ];
 
   return s;
 }

@@ -12,7 +12,5 @@ export const PRIORITIES = [
   { v: 3, l: 'Baja' },
 ];
 
-export const REASONS = ['Pereza', 'Imprevisto', 'Me faltó tiempo', 'Se me olvidó'];
-
 export const DEFAULT_BLOCK_MIN = 30; // alto visual en el calendario si no hay duración
 export const STALE_MS = 24 * 60 * 60 * 1000; // 24 h en el Inbox = aviso

@@ -11,7 +11,7 @@ import TodayPage from './pages/TodayPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
 import UniPage from './pages/UniPage.jsx';
 import HabitsPage from './pages/HabitsPage.jsx';
-import DictatorPage from './pages/DictatorPage.jsx';
+import BalancePage from './pages/BalancePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import ComingSoonPage from './pages/ComingSoonPage.jsx';
 import { cancelAll, syncNotifications } from './services/notifications.js';
@@ -64,7 +64,7 @@ export default function App() {
   else if (tab === 'tasks') page = <TasksPage />;
   else if (tab === 'uni') page = <UniPage />;
   else if (tab === 'habits') page = <HabitsPage />;
-  else if (tab === 'dictator') page = <DictatorPage onCloseDay={openClose} />;
+  else if (tab === 'balance') page = <BalancePage />;
   else if (tab === 'settings') page = <SettingsPage />;
   else page = <ComingSoonPage id={tab} />;
 

@@ -94,20 +94,22 @@ function reducer(s, a) {
       };
     }
 
-    // "No" en el check-in: motivo + (mover a mañana | borrar)
+    // "No" en el check-in (sin excusas): mover a mañana | mover a otra fecha | borrar
     case 'FAIL': {
       const t = s.tasks.find((x) => x.id === a.id);
       if (!t) return s;
-      const entry = logEntry(t, 'failed', { reason: a.reason });
+      const entry = logEntry(t, 'failed');
       if (a.action === 'delete') {
         return { ...s, tasks: s.tasks.filter((x) => x.id !== t.id), log: [...s.log, entry] };
       }
+      const nextStart =
+        a.action === 'date' && a.date
+          ? withDay(t.start || new Date().toISOString(), stampToDate(a.date))
+          : tomorrowSameTime(t.start);
       return {
         ...s,
         tasks: s.tasks.map((x) =>
-          x.id === t.id
-            ? { ...x, start: tomorrowSameTime(x.start), postponedCount: (x.postponedCount || 0) + 1 }
-            : x,
+          x.id === t.id ? { ...x, start: nextStart, postponedCount: (x.postponedCount || 0) + 1 } : x,
         ),
         log: [...s.log, entry],
       };
@@ -336,6 +338,26 @@ function reducer(s, a) {
       };
     }
 
+    // --- Balance (Wheel of Life) ---
+    case 'BAL_AREA_SAVE': {
+      const exists = s.balanceAreas.some((x) => x.id === a.id);
+      return {
+        ...s,
+        balanceAreas: exists
+          ? s.balanceAreas.map((x) => (x.id === a.id ? { ...x, name: a.name } : x))
+          : [...s.balanceAreas, { id: a.id, name: a.name }],
+      };
+    }
+    case 'BAL_AREA_DELETE':
+      return { ...s, balanceAreas: s.balanceAreas.filter((x) => x.id !== a.id) };
+    // Una evaluación por día: guardar otra el mismo día la sustituye
+    case 'BAL_REVIEW_SAVE': {
+      const rest = s.balanceLog.filter((r) => r.date !== a.review.date);
+      return { ...s, balanceLog: [...rest, a.review].sort((x, y) => x.date.localeCompare(y.date)) };
+    }
+    case 'BAL_REVIEW_DELETE':
+      return { ...s, balanceLog: s.balanceLog.filter((r) => r.id !== a.id) };
+
     case 'TOPIC_ADD':
       return { ...s, topics: [...s.topics, ...a.topics] };
     case 'TOPIC_SAVE':
@@ -410,7 +432,7 @@ export function StoreProvider({ children }) {
       updateTask: (id, patch) => dispatch({ type: 'UPDATE', id, patch }),
       deleteTask: (id) => dispatch({ type: 'DELETE', id }),
       completeTask: (id) => dispatch({ type: 'COMPLETE', id }),
-      failTask: (id, reason, action) => dispatch({ type: 'FAIL', id, reason, action }),
+      failTask: (id, action, date) => dispatch({ type: 'FAIL', id, action, date }),
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
       saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),
       overrideFixed: (id, key, override) => dispatch({ type: 'FIXED_OVERRIDE', id, key, override }),
@@ -427,6 +449,11 @@ export function StoreProvider({ children }) {
       saveSub: (catId, { id, label, color }) =>
         dispatch({ type: 'SUB_UPSERT', catId, id: id || uid(), label, color }),
       deleteSub: (catId, id) => dispatch({ type: 'SUB_DELETE', catId, id }),
+      saveBalanceArea: ({ id, name }) => dispatch({ type: 'BAL_AREA_SAVE', id: id || uid(), name }),
+      deleteBalanceArea: (id) => dispatch({ type: 'BAL_AREA_DELETE', id }),
+      saveBalanceReview: ({ date, scores, note }) =>
+        dispatch({ type: 'BAL_REVIEW_SAVE', review: { id: uid(), date, scores, note: (note || '').trim() } }),
+      deleteBalanceReview: (id) => dispatch({ type: 'BAL_REVIEW_DELETE', id }),
       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
@@ -465,7 +492,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

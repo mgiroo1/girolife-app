@@ -1,20 +1,21 @@
 import { useState } from 'react';
-import { Check, CalendarClock, ChevronUp, Trash2, X } from 'lucide-react';
+import { Check, CalendarClock, CalendarDays, ChevronUp, Trash2, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { overdueTasks } from '../lib/selectors.js';
-import { overdueFixed } from '../lib/fixed.js';
+import { blockKind, overdueFixed, stampToDate } from '../lib/fixed.js';
 import { overdueAssignments } from '../lib/uni.js';
-import { REASONS } from '../lib/constants.js';
-import { addDays, endOf, fmtDay, fmtTime, isSameDay } from '../lib/dates.js';
+import { addDays, endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
 import DictatorMascot from './DictatorMascot.jsx';
-import { Chip } from './ui.jsx';
+import { inputCls } from './ui.jsx';
 
-// item: { kind: 'task' | 'fixed', id, title, start, ... }
+// item: { kind: 'task' | 'fixed' | 'assignment', id, title, start, ... }
+// «No» -> sin excusas: mover a mañana, elegir otra fecha o borrar.
 function Ask({ item, extra, onEngage, onHide }) {
-  const { actions } = useStore();
-  const [step, setStep] = useState('ask'); // ask | reason
-  const [reason, setReason] = useState(null);
+  const { actions, fixed, assignments } = useStore();
+  const [step, setStep] = useState('ask'); // ask | actions
+  const [picking, setPicking] = useState(false);
+  const [date, setDate] = useState('');
   const isFixed = item.kind === 'fixed';
   const isAssign = item.kind === 'assignment';
   // «para hoy / ayer / el miércoles a las 20:00h»
@@ -25,6 +26,7 @@ function Ask({ item, extra, onEngage, onHide }) {
       ? 'ayer'
       : `el ${fmtDay(startD, { weekday: 'long' })}`;
   const when = `${day} a las ${fmtTime(startD)}h`;
+  const tomorrow = localDateStamp(addDays(startOfDay(new Date()), 1));
 
   const yes = () =>
     isFixed
@@ -32,6 +34,30 @@ function Ask({ item, extra, onEngage, onHide }) {
       : isAssign
         ? actions.deliverAssignment(item.assignmentId)
         : actions.completeTask(item.id);
+
+  // Pasar a otro día (mañana u otra fecha elegida), según el tipo de elemento
+  const moveTo = (stamp) => {
+    if (isFixed) {
+      const f = fixed.find((x) => x.id === item.fixedId);
+      if (!f) return;
+      if (blockKind(f) === 'once') actions.saveFixed({ ...f, date: stamp });
+      else actions.overrideFixed(f.id, item.dateKey, { ...(f.overrides?.[item.dateKey] || {}), moveTo: stamp });
+    } else if (isAssign) {
+      const x = assignments.find((y) => y.id === item.assignmentId);
+      if (x) actions.saveAssignment({ ...x, due: withDay(x.due, stampToDate(stamp)) });
+    } else {
+      actions.failTask(item.id, stamp === tomorrow ? 'move' : 'date', stamp);
+    }
+  };
+  const remove = () => {
+    if (isFixed) {
+      const f = fixed.find((x) => x.id === item.fixedId);
+      if (!f) return;
+      if (blockKind(f) === 'once') actions.deleteFixed(f.id);
+      else actions.overrideFixed(f.id, item.dateKey, { cancelled: true });
+    } else if (isAssign) actions.deleteAssignment(item.assignmentId);
+    else actions.failTask(item.id, 'delete');
+  };
 
   return (
     <div className="rounded-2xl border border-red-500/60 bg-surface shadow-lg shadow-red-900/20 p-4">
@@ -70,7 +96,7 @@ function Ask({ item, extra, onEngage, onHide }) {
           <button
             onClick={() => {
               onEngage?.();
-              setStep('reason');
+              setStep('actions');
             }}
             className="rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
           >
@@ -79,38 +105,46 @@ function Ask({ item, extra, onEngage, onHide }) {
         </div>
       )}
 
-      {step === 'reason' && (
-        <div className="mt-3 space-y-3">
-          <p className="text-sm text-muted">Sin excusas vagas. ¿Por qué?</p>
-          <div className="flex flex-wrap gap-2">
-            {REASONS.map((r) => (
-              <Chip
-                key={r}
-                active={reason === r}
-                onClick={() => {
-                  // Bloque fijo: el motivo basta (no se mueve ni se borra). Tarea: se elige después qué hacer.
-                  if (isFixed) actions.failFixed(item.fixedId, item.dateKey, r);
-                  else if (isAssign) actions.failAssignment(item.assignmentId, r);
-                  else setReason(r);
-                }}
-              >
-                {r}
-              </Chip>
-            ))}
+      {step === 'actions' && (
+        <div className="mt-3 space-y-2">
+          <div className="grid grid-cols-3 gap-2">
+            <button
+              onClick={() => moveTo(tomorrow)}
+              className="rounded-xl border border-line bg-raised py-2.5 px-1 text-xs font-medium inline-flex flex-col items-center justify-center gap-1"
+            >
+              <CalendarClock size={16} /> Mover a mañana
+            </button>
+            <button
+              onClick={() => setPicking((v) => !v)}
+              className={`rounded-xl border py-2.5 px-1 text-xs font-medium inline-flex flex-col items-center justify-center gap-1 ${
+                picking ? 'border-red-500 bg-red-600/15 text-red-500' : 'border-line bg-raised'
+              }`}
+            >
+              <CalendarDays size={16} /> Elegir otra fecha
+            </button>
+            <button
+              onClick={remove}
+              className="rounded-xl border border-red-500/50 text-red-500 py-2.5 px-1 text-xs font-medium inline-flex flex-col items-center justify-center gap-1"
+            >
+              <Trash2 size={16} /> Borrar
+            </button>
           </div>
-          {!isFixed && !isAssign && reason && (
-            <div className="grid grid-cols-2 gap-2">
+          {picking && (
+            <div className="flex gap-2">
+              <input
+                type="date"
+                min={tomorrow}
+                value={date}
+                onChange={(e) => setDate(e.target.value)}
+                className={inputCls}
+                aria-label="Nueva fecha"
+              />
               <button
-                onClick={() => actions.failTask(item.id, reason, 'move')}
-                className="rounded-xl border border-line bg-raised py-2.5 text-sm font-medium inline-flex items-center justify-center gap-1.5"
+                onClick={() => date && moveTo(date)}
+                disabled={!date}
+                className="shrink-0 rounded-xl bg-red-600 text-white font-medium px-4 disabled:opacity-40"
               >
-                <CalendarClock size={16} /> Mover a mañana
-              </button>
-              <button
-                onClick={() => actions.failTask(item.id, reason, 'delete')}
-                className="rounded-xl border border-red-500/50 text-red-500 py-2.5 text-sm font-medium inline-flex items-center justify-center gap-1.5"
-              >
-                <Trash2 size={16} /> Borrar
+                Mover
               </button>
             </div>
           )}

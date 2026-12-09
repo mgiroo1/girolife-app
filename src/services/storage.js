@@ -1,6 +1,7 @@
 // Capa de persistencia. Es el ÚNICO sitio que toca localStorage.
 // Si algún día cambias a SQLite/Firebase/etc., solo hay que tocar este archivo.
 import { localDateStamp } from '../lib/dates.js';
+import { defaultBalanceAreas } from '../lib/balance.js';
 import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/categories.js';
 
 const KEY = 'lifeos:v1';
@@ -21,6 +22,8 @@ export const emptyState = () => ({
   labs: [], // Uni: sesiones de laboratorio { id, subjectId, name, date, weight, minGrade, grade, done }
   topics: [], // { id, subjectId, name, level 0|1|2 }
   habits: [], // { id, name, emoji, color, days, createdAt }
+  balanceAreas: defaultBalanceAreas(), // Balance (Wheel of Life): { id, name }
+  balanceLog: [], // evaluaciones: { id, date 'YYYY-MM-DD', scores { areaId: 1-10 }, note }
   moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
@@ -55,6 +58,10 @@ export function normalize(raw) {
     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
     habitLog: arr(raw.habitLog),
     moodLog: arr(raw.moodLog),
+    balanceAreas: Array.isArray(raw.balanceAreas)
+      ? raw.balanceAreas.filter((x) => x && x.id && typeof x.name === 'string')
+      : defaultBalanceAreas(),
+    balanceLog: arr(raw.balanceLog).filter((r) => r && r.id && r.date && r.scores && typeof r.scores === 'object'),
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };

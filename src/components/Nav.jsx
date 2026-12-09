@@ -1,7 +1,7 @@
 import {
   CalendarDays,
   Dumbbell,
-  Gavel,
+  Compass,
   GraduationCap,
   ListChecks,
   Repeat,
@@ -13,7 +13,7 @@ import DictatorMascot from './DictatorMascot.jsx';
 export const NAV_ITEMS = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },
-  { id: 'dictator', label: 'Dictador', icon: Gavel },
+  { id: 'balance', label: 'Balance', icon: Compass },
   { id: 'uni', label: 'Uni', icon: GraduationCap },
   { id: 'habits', label: 'Hábitos', icon: Repeat },
   { id: 'gym', label: 'Gym', icon: Dumbbell, soon: true },
