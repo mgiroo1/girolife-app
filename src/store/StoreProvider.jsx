@@ -2,9 +2,10 @@
 import { isDone, isDue } from '../lib/habits.js';
 import { stampToDate } from '../lib/fixed.js';
 import { isDayCheck } from '../lib/mood.js';
+import { blankSets, isGymHabit, sessionFromActive } from '../lib/gym.js';
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
 import { emptyState, loadState, saveState, uid } from '../services/storage.js';
-import { addDays, startOfDay, withDay } from '../lib/dates.js';
+import { addDays, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
 import { seedData } from '../lib/seed.js';
 
 const Ctx = createContext(null);
@@ -358,6 +359,69 @@ function reducer(s, a) {
     case 'BAL_REVIEW_DELETE':
       return { ...s, balanceLog: s.balanceLog.filter((r) => r.id !== a.id) };
 
+    // --- Gym ---
+    case 'GYM_ROUTINE_SAVE': {
+      const exists = s.gymRoutines.some((r) => r.id === a.routine.id);
+      return {
+        ...s,
+        gymRoutines: exists ? s.gymRoutines.map((r) => (r.id === a.routine.id ? a.routine : r)) : [...s.gymRoutines, a.routine],
+      };
+    }
+    case 'GYM_ROUTINE_DELETE':
+      return { ...s, gymRoutines: s.gymRoutines.filter((r) => r.id !== a.id) };
+    case 'GYM_START': {
+      const r = s.gymRoutines.find((x) => x.id === a.id);
+      if (!r || s.gymActive) return s;
+      return {
+        ...s,
+        gymActive: {
+          id: uid(),
+          routineId: r.id,
+          routineName: r.name,
+          date: localDateStamp(new Date()),
+          startedAt: new Date().toISOString(),
+          exercises: r.exercises.map((e) => ({ id: uid(), name: e.name, note: e.note || '', sets: blankSets(e.sets) })),
+        },
+      };
+    }
+    case 'GYM_ACTIVE':
+      return { ...s, gymActive: a.active };
+    // Terminar y guardar: crea la sesión y, si hay un hábito de gym/deporte pendiente ese día, lo marca
+    case 'GYM_FINISH': {
+      const session = s.gymActive && sessionFromActive(s.gymActive);
+      if (!session) return s;
+      const day = stampToDate(session.date);
+      const marks = s.habits
+        .filter((h) => isGymHabit(h) && isDue(h, day) && !isDone(s.habitLog, h.id, session.date))
+        .map((h) => ({ habitId: h.id, date: session.date }));
+      return {
+        ...s,
+        gymActive: null,
+        gymSessions: [...s.gymSessions.filter((x) => x.id !== session.id), session],
+        habitLog: marks.length ? [...s.habitLog, ...marks] : s.habitLog,
+      };
+    }
+    case 'GYM_SESSION_SAVE': {
+      const exists = s.gymSessions.some((x) => x.id === a.session.id);
+      return {
+        ...s,
+        gymSessions: exists ? s.gymSessions.map((x) => (x.id === a.session.id ? a.session : x)) : [...s.gymSessions, a.session],
+      };
+    }
+    case 'GYM_SESSION_DELETE':
+      return { ...s, gymSessions: s.gymSessions.filter((x) => x.id !== a.id) };
+
+    // --- Social ---
+    case 'PERSON_SAVE': {
+      const exists = s.people.some((p) => p.id === a.person.id);
+      return {
+        ...s,
+        people: exists ? s.people.map((p) => (p.id === a.person.id ? { ...p, ...a.person } : p)) : [...s.people, a.person],
+      };
+    }
+    case 'PERSON_DELETE':
+      return { ...s, people: s.people.filter((p) => p.id !== a.id) };
+
     case 'TOPIC_ADD':
       return { ...s, topics: [...s.topics, ...a.topics] };
     case 'TOPIC_SAVE':
@@ -454,6 +518,16 @@ export function StoreProvider({ children }) {
       saveBalanceReview: ({ date, scores, note }) =>
         dispatch({ type: 'BAL_REVIEW_SAVE', review: { id: uid(), date, scores, note: (note || '').trim() } }),
       deleteBalanceReview: (id) => dispatch({ type: 'BAL_REVIEW_DELETE', id }),
+      saveGymRoutine: (routine) => dispatch({ type: 'GYM_ROUTINE_SAVE', routine: { ...routine, id: routine.id || uid() } }),
+      deleteGymRoutine: (id) => dispatch({ type: 'GYM_ROUTINE_DELETE', id }),
+      startWorkout: (id) => dispatch({ type: 'GYM_START', id }),
+      setGymActive: (active) => dispatch({ type: 'GYM_ACTIVE', active }),
+      cancelWorkout: () => dispatch({ type: 'GYM_ACTIVE', active: null }),
+      finishWorkout: () => dispatch({ type: 'GYM_FINISH' }),
+      saveGymSession: (session) => dispatch({ type: 'GYM_SESSION_SAVE', session }),
+      deleteGymSession: (id) => dispatch({ type: 'GYM_SESSION_DELETE', id }),
+      savePerson: (person) => dispatch({ type: 'PERSON_SAVE', person }),
+      deletePerson: (id) => dispatch({ type: 'PERSON_DELETE', id }),
       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
@@ -492,7 +566,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, people: state.people, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

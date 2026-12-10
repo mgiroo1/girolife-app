@@ -16,8 +16,8 @@ export const NAV_ITEMS = [
   { id: 'balance', label: 'Balance', icon: Compass },
   { id: 'uni', label: 'Uni', icon: GraduationCap },
   { id: 'habits', label: 'Hábitos', icon: Repeat },
-  { id: 'gym', label: 'Gym', icon: Dumbbell, soon: true },
-  { id: 'social', label: 'Social', icon: Users, soon: true },
+  { id: 'gym', label: 'Gym', icon: Dumbbell },
+  { id: 'social', label: 'Social', icon: Users },
 ];
 export const SETTINGS_ITEM = { id: 'settings', label: 'Ajustes', icon: Settings };
 

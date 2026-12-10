@@ -6,7 +6,7 @@ import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/c
 
 const KEY = 'lifeos:v1';
 export const APP_ID = 'life-os';
-export const SCHEMA_VERSION = 2; // 2 = Fase 2 (Uni + Hábitos). Las copias antiguas (1) se leen igual.
+export const SCHEMA_VERSION = 3; // 3 = Fase 3 (Gym + Social). Las copias antiguas (1, 2) se leen igual.
 
 export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
 
@@ -24,6 +24,10 @@ export const emptyState = () => ({
   habits: [], // { id, name, emoji, color, days, createdAt }
   balanceAreas: defaultBalanceAreas(), // Balance (Wheel of Life): { id, name }
   balanceLog: [], // evaluaciones: { id, date 'YYYY-MM-DD', scores { areaId: 1-10 }, note }
+  gymRoutines: [], // Gym: plantillas { id, name, exercises: [{ id, name, sets, note }] }
+  gymSessions: [], // Gym: historial { id, date, routineId, routineName, minutes, exercises: [{ name, note, sets: [{ kg, reps }] }] }
+  gymActive: null, // Gym: entreno en curso (se conserva si cierras la app)
+  people: [], // Social: fichas { id, name, group, birthday {d,m,y}, likes, dislikes, gifts, notes, lastContact, remindDays }
   moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
@@ -58,6 +62,27 @@ export function normalize(raw) {
     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
     habitLog: arr(raw.habitLog),
     moodLog: arr(raw.moodLog),
+    gymRoutines: arr(raw.gymRoutines)
+      .filter((r) => r && r.id)
+      .map((r) => ({ id: r.id, name: String(r.name || ''), exercises: arr(r.exercises).filter((e) => e && e.id).map((e) => ({ id: e.id, name: String(e.name || ''), sets: Number(e.sets) || 3, note: String(e.note || '') })) })),
+    gymSessions: arr(raw.gymSessions)
+      .filter((x) => x && x.id && typeof x.date === 'string')
+      .map((x) => ({ ...x, routineName: x.routineName || 'Entreno', exercises: arr(x.exercises).map((e) => ({ name: String(e.name || ''), note: String(e.note || ''), sets: arr(e.sets) })) })),
+    gymActive: raw.gymActive && typeof raw.gymActive === 'object' && Array.isArray(raw.gymActive.exercises) ? raw.gymActive : null,
+    people: arr(raw.people)
+      .filter((p) => p && p.id)
+      .map((p) => ({
+        id: p.id,
+        name: String(p.name || ''),
+        group: String(p.group || ''),
+        birthday: p.birthday && p.birthday.d && p.birthday.m ? { d: Number(p.birthday.d), m: Number(p.birthday.m), y: p.birthday.y ? Number(p.birthday.y) : null } : null,
+        likes: arr(p.likes).map(String),
+        dislikes: arr(p.dislikes).map(String),
+        gifts: arr(p.gifts).filter((g) => g && g.id).map((g) => ({ id: g.id, text: String(g.text || ''), bought: !!g.bought })),
+        notes: arr(p.notes).filter((n) => n && n.id).map((n) => ({ id: n.id, text: String(n.text || ''), at: n.at || null })),
+        lastContact: typeof p.lastContact === 'string' ? p.lastContact : null,
+        remindDays: p.remindDays ? Number(p.remindDays) : null,
+      })),
     balanceAreas: Array.isArray(raw.balanceAreas)
       ? raw.balanceAreas.filter((x) => x && x.id && typeof x.name === 'string')
       : defaultBalanceAreas(),

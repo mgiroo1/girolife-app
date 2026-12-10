@@ -142,5 +142,37 @@ export function seedData() {
     { id: uid(), date: localDateStamp(addDays(startOfDay(now), -2)), scores: sc([7, 6, 4, 6, 6, 5]), note: 'Mejor rutina; duermo poco.' },
   ];
 
+  // Gym: rutinas y dos sesiones de ejemplo
+  const rid = uid();
+  s.gymRoutines = [
+    { id: rid, name: 'Empuje', exercises: [
+      { id: uid(), name: 'Press banca', sets: 3, note: 'Banco en 3' },
+      { id: uid(), name: 'Press militar', sets: 3, note: '' },
+      { id: uid(), name: 'Fondos', sets: 3, note: '' },
+    ] },
+    { id: uid(), name: 'Pierna', exercises: [
+      { id: uid(), name: 'Sentadilla', sets: 4, note: '' },
+      { id: uid(), name: 'Prensa', sets: 3, note: 'Asiento en 5' },
+    ] },
+  ];
+  s.gymSessions = [14, 7].map((ago, k) => ({
+    id: uid(),
+    date: localDateStamp(addDays(startOfDay(now), -ago)),
+    routineId: rid,
+    routineName: 'Empuje',
+    minutes: 55,
+    exercises: [
+      { name: 'Press banca', note: '', sets: [{ kg: 70 + k * 2.5, reps: 8 }, { kg: 70 + k * 2.5, reps: 8 }, { kg: 67.5 + k * 2.5, reps: 9 }] },
+      { name: 'Press militar', note: '', sets: [{ kg: 40 + k * 2.5, reps: 8 }, { kg: 40 + k * 2.5, reps: 7 }] },
+    ],
+  }));
+
+  // Social: dos personas (una cumple pronto)
+  const soon = addDays(startOfDay(now), 3);
+  s.people = [
+    { id: uid(), name: 'Marta', group: 'Amigos', birthday: { d: soon.getDate(), m: soon.getMonth() + 1, y: null }, likes: ['Cine', 'Senderismo'], dislikes: ['Llegar tarde'], gifts: [{ id: uid(), text: 'Libro de fotografía', bought: false }], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -40)), remindDays: 30 },
+    { id: uid(), name: 'Pablo', group: 'Uni', birthday: { d: 2, m: 6, y: 2004 }, likes: ['Ajedrez'], dislikes: [], gifts: [], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -5)), remindDays: null },
+  ];
+
   return s;
 }

@@ -13,12 +13,14 @@ import UniPage from './pages/UniPage.jsx';
 import HabitsPage from './pages/HabitsPage.jsx';
 import BalancePage from './pages/BalancePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
-import ComingSoonPage from './pages/ComingSoonPage.jsx';
+import GymPage from './pages/GymPage.jsx';
+import SocialPage from './pages/SocialPage.jsx';
+import RestTimer from './components/RestTimer.jsx';
 import { cancelAll, syncNotifications } from './services/notifications.js';
 import { upcomingAssignments } from './lib/uni.js';
 
 export default function App() {
-  const { tasks, fixed, fixedLog, assignments, settings } = useStore();
+  const { tasks, fixed, fixedLog, assignments, settings, gymActive } = useStore();
   const [tab, setTab] = useState('today');
   const [closeOpen, setCloseOpen] = useState(false);
 
@@ -60,13 +62,14 @@ export default function App() {
   const openClose = () => setCloseOpen(true);
 
   let page;
-  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} />;
+  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} onOpenSocial={() => setTab('social')} />;
   else if (tab === 'tasks') page = <TasksPage />;
   else if (tab === 'uni') page = <UniPage />;
   else if (tab === 'habits') page = <HabitsPage />;
   else if (tab === 'balance') page = <BalancePage />;
-  else if (tab === 'settings') page = <SettingsPage />;
-  else page = <ComingSoonPage id={tab} />;
+  else if (tab === 'gym') page = <GymPage />;
+  else if (tab === 'social') page = <SocialPage />;
+  else page = <SettingsPage />;
 
   return (
     <div className="h-dvh flex text-ink">
@@ -114,6 +117,7 @@ export default function App() {
         />
       )}
       {tab === 'today' && <QuickCapture />}
+      <RestTimer active={!!gymActive} onGymTab={tab === 'gym'} />
       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
       {settings.peek !== false && <PeekingDictator />}
     </div>

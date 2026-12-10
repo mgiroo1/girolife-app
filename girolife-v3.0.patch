@@ -1,0 +1,1724 @@
+diff --git a/package.json b/package.json
+index 5d697df..604761d 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "2.7.0",
++  "version": "3.0.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/App.jsx b/src/App.jsx
+index dad4cc7..4a65b89 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -13,12 +13,14 @@ import UniPage from './pages/UniPage.jsx';
+ import HabitsPage from './pages/HabitsPage.jsx';
+ import BalancePage from './pages/BalancePage.jsx';
+ import SettingsPage from './pages/SettingsPage.jsx';
+-import ComingSoonPage from './pages/ComingSoonPage.jsx';
++import GymPage from './pages/GymPage.jsx';
++import SocialPage from './pages/SocialPage.jsx';
++import RestTimer from './components/RestTimer.jsx';
+ import { cancelAll, syncNotifications } from './services/notifications.js';
+ import { upcomingAssignments } from './lib/uni.js';
+ 
+ export default function App() {
+-  const { tasks, fixed, fixedLog, assignments, settings } = useStore();
++  const { tasks, fixed, fixedLog, assignments, settings, gymActive } = useStore();
+   const [tab, setTab] = useState('today');
+   const [closeOpen, setCloseOpen] = useState(false);
+ 
+@@ -60,13 +62,14 @@ export default function App() {
+   const openClose = () => setCloseOpen(true);
+ 
+   let page;
+-  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} />;
++  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} onOpenSocial={() => setTab('social')} />;
+   else if (tab === 'tasks') page = <TasksPage />;
+   else if (tab === 'uni') page = <UniPage />;
+   else if (tab === 'habits') page = <HabitsPage />;
+   else if (tab === 'balance') page = <BalancePage />;
+-  else if (tab === 'settings') page = <SettingsPage />;
+-  else page = <ComingSoonPage id={tab} />;
++  else if (tab === 'gym') page = <GymPage />;
++  else if (tab === 'social') page = <SocialPage />;
++  else page = <SettingsPage />;
+ 
+   return (
+     <div className="h-dvh flex text-ink">
+@@ -114,6 +117,7 @@ export default function App() {
+         />
+       )}
+       {tab === 'today' && <QuickCapture />}
++      <RestTimer active={!!gymActive} onGymTab={tab === 'gym'} />
+       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
+       {settings.peek !== false && <PeekingDictator />}
+     </div>
+diff --git a/src/components/CalendarView.jsx b/src/components/CalendarView.jsx
+index d8e739a..e96819c 100644
+--- a/src/components/CalendarView.jsx
++++ b/src/components/CalendarView.jsx
+@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
+ import { PALETTE, resolveCat } from '../lib/categories.js';
+ import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
+ import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
++import { birthdaysOn } from '../lib/social.js';
+ import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
+ 
+ const HOUR_H = 56; // px por hora
+@@ -173,6 +174,7 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
+       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
+       : [startOfDay(anchor)];
+   const scroller = useRef(null);
++  const { people } = useStore();
+ 
+   // Al abrir / cambiar de vista, desplaza a ~1 h antes de la hora actual
+   useEffect(() => {
+@@ -208,6 +210,21 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
+             })}
+           </div>
+ 
++          {days.some((d) => birthdaysOn(people, d).length) && (
++            <div className="flex bg-surface border-b border-line">
++              <div style={{ width: GUTTER }} className="shrink-0" />
++              {days.map((d) => (
++                <div key={d.toISOString()} className="flex-1 min-w-0 border-l border-line px-0.5 py-1 space-y-0.5">
++                  {birthdaysOn(people, d).map((p) => (
++                    <div key={p.id} title={`Cumple de ${p.name}`} className="rounded-md bg-red-600/15 text-red-500 text-[10px] leading-tight px-1 py-0.5 truncate">
++                      🎂 {p.name}
++                    </div>
++                  ))}
++                </div>
++              ))}
++            </div>
++          )}
++
+           <div className="flex relative" style={{ height: HOUR_H * 24 }}>
+             <div style={{ width: GUTTER }} className="shrink-0 relative">
+               {HOURS.slice(1).map((h) => (
+diff --git a/src/components/Nav.jsx b/src/components/Nav.jsx
+index b3ae10f..31f57dc 100644
+--- a/src/components/Nav.jsx
++++ b/src/components/Nav.jsx
+@@ -16,8 +16,8 @@ export const NAV_ITEMS = [
+   { id: 'balance', label: 'Balance', icon: Compass },
+   { id: 'uni', label: 'Uni', icon: GraduationCap },
+   { id: 'habits', label: 'Hábitos', icon: Repeat },
+-  { id: 'gym', label: 'Gym', icon: Dumbbell, soon: true },
+-  { id: 'social', label: 'Social', icon: Users, soon: true },
++  { id: 'gym', label: 'Gym', icon: Dumbbell },
++  { id: 'social', label: 'Social', icon: Users },
+ ];
+ export const SETTINGS_ITEM = { id: 'settings', label: 'Ajustes', icon: Settings };
+ 
+diff --git a/src/components/PersonView.jsx b/src/components/PersonView.jsx
+new file mode 100644
+index 0000000..8673436
+--- /dev/null
++++ b/src/components/PersonView.jsx
+@@ -0,0 +1,254 @@
++import { useState } from 'react';
++import { ChevronLeft, MessageCircle, Plus, Trash2, X } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { uid } from '../services/storage.js';
++import { useNow } from '../hooks/useNow.js';
++import { localDateStamp } from '../lib/dates.js';
++import {
++  DEFAULT_GROUPS,
++  MONTHS,
++  REMIND_OPTIONS,
++  contactLabel,
++  daysSinceContact,
++  groupsInUse,
++  needsContact,
++  nextBirthday,
++} from '../lib/social.js';
++import { Card, Chip, ConfirmButton, inputCls } from './ui.jsx';
++
++const Section = ({ title, children }) => (
++  <Card className="space-y-3">
++    <h2 className="text-[11px] uppercase tracking-wider text-muted">{title}</h2>
++    {children}
++  </Card>
++);
++
++function AddLine({ placeholder, onAdd }) {
++  const [v, setV] = useState('');
++  const go = () => {
++    if (!v.trim()) return;
++    onAdd(v.trim());
++    setV('');
++  };
++  return (
++    <div className="flex gap-2">
++      <input className={inputCls} value={v} maxLength={120} onChange={(e) => setV(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && go()} placeholder={placeholder} />
++      <button onClick={go} aria-label="Añadir" className="shrink-0 rounded-xl bg-red-600 text-white p-2.5">
++        <Plus size={18} />
++      </button>
++    </div>
++  );
++}
++
++// Lista corta de chips (Le gusta / No le gusta)
++function ChipList({ items, onChange, placeholder, tone }) {
++  return (
++    <>
++      {items.length > 0 && (
++        <div className="flex flex-wrap gap-2">
++          {items.map((t, i) => (
++            <span key={`${t}-${i}`} className={`inline-flex items-center gap-1 rounded-full border px-3 py-1 text-sm ${tone}`}>
++              {t}
++              <button onClick={() => onChange(items.filter((_, j) => j !== i))} aria-label={`Quitar ${t}`} className="opacity-70 hover:opacity-100">
++                <X size={13} />
++              </button>
++            </span>
++          ))}
++        </div>
++      )}
++      <AddLine placeholder={placeholder} onAdd={(t) => onChange([...items, t])} />
++    </>
++  );
++}
++
++export default function PersonView({ person, onBack }) {
++  const { people, actions } = useStore();
++  const now = useNow(60000);
++  const set = (patch) => actions.savePerson({ id: person.id, ...patch });
++  const b = person.birthday;
++  const nb = nextBirthday(person, now);
++  const since = daysSinceContact(person, now);
++  const overdue = needsContact(person, now);
++  const groups = [...new Set([...DEFAULT_GROUPS, ...groupsInUse(people)])];
++  const [newGroup, setNewGroup] = useState('');
++  const setBirthday = (patch) => {
++    const next = { d: b?.d || null, m: b?.m || null, y: b?.y || null, ...patch };
++    set({ birthday: next.d || next.m || next.y ? next : null });
++  };
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center gap-2">
++        <button onClick={onBack} aria-label="Volver a Social" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
++          <ChevronLeft size={22} />
++        </button>
++        <input
++          className="flex-1 min-w-0 bg-transparent text-xl font-semibold focus:outline-none border-b border-transparent focus:border-red-500"
++          value={person.name}
++          maxLength={40}
++          onChange={(e) => set({ name: e.target.value })}
++          aria-label="Nombre"
++        />
++        <ConfirmButton
++          onConfirm={() => {
++            actions.deletePerson(person.id);
++            onBack();
++          }}
++          icon={<Trash2 size={15} />}
++          confirmLabel="¿Borrar?"
++        >
++          {''}
++        </ConfirmButton>
++      </div>
++
++      <Section title="Grupo">
++        <div className="flex flex-wrap gap-2">
++          {groups.map((g) => (
++            <Chip key={g} active={person.group === g} onClick={() => set({ group: person.group === g ? '' : g })}>
++              {g}
++            </Chip>
++          ))}
++        </div>
++        <div className="flex gap-2">
++          <input
++            className={inputCls}
++            value={newGroup}
++            maxLength={20}
++            onChange={(e) => setNewGroup(e.target.value)}
++            onKeyDown={(e) => {
++              if (e.key === 'Enter' && newGroup.trim()) {
++                set({ group: newGroup.trim() });
++                setNewGroup('');
++              }
++            }}
++            placeholder="Otro grupo…"
++          />
++          <button
++            onClick={() => {
++              if (!newGroup.trim()) return;
++              set({ group: newGroup.trim() });
++              setNewGroup('');
++            }}
++            aria-label="Usar grupo"
++            className="shrink-0 rounded-xl border border-line px-3 text-sm text-muted"
++          >
++            Usar
++          </button>
++        </div>
++      </Section>
++
++      <Section title="Cumpleaños">
++        <div className="grid grid-cols-[1fr_1.4fr_1fr] gap-2">
++          <select className={inputCls} value={b?.d || ''} onChange={(e) => setBirthday({ d: Number(e.target.value) || null })} aria-label="Día">
++            <option value="">Día</option>
++            {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => (
++              <option key={d} value={d}>
++                {d}
++              </option>
++            ))}
++          </select>
++          <select className={inputCls} value={b?.m || ''} onChange={(e) => setBirthday({ m: Number(e.target.value) || null })} aria-label="Mes">
++            <option value="">Mes</option>
++            {MONTHS.map((m, i) => (
++              <option key={m} value={i + 1}>
++                {m}
++              </option>
++            ))}
++          </select>
++          <input
++            type="number"
++            inputMode="numeric"
++            min="1900"
++            max={new Date().getFullYear()}
++            className={inputCls}
++            value={b?.y || ''}
++            onChange={(e) => setBirthday({ y: Number(e.target.value) || null })}
++            placeholder="Año"
++            aria-label="Año (opcional)"
++          />
++        </div>
++        {nb && (
++          <p className="text-xs text-muted">
++            🎂 {nb.days === 0 ? 'Es hoy' : nb.days === 1 ? 'Es mañana' : `Faltan ${nb.days} días`}
++            {nb.age ? ` · cumple ${nb.age}` : ''}
++          </p>
++        )}
++      </Section>
++
++      <Section title="Contacto">
++        <button
++          onClick={() => set({ lastContact: localDateStamp(new Date()) })}
++          className="w-full rounded-xl bg-red-600 text-white font-medium py-3 inline-flex items-center justify-center gap-2"
++        >
++          <MessageCircle size={17} /> Hablamos / Quedamos hoy
++        </button>
++        <p className={`text-sm ${overdue ? 'text-amber-500' : 'text-muted'}`}>
++          {since == null ? 'Sin contacto registrado.' : `Último contacto: ${contactLabel(since).toLowerCase()}.`}
++        </p>
++        <div>
++          <p className="text-xs text-muted mb-2">Recordarme si pasan…</p>
++          <div className="flex flex-wrap gap-2">
++            <Chip active={!person.remindDays} onClick={() => set({ remindDays: null })}>
++              Nunca
++            </Chip>
++            {REMIND_OPTIONS.map((n) => (
++              <Chip key={n} active={person.remindDays === n} onClick={() => set({ remindDays: n })}>
++                {n} días
++              </Chip>
++            ))}
++          </div>
++        </div>
++      </Section>
++
++      <Section title="Le gusta / Intereses">
++        <ChipList items={person.likes} onChange={(likes) => set({ likes })} placeholder="Añadir (p. ej. el fútbol)" tone="border-emerald-500/40 text-emerald-500" />
++      </Section>
++
++      <Section title="No le gusta">
++        <ChipList items={person.dislikes} onChange={(dislikes) => set({ dislikes })} placeholder="Añadir" tone="border-red-500/40 text-red-500" />
++      </Section>
++
++      <Section title="Ideas de regalo">
++        {person.gifts.length > 0 && (
++          <ul className="space-y-1.5">
++            {person.gifts.map((g) => (
++              <li key={g.id} className="flex items-center gap-2">
++                <input
++                  type="checkbox"
++                  checked={g.bought}
++                  onChange={() => set({ gifts: person.gifts.map((x) => (x.id === g.id ? { ...x, bought: !x.bought } : x)) })}
++                  className="h-5 w-5 accent-red-600 shrink-0"
++                  aria-label={`Comprado: ${g.text}`}
++                />
++                <span className={`flex-1 min-w-0 text-sm break-words ${g.bought ? 'line-through text-muted' : ''}`}>{g.text}</span>
++                <button onClick={() => set({ gifts: person.gifts.filter((x) => x.id !== g.id) })} aria-label="Quitar idea" className="p-1 text-muted hover:text-red-500">
++                  <X size={15} />
++                </button>
++              </li>
++            ))}
++          </ul>
++        )}
++        <AddLine placeholder="Nueva idea de regalo" onAdd={(text) => set({ gifts: [...person.gifts, { id: uid(), text, bought: false }] })} />
++      </Section>
++
++      <Section title="Notas sueltas">
++        {person.notes.length > 0 && (
++          <ul className="space-y-2">
++            {[...person.notes].reverse().map((n) => (
++              <li key={n.id} className="flex items-start gap-2">
++                <div className="flex-1 min-w-0">
++                  <p className="text-sm break-words">{n.text}</p>
++                  {n.at && <p className="text-[11px] text-muted">{n.at.split('-').reverse().join('/')}</p>}
++                </div>
++                <button onClick={() => set({ notes: person.notes.filter((x) => x.id !== n.id) })} aria-label="Quitar nota" className="p-1 text-muted hover:text-red-500">
++                  <X size={15} />
++                </button>
++              </li>
++            ))}
++          </ul>
++        )}
++        <AddLine placeholder="Apunta algo rápido" onAdd={(text) => set({ notes: [...person.notes, { id: uid(), text, at: localDateStamp(new Date()) }] })} />
++      </Section>
++    </div>
++  );
++}
+diff --git a/src/components/ProgressChart.jsx b/src/components/ProgressChart.jsx
+new file mode 100644
+index 0000000..73b703b
+--- /dev/null
++++ b/src/components/ProgressChart.jsx
+@@ -0,0 +1,54 @@
++// Gráfica limpia del peso máximo por sesión: línea roja sobre rejilla tenue.
++const W = 340;
++const H = 190;
++const PAD = { l: 36, r: 12, t: 14, b: 26 };
++const fmtShort = (stamp) => {
++  const [, m, d] = stamp.split('-');
++  return `${Number(d)}/${Number(m)}`;
++};
++
++export default function ProgressChart({ points }) {
++  if (!points.length) return null;
++  const kgs = points.map((p) => p.kg);
++  let lo = Math.min(...kgs);
++  let hi = Math.max(...kgs);
++  if (hi === lo) {
++    lo = Math.max(0, lo - 5);
++    hi += 5;
++  }
++  const pad = (hi - lo) * 0.1;
++  lo = Math.max(0, lo - pad);
++  hi += pad;
++  const iw = W - PAD.l - PAD.r;
++  const ih = H - PAD.t - PAD.b;
++  const x = (i) => PAD.l + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw);
++  const y = (v) => PAD.t + ih - ((v - lo) / (hi - lo)) * ih;
++  const ticks = [lo, (lo + hi) / 2, hi];
++  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
++  return (
++    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Evolución del peso máximo">
++      {ticks.map((t, i) => (
++        <g key={i}>
++          <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="rgb(var(--c-line))" strokeWidth="1" />
++          <text x={PAD.l - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize="10" fill="rgb(var(--c-muted))">
++            {Math.round(t * 10) / 10}
++          </text>
++        </g>
++      ))}
++      {points.length > 1 && (
++        <polyline points={line} fill="none" stroke="rgb(239 68 68)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
++      )}
++      {points.map((p, i) => (
++        <circle key={p.date} cx={x(i)} cy={y(p.kg)} r="3.5" fill="rgb(239 68 68)" />
++      ))}
++      <text x={x(0)} y={H - 8} textAnchor={points.length === 1 ? 'middle' : 'start'} fontSize="10" fill="rgb(var(--c-muted))">
++        {fmtShort(points[0].date)}
++      </text>
++      {points.length > 1 && (
++        <text x={x(points.length - 1)} y={H - 8} textAnchor="end" fontSize="10" fill="rgb(var(--c-muted))">
++          {fmtShort(points[points.length - 1].date)}
++        </text>
++      )}
++    </svg>
++  );
++}
+diff --git a/src/components/RestTimer.jsx b/src/components/RestTimer.jsx
+new file mode 100644
+index 0000000..6dee989
+--- /dev/null
++++ b/src/components/RestTimer.jsx
+@@ -0,0 +1,103 @@
++import { useEffect, useRef, useState } from 'react';
++import { Timer, X } from 'lucide-react';
++
++const PRESETS = [
++  { s: 60, l: '60s' },
++  { s: 90, l: '90s' },
++  { s: 120, l: '2m' },
++];
++const mmss = (ms) => {
++  const t = Math.max(0, Math.ceil(ms / 1000));
++  return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`;
++};
++
++// Temporizador de descanso flotante. Siempre montado en App para no perder la cuenta al cambiar de pestaña.
++export default function RestTimer({ active, onGymTab }) {
++  const [end, setEnd] = useState(null);
++  const [left, setLeft] = useState(0);
++  const [open, setOpen] = useState(false);
++  const [finished, setFinished] = useState(false);
++  const total = useRef(0);
++
++  useEffect(() => {
++    if (!end) return undefined;
++    const tick = () => {
++      const l = end - Date.now();
++      if (l <= 0) {
++        setEnd(null);
++        setLeft(0);
++        setFinished(true);
++        try {
++          navigator.vibrate?.([300, 150, 300, 150, 500]);
++        } catch {
++          /* sin vibración */
++        }
++      } else setLeft(l);
++    };
++    tick();
++    const id = setInterval(tick, 250);
++    return () => clearInterval(id);
++  }, [end]);
++
++  // Al acabar el entreno se descarta el temporizador
++  useEffect(() => {
++    if (!active) {
++      setEnd(null);
++      setFinished(false);
++      setOpen(false);
++    }
++  }, [active]);
++
++  if (!active || (!onGymTab && !end && !finished)) return null;
++
++  const start = (s) => {
++    total.current = s * 1000;
++    setFinished(false);
++    setEnd(Date.now() + s * 1000);
++    setOpen(false);
++  };
++  const stop = () => {
++    setEnd(null);
++    setFinished(false);
++    setOpen(false);
++  };
++  const pct = end ? Math.min(100, Math.max(0, (1 - left / total.current) * 100)) : 0;
++
++  return (
++    <div className="fixed right-3 z-40 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] md:bottom-4">
++      {open && (
++        <div className="mb-2 rounded-2xl border border-line bg-surface shadow-lg p-3 space-y-2 w-56">
++          <div className="flex items-center justify-between">
++            <p className="text-xs uppercase tracking-wider text-muted">Descanso</p>
++            <button onClick={() => setOpen(false)} aria-label="Cerrar" className="text-muted">
++              <X size={16} />
++            </button>
++          </div>
++          <div className="grid grid-cols-3 gap-2">
++            {PRESETS.map((p) => (
++              <button key={p.s} onClick={() => start(p.s)} className="rounded-xl border border-line bg-raised py-2 text-sm font-medium">
++                {p.l}
++              </button>
++            ))}
++          </div>
++          {end && (
++            <button onClick={stop} className="w-full text-xs text-muted hover:text-red-500">
++              Parar
++            </button>
++          )}
++        </div>
++      )}
++      <button
++        onClick={() => (finished ? stop() : setOpen((v) => !v))}
++        aria-label="Temporizador de descanso"
++        className={`relative overflow-hidden ml-auto flex items-center gap-2 rounded-full border px-4 py-2.5 shadow-lg tabular-nums font-semibold ${
++          finished ? 'bg-red-600 border-red-600 text-white animate-pulse' : 'bg-surface border-red-500/60 text-ink'
++        }`}
++      >
++        {end && <span className="absolute inset-y-0 left-0 bg-red-600/25" style={{ width: `${pct}%` }} />}
++        <Timer size={16} className="relative" />
++        <span className="relative text-sm">{finished ? '¡Descanso listo!' : end ? mmss(left) : 'Descanso'}</span>
++      </button>
++    </div>
++  );
++}
+diff --git a/src/components/RoutineEditor.jsx b/src/components/RoutineEditor.jsx
+new file mode 100644
+index 0000000..b0639de
+--- /dev/null
++++ b/src/components/RoutineEditor.jsx
+@@ -0,0 +1,98 @@
++import { useState } from 'react';
++import { ArrowDown, ArrowUp, Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { uid } from '../services/storage.js';
++import { ConfirmButton, Modal, inputCls } from './ui.jsx';
++
++// Crear / editar una plantilla de entreno: nombre + ejercicios (series objetivo y nota opcional)
++export default function RoutineEditor({ routine, onClose }) {
++  const { actions } = useStore();
++  const [name, setName] = useState(routine?.name || '');
++  const [exercises, setExercises] = useState(routine?.exercises?.map((e) => ({ ...e })) || []);
++  const patch = (i, p) => setExercises((l) => l.map((e, j) => (j === i ? { ...e, ...p } : e)));
++  const move = (i, d) =>
++    setExercises((l) => {
++      const n = [...l];
++      const j = i + d;
++      if (j < 0 || j >= n.length) return l;
++      [n[i], n[j]] = [n[j], n[i]];
++      return n;
++    });
++  const valid = name.trim() && exercises.some((e) => e.name.trim());
++  const save = () => {
++    actions.saveGymRoutine({
++      id: routine?.id,
++      name: name.trim(),
++      exercises: exercises
++        .filter((e) => e.name.trim())
++        .map((e) => ({ id: e.id, name: e.name.trim(), sets: Math.max(1, Math.min(20, Number(e.sets) || 3)), note: (e.note || '').trim() })),
++    });
++    onClose();
++  };
++
++  return (
++    <Modal open onClose={onClose} title={routine ? 'Editar rutina' : 'Nueva rutina'} wide>
++      <div className="space-y-3">
++        <input className={inputCls} value={name} maxLength={30} onChange={(e) => setName(e.target.value)} placeholder="Nombre (p. ej. Pierna, Empuje, Tirón)" />
++
++        {exercises.map((e, i) => (
++          <div key={e.id} className="rounded-xl border border-line bg-raised/40 p-3 space-y-2">
++            <div className="flex items-center gap-2">
++              <input className={inputCls} value={e.name} maxLength={40} onChange={(ev) => patch(i, { name: ev.target.value })} placeholder="Ejercicio" />
++              <input
++                type="number"
++                inputMode="numeric"
++                min="1"
++                max="20"
++                className={`${inputCls} !w-16 text-center shrink-0`}
++                value={e.sets}
++                onChange={(ev) => patch(i, { sets: ev.target.value })}
++                aria-label="Series objetivo"
++                title="Series objetivo"
++              />
++            </div>
++            <input className={inputCls} value={e.note || ''} maxLength={80} onChange={(ev) => patch(i, { note: ev.target.value })} placeholder="Nota opcional (p. ej. asiento en 4)" />
++            <div className="flex items-center justify-end gap-1">
++              <button onClick={() => move(i, -1)} disabled={i === 0} aria-label="Subir" className="p-1.5 rounded-lg text-muted disabled:opacity-30">
++                <ArrowUp size={16} />
++              </button>
++              <button onClick={() => move(i, 1)} disabled={i === exercises.length - 1} aria-label="Bajar" className="p-1.5 rounded-lg text-muted disabled:opacity-30">
++                <ArrowDown size={16} />
++              </button>
++              <button onClick={() => setExercises((l) => l.filter((_, j) => j !== i))} aria-label="Quitar ejercicio" className="p-1.5 rounded-lg text-muted hover:text-red-500">
++                <Trash2 size={16} />
++              </button>
++            </div>
++          </div>
++        ))}
++
++        <button
++          onClick={() => setExercises((l) => [...l, { id: uid(), name: '', sets: 3, note: '' }])}
++          className="w-full rounded-xl border border-dashed border-line py-2.5 text-sm text-muted inline-flex items-center justify-center gap-1.5"
++        >
++          <Plus size={15} /> Ejercicio
++        </button>
++
++        <div className="flex items-center justify-between gap-2 pt-1">
++          {routine ? (
++            <ConfirmButton
++              onConfirm={() => {
++                actions.deleteGymRoutine(routine.id);
++                onClose();
++              }}
++              icon={<Trash2 size={15} />}
++              confirmLabel="¿Borrar?"
++            >
++              Borrar
++            </ConfirmButton>
++          ) : (
++            <span />
++          )}
++          <button onClick={save} disabled={!valid} className="rounded-xl bg-red-600 text-white font-medium px-5 py-2.5 disabled:opacity-40">
++            Guardar
++          </button>
++        </div>
++      </div>
++    </Modal>
++  );
++}
+diff --git a/src/components/SessionEditor.jsx b/src/components/SessionEditor.jsx
+new file mode 100644
+index 0000000..0ef2bc9
+--- /dev/null
++++ b/src/components/SessionEditor.jsx
+@@ -0,0 +1,86 @@
++import { useMemo, useState } from 'react';
++import { Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { blankSets, cleanSets, lastSets } from '../lib/gym.js';
++import { ConfirmButton, Modal, inputCls } from './ui.jsx';
++import SetsEditor from './SetsEditor.jsx';
++
++const toDraft = (e) => ({
++  id: Math.random().toString(36).slice(2),
++  name: e.name,
++  note: e.note || '',
++  sets: e.sets.map((s) => ({ kg: s.kg ?? '', reps: s.reps ?? '', done: false })),
++});
++
++// Editar un entreno pasado (fecha, nombre, ejercicios y series) o borrarlo
++export default function SessionEditor({ session, onClose }) {
++  const { gymSessions, actions } = useStore();
++  const [date, setDate] = useState(session.date);
++  const [title, setTitle] = useState(session.routineName);
++  const [exercises, setExercises] = useState(() => session.exercises.map(toDraft));
++  const [newEx, setNewEx] = useState('');
++  const prevs = useMemo(
++    () => exercises.map((e) => lastSets(gymSessions, e.name, { before: date, excludeId: session.id })),
++    [exercises, gymSessions, date, session.id],
++  );
++  const patch = (i, ex) => setExercises((l) => l.map((e, j) => (j === i ? ex : e)));
++  const addEx = () => {
++    if (!newEx.trim()) return;
++    setExercises((l) => [...l, { id: Math.random().toString(36).slice(2), name: newEx.trim(), note: '', sets: blankSets(3) }]);
++    setNewEx('');
++  };
++  const save = () => {
++    const cleaned = exercises
++      .map((e) => ({ name: e.name, note: e.note, sets: cleanSets(e.sets) }))
++      .filter((e) => e.sets.length);
++    actions.saveGymSession({ ...session, date, routineName: title.trim() || 'Entreno', exercises: cleaned });
++    onClose();
++  };
++
++  return (
++    <Modal open onClose={onClose} title="Editar entreno" wide>
++      <div className="space-y-3">
++        <div className="grid grid-cols-2 gap-2">
++          <input className={inputCls} value={title} maxLength={30} onChange={(e) => setTitle(e.target.value)} aria-label="Nombre" />
++          <input type="date" className={inputCls} value={date} onChange={(e) => e.target.value && setDate(e.target.value)} aria-label="Fecha" />
++        </div>
++        {exercises.map((e, i) => (
++          <SetsEditor
++            key={e.id}
++            exercise={e}
++            prev={prevs[i]}
++            onChange={(ex) => patch(i, ex)}
++            onRemove={() => setExercises((l) => l.filter((_, j) => j !== i))}
++          />
++        ))}
++        <div className="flex gap-2">
++          <input
++            className={inputCls}
++            value={newEx}
++            onChange={(e) => setNewEx(e.target.value)}
++            onKeyDown={(e) => e.key === 'Enter' && addEx()}
++            placeholder="Añadir ejercicio"
++          />
++          <button onClick={addEx} aria-label="Añadir ejercicio" className="shrink-0 rounded-xl bg-red-600 text-white p-2.5">
++            <Plus size={18} />
++          </button>
++        </div>
++        <div className="flex items-center justify-between gap-2 pt-1">
++          <ConfirmButton
++            onConfirm={() => {
++              actions.deleteGymSession(session.id);
++              onClose();
++            }}
++            icon={<Trash2 size={15} />}
++            confirmLabel="¿Borrar entreno?"
++          >
++            Borrar
++          </ConfirmButton>
++          <button onClick={save} className="rounded-xl bg-red-600 text-white font-medium px-5 py-2.5">
++            Guardar cambios
++          </button>
++        </div>
++      </div>
++    </Modal>
++  );
++}
+diff --git a/src/components/SetsEditor.jsx b/src/components/SetsEditor.jsx
+new file mode 100644
+index 0000000..7b9ddc2
+--- /dev/null
++++ b/src/components/SetsEditor.jsx
+@@ -0,0 +1,114 @@
++import { Check, Copy, Plus, Trash2 } from 'lucide-react';
++import { fmtSet, prevSet } from '../lib/gym.js';
++
++const numCls =
++  'w-full min-w-0 rounded-lg bg-raised border border-line px-2 py-2 text-center text-ink placeholder:text-muted focus:outline-none focus:border-red-500';
++
++// Un ejercicio con sus series (Peso kg × Repeticiones). Valores como texto mientras se escribe.
++// prev = { date, sets } de la última sesión de ese ejercicio: se muestra bajo cada serie y se copia con un toque.
++export default function SetsEditor({ exercise, onChange, prev, showDone = false, onRemove }) {
++  const setAt = (i, patch) =>
++    onChange({ ...exercise, sets: exercise.sets.map((s, j) => (j === i ? { ...s, ...patch } : s)) });
++  const copy = (i) => {
++    const p = prevSet(prev, i);
++    if (p) setAt(i, { kg: p.kg ?? '', reps: p.reps ?? '' });
++  };
++  const copyAll = () =>
++    onChange({
++      ...exercise,
++      sets: exercise.sets.map((s, i) => {
++        const p = prevSet(prev, i);
++        return p ? { ...s, kg: p.kg ?? '', reps: p.reps ?? '' } : s;
++      }),
++    });
++  const addSet = () => onChange({ ...exercise, sets: [...exercise.sets, { kg: '', reps: '', done: false }] });
++
++  return (
++    <div className="rounded-2xl border border-line bg-surface p-3.5 space-y-2.5">
++      <div className="flex items-start gap-2">
++        <div className="flex-1 min-w-0">
++          <p className="font-semibold truncate">{exercise.name || 'Ejercicio'}</p>
++          {exercise.note && <p className="text-xs text-muted italic">{exercise.note}</p>}
++          {prev && <p className="text-[11px] text-muted">Última vez: {prev.date.split('-').reverse().join('/')}</p>}
++        </div>
++        {prev && (
++          <button onClick={copyAll} className="shrink-0 text-xs text-muted hover:text-ink inline-flex items-center gap-1 border border-line rounded-lg px-2 py-1">
++            <Copy size={12} /> Copiar todo
++          </button>
++        )}
++        {onRemove && (
++          <button onClick={onRemove} aria-label="Quitar ejercicio" className="shrink-0 p-1.5 text-muted hover:text-red-500">
++            <Trash2 size={15} />
++          </button>
++        )}
++      </div>
++
++      <div className="grid grid-cols-[1.5rem_1fr_1fr_auto] gap-x-2 gap-y-1 items-center text-[11px] text-muted px-0.5">
++        <span>#</span>
++        <span className="text-center">Peso (kg)</span>
++        <span className="text-center">Reps</span>
++        <span className="w-[68px]" />
++      </div>
++
++      {exercise.sets.map((s, i) => {
++        const p = prevSet(prev, i);
++        return (
++          <div key={i} className="space-y-1">
++            <div className="grid grid-cols-[1.5rem_1fr_1fr_auto] gap-x-2 items-center">
++              <span className={`text-sm tabular-nums ${s.done ? 'text-emerald-500' : 'text-muted'}`}>{i + 1}</span>
++              <input
++                type="number"
++                inputMode="decimal"
++                step="any"
++                min="0"
++                className={numCls}
++                value={s.kg}
++                onChange={(e) => setAt(i, { kg: e.target.value })}
++                aria-label={`Peso serie ${i + 1}`}
++              />
++              <input
++                type="number"
++                inputMode="numeric"
++                step="any"
++                min="0"
++                className={numCls}
++                value={s.reps}
++                onChange={(e) => setAt(i, { reps: e.target.value })}
++                aria-label={`Repeticiones serie ${i + 1}`}
++              />
++              <div className="flex items-center gap-1 w-[68px] justify-end">
++                {showDone && (
++                  <button
++                    onClick={() => setAt(i, { done: !s.done })}
++                    aria-label={`Serie ${i + 1} hecha`}
++                    className={`h-8 w-8 rounded-lg border flex items-center justify-center ${
++                      s.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line text-muted'
++                    }`}
++                  >
++                    <Check size={15} />
++                  </button>
++                )}
++                <button
++                  onClick={() => onChange({ ...exercise, sets: exercise.sets.filter((_, j) => j !== i) })}
++                  aria-label={`Quitar serie ${i + 1}`}
++                  className="h-8 w-8 rounded-lg text-muted hover:text-red-500 flex items-center justify-center"
++                >
++                  <Trash2 size={14} />
++                </button>
++              </div>
++            </div>
++            {p && (
++              <button onClick={() => copy(i)} className="ml-8 text-xs text-muted hover:text-ink inline-flex items-center gap-1">
++                <Copy size={11} /> Anterior: {fmtSet(p)}
++              </button>
++            )}
++          </div>
++        );
++      })}
++
++      <button onClick={addSet} className="text-sm text-red-500 inline-flex items-center gap-1">
++        <Plus size={14} /> Serie
++      </button>
++    </div>
++  );
++}
+diff --git a/src/components/UpcomingBirthdays.jsx b/src/components/UpcomingBirthdays.jsx
+new file mode 100644
+index 0000000..f3f6f72
+--- /dev/null
++++ b/src/components/UpcomingBirthdays.jsx
+@@ -0,0 +1,30 @@
++import { useStore } from '../store/StoreProvider.jsx';
++import { birthdayCountdown, upcomingBirthdays } from '../lib/social.js';
++
++// Bloque de «Hoy»: cumpleaños de los próximos 14 días con cuenta atrás
++export default function UpcomingBirthdays({ now, onOpen }) {
++  const { people } = useStore();
++  const list = upcomingBirthdays(people, now, 14);
++  if (!list.length) return null;
++  return (
++    <button
++      onClick={onOpen}
++      className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 space-y-1.5 active:scale-[0.99] transition-transform"
++    >
++      <h2 className="text-[11px] uppercase tracking-wider text-muted">Cumpleaños · próximos 14 días</h2>
++      <ul className="space-y-1">
++        {list.map((x) => (
++          <li key={x.person.id} className="flex items-center gap-2 text-sm">
++            <span className="flex-1 min-w-0 truncate">
++              🎂 Cumple de {x.person.name}
++              {x.age ? ` · ${x.age}` : ''}
++            </span>
++            <span className={`text-xs whitespace-nowrap ${x.days <= 1 ? 'text-red-500 font-semibold' : 'text-muted'}`}>
++              {birthdayCountdown(x.days)}
++            </span>
++          </li>
++        ))}
++      </ul>
++    </button>
++  );
++}
+diff --git a/src/lib/gym.js b/src/lib/gym.js
+new file mode 100644
+index 0000000..48167f4
+--- /dev/null
++++ b/src/lib/gym.js
+@@ -0,0 +1,93 @@
++// Lógica pura del Gym. Estado:
++//  gymRoutines [{ id, name, exercises: [{ id, name, sets (objetivo), note }] }]
++//  gymSessions [{ id, date 'YYYY-MM-DD', routineId, routineName, minutes, exercises: [{ name, note, sets: [{ kg, reps }] }] }]
++//  gymActive   entreno en curso (o null): { id, routineId, routineName, date, startedAt, exercises: [{ id, name, note, sets: [{ kg, reps, done }] }] }
++// Los ejercicios se enlazan por nombre (sin mayúsculas ni espacios de más), así el historial sobrevive si editas la rutina.
++
++export const exKey = (name) => String(name || '').trim().toLowerCase().replace(/\s+/g, ' ');
++
++// '82,5' -> 82.5 · '' -> null
++export function toNum(v) {
++  if (v == null) return null;
++  const t = String(v).replace(',', '.').trim();
++  if (!t) return null;
++  const n = Number(t);
++  return Number.isFinite(n) && n >= 0 ? n : null;
++}
++export const fmtNum = (n) => (Number.isInteger(n) ? String(n) : String(Math.round(n * 100) / 100));
++
++// "80kg × 8"
++export function fmtSet(s) {
++  if (!s) return '';
++  const kg = toNum(s.kg);
++  const reps = toNum(s.reps);
++  if (kg != null && reps != null) return `${fmtNum(kg)}kg × ${fmtNum(reps)}`;
++  if (kg != null) return `${fmtNum(kg)}kg`;
++  if (reps != null) return `${fmtNum(reps)} reps`;
++  return '';
++}
++
++export const cleanSets = (sets) =>
++  (sets || [])
++    .map((s) => ({ kg: toNum(s.kg), reps: toNum(s.reps) }))
++    .filter((s) => s.kg != null || s.reps != null);
++
++// Series vacías para una rutina (una fila por serie objetivo)
++export const blankSets = (n) => Array.from({ length: Math.max(1, Math.min(20, Number(n) || 3)) }, () => ({ kg: '', reps: '', done: false }));
++
++// Entreno en curso -> sesión guardable (null si no hay ninguna serie con datos)
++export function sessionFromActive(a, now = new Date()) {
++  const exercises = (a.exercises || [])
++    .map((e) => ({ name: e.name, note: e.note || '', sets: cleanSets(e.sets) }))
++    .filter((e) => e.sets.length);
++  if (!exercises.length) return null;
++  const minutes = a.startedAt ? Math.max(1, Math.round((now.getTime() - new Date(a.startedAt).getTime()) / 60000)) : null;
++  return { id: a.id, date: a.date, routineId: a.routineId || null, routineName: a.routineName || 'Entreno', minutes, exercises };
++}
++
++// Última sesión (anterior a `before`, si se da) donde aparece el ejercicio -> { date, sets }
++export function lastSets(sessions, name, { before = null, excludeId = null } = {}) {
++  const k = exKey(name);
++  const list = sessions
++    .map((s, idx) => ({ s, idx }))
++    .filter(({ s }) => s.id !== excludeId && (!before || s.date < before))
++    .sort((a, b) => (a.s.date === b.s.date ? b.idx - a.idx : b.s.date.localeCompare(a.s.date)));
++  for (const { s } of list) {
++    const ex = s.exercises.find((e) => exKey(e.name) === k && cleanSets(e.sets).length);
++    if (ex) return { date: s.date, sets: cleanSets(ex.sets) };
++  }
++  return null;
++}
++
++// Referencia de la serie i: la misma posición de la sesión anterior, o su última serie
++export const prevSet = (prev, i) => (prev ? prev.sets[i] || prev.sets[prev.sets.length - 1] : null);
++
++// Nombres de ejercicios conocidos (sesiones + rutinas), sin repetir
++export function exerciseNames(sessions, routines) {
++  const seen = new Map();
++  const add = (n) => {
++    const k = exKey(n);
++    if (k) seen.set(k, String(n).trim());
++  };
++  routines.forEach((r) => r.exercises.forEach((e) => add(e.name)));
++  [...sessions].sort((a, b) => a.date.localeCompare(b.date)).forEach((s) => s.exercises.forEach((e) => add(e.name)));
++  return [...seen.values()].sort((a, b) => a.localeCompare(b, 'es'));
++}
++
++// Evolución del peso máximo de un ejercicio: [{ date, kg }] por día, en orden
++export function progressSeries(sessions, name) {
++  const k = exKey(name);
++  const byDay = new Map();
++  for (const s of sessions) {
++    for (const e of s.exercises) {
++      if (exKey(e.name) !== k) continue;
++      const kgs = cleanSets(e.sets).map((x) => x.kg).filter((v) => v != null);
++      if (!kgs.length) continue;
++      byDay.set(s.date, Math.max(byDay.get(s.date) ?? 0, ...kgs));
++    }
++  }
++  return [...byDay.entries()].sort((a, b) => a[0].localeCompare(b[0])).map(([date, kg]) => ({ date, kg }));
++}
++
++// Hábito de deporte/gym (p. ej. «Gym», «Ir al gym», «Gym/sport», «Deporte»)
++export const isGymHabit = (h) => /gym|sport|deporte/i.test(h.name || '');
+diff --git a/src/lib/seed.js b/src/lib/seed.js
+index f42e2e4..9e6913a 100644
+--- a/src/lib/seed.js
++++ b/src/lib/seed.js
+@@ -142,5 +142,37 @@ export function seedData() {
+     { id: uid(), date: localDateStamp(addDays(startOfDay(now), -2)), scores: sc([7, 6, 4, 6, 6, 5]), note: 'Mejor rutina; duermo poco.' },
+   ];
+ 
++  // Gym: rutinas y dos sesiones de ejemplo
++  const rid = uid();
++  s.gymRoutines = [
++    { id: rid, name: 'Empuje', exercises: [
++      { id: uid(), name: 'Press banca', sets: 3, note: 'Banco en 3' },
++      { id: uid(), name: 'Press militar', sets: 3, note: '' },
++      { id: uid(), name: 'Fondos', sets: 3, note: '' },
++    ] },
++    { id: uid(), name: 'Pierna', exercises: [
++      { id: uid(), name: 'Sentadilla', sets: 4, note: '' },
++      { id: uid(), name: 'Prensa', sets: 3, note: 'Asiento en 5' },
++    ] },
++  ];
++  s.gymSessions = [14, 7].map((ago, k) => ({
++    id: uid(),
++    date: localDateStamp(addDays(startOfDay(now), -ago)),
++    routineId: rid,
++    routineName: 'Empuje',
++    minutes: 55,
++    exercises: [
++      { name: 'Press banca', note: '', sets: [{ kg: 70 + k * 2.5, reps: 8 }, { kg: 70 + k * 2.5, reps: 8 }, { kg: 67.5 + k * 2.5, reps: 9 }] },
++      { name: 'Press militar', note: '', sets: [{ kg: 40 + k * 2.5, reps: 8 }, { kg: 40 + k * 2.5, reps: 7 }] },
++    ],
++  }));
++
++  // Social: dos personas (una cumple pronto)
++  const soon = addDays(startOfDay(now), 3);
++  s.people = [
++    { id: uid(), name: 'Marta', group: 'Amigos', birthday: { d: soon.getDate(), m: soon.getMonth() + 1, y: null }, likes: ['Cine', 'Senderismo'], dislikes: ['Llegar tarde'], gifts: [{ id: uid(), text: 'Libro de fotografía', bought: false }], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -40)), remindDays: 30 },
++    { id: uid(), name: 'Pablo', group: 'Uni', birthday: { d: 2, m: 6, y: 2004 }, likes: ['Ajedrez'], dislikes: [], gifts: [], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -5)), remindDays: null },
++  ];
++
+   return s;
+ }
+diff --git a/src/lib/social.js b/src/lib/social.js
+new file mode 100644
+index 0000000..c9010ce
+--- /dev/null
++++ b/src/lib/social.js
+@@ -0,0 +1,77 @@
++// Lógica pura de Social. Persona:
++//  { id, name, group, birthday: { d, m, y|null } | null, likes[], dislikes[], gifts [{ id, text, bought }],
++//    notes [{ id, text, at }], lastContact 'YYYY-MM-DD'|null, remindDays null|15|30|60 }
++// m = mes 1-12.
++import { localDateStamp, startOfDay } from './dates.js';
++
++export const DEFAULT_GROUPS = ['Amigos', 'Uni', 'Deporte', 'Familia'];
++export const REMIND_OPTIONS = [15, 30, 60];
++
++export const newPerson = (id, name, group) => ({
++  id,
++  name,
++  group: group || '',
++  birthday: null,
++  likes: [],
++  dislikes: [],
++  gifts: [],
++  notes: [],
++  lastContact: null,
++  remindDays: null,
++});
++
++// Día del cumpleaños en un año concreto (29 feb en año no bisiesto -> 28 feb; día inválido -> último del mes)
++function birthdayIn(b, year) {
++  const dim = new Date(year, b.m, 0).getDate();
++  return new Date(year, b.m - 1, Math.min(b.d, dim));
++}
++
++// Próxima fecha de cumpleaños (hoy cuenta) y años que cumple (null si no se sabe el año)
++export function nextBirthday(person, now) {
++  const b = person.birthday;
++  if (!b || !b.d || !b.m) return null;
++  const today = startOfDay(now);
++  let date = birthdayIn(b, today.getFullYear());
++  if (date < today) date = birthdayIn(b, today.getFullYear() + 1);
++  const days = Math.round((date - today) / 86400000);
++  return { date, days, age: b.y ? date.getFullYear() - b.y : null };
++}
++
++// Cumpleaños de los próximos `days` días (incluye hoy), los más cercanos primero
++export function upcomingBirthdays(people, now, days = 14) {
++  return people
++    .map((p) => ({ person: p, ...nextBirthday(p, now) }))
++    .filter((x) => x.date && x.days <= days)
++    .sort((a, b) => a.days - b.days || a.person.name.localeCompare(b.person.name, 'es'));
++}
++
++// Cumpleaños que caen en un día concreto (para la vista Semanal)
++export function birthdaysOn(people, day) {
++  const d = startOfDay(day);
++  return people.filter((p) => {
++    const b = p.birthday;
++    return b && b.d && b.m && localDateStamp(birthdayIn(b, d.getFullYear())) === localDateStamp(d);
++  });
++}
++
++export const birthdayCountdown = (days) => (days === 0 ? 'Hoy' : days === 1 ? 'mañana' : `en ${days} días`);
++
++// Días desde el último contacto (null si nunca)
++export function daysSinceContact(person, now) {
++  if (!person.lastContact) return null;
++  const [y, m, d] = person.lastContact.split('-').map(Number);
++  return Math.max(0, Math.round((startOfDay(now) - new Date(y, m - 1, d)) / 86400000));
++}
++export const contactLabel = (n) => (n === 0 ? 'Hoy' : n === 1 ? 'Ayer' : `Hace ${n} días`);
++// ¿Toca escribirle? Solo con recordatorio activo
++export function needsContact(person, now) {
++  if (!person.remindDays) return false;
++  const n = daysSinceContact(person, now);
++  return n != null && n >= person.remindDays;
++}
++
++export const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
++export const fmtBirthday = (b) => (b && b.d && b.m ? `${b.d} ${MONTHS[b.m - 1]}${b.y ? ` ${b.y}` : ''}` : '');
++
++export const groupsInUse = (people) =>
++  [...new Set(people.map((p) => p.group).filter(Boolean))].sort((a, b) => a.localeCompare(b, 'es'));
+diff --git a/src/pages/ComingSoonPage.jsx b/src/pages/ComingSoonPage.jsx
+deleted file mode 100644
+index 4ceeebc..0000000
+--- a/src/pages/ComingSoonPage.jsx
++++ /dev/null
+@@ -1,27 +0,0 @@
+-import { Lock } from 'lucide-react';
+-import { NAV_ITEMS } from '../components/Nav.jsx';
+-import DictatorMascot from '../components/DictatorMascot.jsx';
+-
+-const BLURBS = {
+-  gym: 'Rutinas, series, pesos y progresión.',
+-  social: 'Personas, quedadas y recordatorios de contacto.',
+-};
+-
+-export default function ComingSoonPage({ id }) {
+-  const item = NAV_ITEMS.find((i) => i.id === id);
+-  const Icon = item?.icon || Lock;
+-  return (
+-    <div className="p-6 max-w-md mx-auto flex flex-col items-center text-center gap-3 py-20">
+-      <DictatorMascot size={80} mood="neutral" />
+-      <div className="flex items-center gap-2 text-muted">
+-        <Icon size={18} />
+-        <span className="text-lg font-semibold text-ink">{item?.label}</span>
+-      </div>
+-      <span className="text-[11px] uppercase tracking-wider border border-line rounded-full px-3 py-1 text-muted">
+-        Próximamente
+-      </span>
+-      <p className="text-sm text-muted">{BLURBS[id]}</p>
+-      <p className="text-xs text-muted">Primero cumple lo de Uni y Hábitos.</p>
+-    </div>
+-  );
+-}
+diff --git a/src/pages/GymPage.jsx b/src/pages/GymPage.jsx
+new file mode 100644
+index 0000000..16cbc55
+--- /dev/null
++++ b/src/pages/GymPage.jsx
+@@ -0,0 +1,224 @@
++import { useMemo, useState } from 'react';
++import { Dumbbell, Pencil, Play, Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { uid } from '../services/storage.js';
++import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, sessionFromActive } from '../lib/gym.js';
++import { Card, ConfirmButton, Segmented, inputCls } from '../components/ui.jsx';
++import SetsEditor from '../components/SetsEditor.jsx';
++import RoutineEditor from '../components/RoutineEditor.jsx';
++import SessionEditor from '../components/SessionEditor.jsx';
++import ProgressChart from '../components/ProgressChart.jsx';
++
++const fmtDate = (stamp) =>
++  new Date(`${stamp}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
++
++// Entreno en curso: ejercicios con series, referencia de la última vez y botón de terminar
++function WorkoutView() {
++  const { gymActive: active, gymSessions, actions } = useStore();
++  const [newEx, setNewEx] = useState('');
++  const prevs = useMemo(
++    () => active.exercises.map((e) => lastSets(gymSessions, e.name)),
++    [active.exercises, gymSessions],
++  );
++  const patch = (i, ex) => actions.setGymActive({ ...active, exercises: active.exercises.map((e, j) => (j === i ? ex : e)) });
++  const addEx = () => {
++    if (!newEx.trim()) return;
++    actions.setGymActive({ ...active, exercises: [...active.exercises, { id: uid(), name: newEx.trim(), note: '', sets: blankSets(3) }] });
++    setNewEx('');
++  };
++  const canFinish = !!sessionFromActive(active);
++  const doneSets = active.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4 pb-28">
++      <div className="flex items-center justify-between gap-2">
++        <div className="min-w-0">
++          <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">Entreno en curso</p>
++          <h1 className="text-xl font-semibold truncate">{active.routineName}</h1>
++          <p className="text-xs text-muted">
++            {fmtDate(active.date)} · {doneSets} series hechas
++          </p>
++        </div>
++        <ConfirmButton onConfirm={actions.cancelWorkout} icon={<Trash2 size={15} />} confirmLabel="¿Descartar?">
++          Cancelar
++        </ConfirmButton>
++      </div>
++
++      {active.exercises.map((e, i) => (
++        <SetsEditor
++          key={e.id}
++          exercise={e}
++          prev={prevs[i]}
++          showDone
++          onChange={(ex) => patch(i, ex)}
++          onRemove={() => actions.setGymActive({ ...active, exercises: active.exercises.filter((_, j) => j !== i) })}
++        />
++      ))}
++
++      <div className="flex gap-2">
++        <input
++          className={inputCls}
++          value={newEx}
++          onChange={(e) => setNewEx(e.target.value)}
++          onKeyDown={(e) => e.key === 'Enter' && addEx()}
++          placeholder="Añadir ejercicio a este entreno"
++        />
++        <button onClick={addEx} aria-label="Añadir ejercicio" className="shrink-0 rounded-xl bg-red-600 text-white p-2.5">
++          <Plus size={18} />
++        </button>
++      </div>
++
++      <button
++        onClick={actions.finishWorkout}
++        disabled={!canFinish}
++        className="w-full rounded-xl bg-red-600 text-white font-semibold py-3.5 disabled:opacity-40"
++      >
++        Terminar y guardar
++      </button>
++      {!canFinish && <p className="text-xs text-muted text-center">Rellena al menos una serie para poder guardar.</p>}
++    </div>
++  );
++}
++
++function Routines() {
++  const { gymRoutines, actions } = useStore();
++  const [editor, setEditor] = useState(null); // { routine | null }
++  return (
++    <div className="space-y-3">
++      <button
++        onClick={() => setEditor({ routine: null })}
++        className="w-full rounded-xl border border-dashed border-line py-3 text-sm text-muted inline-flex items-center justify-center gap-1.5"
++      >
++        <Plus size={15} /> Rutina
++      </button>
++      {gymRoutines.length === 0 && (
++        <p className="text-sm text-muted text-center py-6">Crea tus plantillas (Pierna, Empuje, Tirón…) y empieza a registrar.</p>
++      )}
++      {gymRoutines.map((r) => (
++        <Card key={r.id} className="space-y-3">
++          <div className="flex items-start gap-2">
++            <div className="flex-1 min-w-0">
++              <p className="font-semibold">{r.name}</p>
++              <p className="text-xs text-muted truncate">
++                {r.exercises.length} ejercicios · {r.exercises.map((e) => e.name).join(', ')}
++              </p>
++            </div>
++            <button onClick={() => setEditor({ routine: r })} aria-label={`Editar ${r.name}`} className="p-1.5 rounded-lg text-muted hover:text-ink">
++              <Pencil size={16} />
++            </button>
++          </div>
++          <button
++            onClick={() => actions.startWorkout(r.id)}
++            className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
++          >
++            <Play size={16} /> Empezar rutina
++          </button>
++        </Card>
++      ))}
++      {editor && <RoutineEditor key={editor.routine?.id || 'new'} routine={editor.routine} onClose={() => setEditor(null)} />}
++    </div>
++  );
++}
++
++function History() {
++  const { gymSessions } = useStore();
++  const [editing, setEditing] = useState(null);
++  const list = [...gymSessions].sort((a, b) => b.date.localeCompare(a.date));
++  if (!list.length) return <p className="text-sm text-muted text-center py-8">Aún no hay entrenos guardados.</p>;
++  return (
++    <div className="space-y-2">
++      {list.map((s) => {
++        const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
++        return (
++          <button
++            key={s.id}
++            onClick={() => setEditing(s)}
++            className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 active:scale-[0.99] transition-transform"
++          >
++            <div className="flex items-center justify-between gap-2">
++              <p className="font-semibold">{s.routineName}</p>
++              <p className="text-xs text-muted capitalize">{fmtDate(s.date)}</p>
++            </div>
++            <p className="text-xs text-muted truncate mt-0.5">
++              {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''}
++            </p>
++            <p className="text-xs text-muted truncate">{s.exercises.map((e) => e.name).join(', ')}</p>
++          </button>
++        );
++      })}
++      {editing && <SessionEditor key={editing.id} session={editing} onClose={() => setEditing(null)} />}
++    </div>
++  );
++}
++
++function Progress() {
++  const { gymSessions, gymRoutines } = useStore();
++  const names = useMemo(() => exerciseNames(gymSessions, gymRoutines).filter((n) => progressSeries(gymSessions, n).length), [gymSessions, gymRoutines]);
++  const [sel, setSel] = useState('');
++  const name = names.find((n) => exKey(n) === exKey(sel)) || names[0] || '';
++  const points = useMemo(() => (name ? progressSeries(gymSessions, name) : []), [gymSessions, name]);
++  if (!names.length) return <p className="text-sm text-muted text-center py-8">Registra entrenos con peso para ver tu progreso.</p>;
++  const best = points.reduce((b, p) => (p.kg > b.kg ? p : b), points[0]);
++  const last = points[points.length - 1];
++  const diff = last.kg - points[0].kg;
++  return (
++    <div className="space-y-3">
++      <select className={inputCls} value={name} onChange={(e) => setSel(e.target.value)} aria-label="Ejercicio">
++        {names.map((n) => (
++          <option key={n} value={n}>
++            {n}
++          </option>
++        ))}
++      </select>
++      <Card className="space-y-3">
++        <p className="text-[11px] uppercase tracking-wider text-muted">Peso máximo por sesión (kg)</p>
++        <ProgressChart points={points} />
++        <div className="grid grid-cols-3 gap-3 text-center">
++          <div>
++            <p className="text-2xl font-bold tabular-nums text-red-500">{fmtNum(best.kg)}</p>
++            <p className="text-xs text-muted">mejor</p>
++          </div>
++          <div>
++            <p className="text-2xl font-bold tabular-nums">{fmtNum(last.kg)}</p>
++            <p className="text-xs text-muted">último</p>
++          </div>
++          <div>
++            <p className={`text-2xl font-bold tabular-nums ${diff > 0 ? 'text-emerald-500' : diff < 0 ? 'text-red-500' : ''}`}>
++              {diff > 0 ? '+' : diff < 0 ? '−' : ''}
++              {fmtNum(Math.abs(diff))}
++            </p>
++            <p className="text-xs text-muted">desde el inicio</p>
++          </div>
++        </div>
++        <p className="text-xs text-muted">{points.length} {points.length === 1 ? 'sesión' : 'sesiones'} con este ejercicio.</p>
++      </Card>
++    </div>
++  );
++}
++
++export default function GymPage() {
++  const { gymActive } = useStore();
++  const [view, setView] = useState('routines');
++  if (gymActive) return <WorkoutView />;
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center justify-between gap-2">
++        <h1 className="text-xl font-semibold flex items-center gap-2">
++          <Dumbbell size={20} className="text-red-500" /> Gym
++        </h1>
++        <Segmented
++          value={view}
++          onChange={setView}
++          options={[
++            { v: 'routines', l: 'Rutinas' },
++            { v: 'history', l: 'Historial' },
++            { v: 'progress', l: 'Progreso' },
++          ]}
++        />
++      </div>
++      {view === 'routines' && <Routines />}
++      {view === 'history' && <History />}
++      {view === 'progress' && <Progress />}
++    </div>
++  );
++}
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index c7567d2..21d6b43 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v2.7 · Fase 2 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v3.0 · Fase 3 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/pages/SocialPage.jsx b/src/pages/SocialPage.jsx
+new file mode 100644
+index 0000000..e280dee
+--- /dev/null
++++ b/src/pages/SocialPage.jsx
+@@ -0,0 +1,127 @@
++import { useMemo, useState } from 'react';
++import { Plus, Search } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { uid } from '../services/storage.js';
++import { DEFAULT_GROUPS, contactLabel, daysSinceContact, fmtBirthday, groupsInUse, needsContact, newPerson } from '../lib/social.js';
++import { Chip, Modal, inputCls } from '../components/ui.jsx';
++import PersonView from '../components/PersonView.jsx';
++
++export default function SocialPage() {
++  const { people, actions } = useStore();
++  const now = useNow(60000);
++  const [q, setQ] = useState('');
++  const [group, setGroup] = useState(null);
++  const [openId, setOpenId] = useState(null);
++  const [adding, setAdding] = useState(false);
++  const [name, setName] = useState('');
++  const [newGroup, setNewGroup] = useState('');
++
++  const groups = useMemo(() => groupsInUse(people), [people]);
++  const list = useMemo(() => {
++    const t = q.trim().toLowerCase();
++    return people
++      .filter((p) => (!group || p.group === group) && (!t || p.name.toLowerCase().includes(t)))
++      .sort((a, b) => a.name.localeCompare(b.name, 'es'));
++  }, [people, q, group]);
++
++  const open = people.find((p) => p.id === openId);
++  if (open) return <PersonView person={open} onBack={() => setOpenId(null)} />;
++
++  const create = () => {
++    if (!name.trim()) return;
++    const p = newPerson(uid(), name.trim(), newGroup);
++    actions.savePerson(p);
++    setAdding(false);
++    setName('');
++    setNewGroup('');
++    setOpenId(p.id);
++  };
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++      <div className="flex items-center justify-between">
++        <h1 className="text-xl font-semibold">Social</h1>
++        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm">
++          <Plus size={15} /> Persona
++        </button>
++      </div>
++
++      {people.length > 0 && (
++        <>
++          <div className="relative">
++            <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" />
++            <input className={`${inputCls} !pl-9`} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Buscar…" aria-label="Buscar persona" />
++          </div>
++          {groups.length > 0 && (
++            <div className="flex gap-2 overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
++              <Chip active={!group} onClick={() => setGroup(null)} className="shrink-0 whitespace-nowrap">
++                Todos
++              </Chip>
++              {groups.map((g) => (
++                <Chip key={g} active={group === g} onClick={() => setGroup(group === g ? null : g)} className="shrink-0 whitespace-nowrap">
++                  {g}
++                </Chip>
++              ))}
++            </div>
++          )}
++        </>
++      )}
++
++      {people.length === 0 && <p className="text-sm text-muted text-center py-10">Aún no hay nadie. Añade a tus amigos, familia y gente de la uni.</p>}
++      {people.length > 0 && list.length === 0 && <p className="text-sm text-muted text-center py-6">Sin resultados.</p>}
++
++      <ul className="space-y-2">
++        {list.map((p) => {
++          const since = daysSinceContact(p, now);
++          const overdue = needsContact(p, now);
++          return (
++            <li key={p.id}>
++              <button
++                onClick={() => setOpenId(p.id)}
++                className="w-full text-left rounded-2xl border border-line bg-surface px-3.5 py-3 flex items-center gap-3 active:scale-[0.99] transition-transform"
++              >
++                <span className="h-9 w-9 shrink-0 rounded-full bg-red-600/15 text-red-500 font-bold flex items-center justify-center">
++                  {(p.name.trim()[0] || '?').toUpperCase()}
++                </span>
++                <span className="flex-1 min-w-0">
++                  <span className="block font-medium truncate">{p.name || 'Sin nombre'}</span>
++                  <span className="block text-xs text-muted truncate">
++                    {[p.group, p.birthday ? `🎂 ${fmtBirthday(p.birthday)}` : ''].filter(Boolean).join(' · ') || 'Sin datos'}
++                  </span>
++                </span>
++                {since != null && (
++                  <span className={`text-[11px] whitespace-nowrap ${overdue ? 'text-amber-500 font-medium' : 'text-muted'}`}>{contactLabel(since)}</span>
++                )}
++              </button>
++            </li>
++          );
++        })}
++      </ul>
++
++      <Modal open={adding} onClose={() => setAdding(false)} title="Nueva persona">
++        <div className="space-y-3">
++          <input
++            className={inputCls}
++            value={name}
++            maxLength={40}
++            autoFocus
++            onChange={(e) => setName(e.target.value)}
++            onKeyDown={(e) => e.key === 'Enter' && create()}
++            placeholder="Nombre"
++          />
++          <div className="flex flex-wrap gap-2">
++            {[...new Set([...DEFAULT_GROUPS, ...groups])].map((g) => (
++              <Chip key={g} active={newGroup === g} onClick={() => setNewGroup(newGroup === g ? '' : g)}>
++                {g}
++              </Chip>
++            ))}
++          </div>
++          <button onClick={create} disabled={!name.trim()} className="w-full rounded-xl bg-red-600 text-white font-medium py-3 disabled:opacity-40">
++            Crear ficha
++          </button>
++        </div>
++      </Modal>
++    </div>
++  );
++}
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index 3da46df..e087bf2 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -10,6 +10,7 @@ import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+ import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+ import OccurrenceModal from '../components/OccurrenceModal.jsx';
+ import UpcomingUni from '../components/UpcomingUni.jsx';
++import UpcomingBirthdays from '../components/UpcomingBirthdays.jsx';
+ import MonthCalendar from '../components/MonthCalendar.jsx';
+ import ScheduleView from '../components/ScheduleView.jsx';
+ import TaskEditor from '../components/TaskEditor.jsx';
+@@ -17,7 +18,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
+ 
+ const MINUTE_FILTERS = [5, 15, 30];
+ 
+-export default function TodayPage({ onCloseDay, onOpenUni }) {
++export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
+   const { tasks, categories, fixed, fixedLog, subjects, exams, labs, actions } = useStore();
+   const now = useNow(30000);
+ 
+@@ -74,6 +75,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+ 
+       {/* 0. Exámenes y entregas de los próximos 7 días */}
+       <UpcomingUni now={now} onOpen={onOpenUni} />
++      <UpcomingBirthdays now={now} onOpen={onOpenSocial} />
+ 
+       {/* 1. Calendario mensual */}
+       <MonthCalendar value={anchor} now={now} onPick={setAnchor} />
+diff --git a/src/services/storage.js b/src/services/storage.js
+index caedc0f..f3bd0e7 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -6,7 +6,7 @@ import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/c
+ 
+ const KEY = 'lifeos:v1';
+ export const APP_ID = 'life-os';
+-export const SCHEMA_VERSION = 2; // 2 = Fase 2 (Uni + Hábitos). Las copias antiguas (1) se leen igual.
++export const SCHEMA_VERSION = 3; // 3 = Fase 3 (Gym + Social). Las copias antiguas (1, 2) se leen igual.
+ 
+ export const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+ 
+@@ -24,6 +24,10 @@ export const emptyState = () => ({
+   habits: [], // { id, name, emoji, color, days, createdAt }
+   balanceAreas: defaultBalanceAreas(), // Balance (Wheel of Life): { id, name }
+   balanceLog: [], // evaluaciones: { id, date 'YYYY-MM-DD', scores { areaId: 1-10 }, note }
++  gymRoutines: [], // Gym: plantillas { id, name, exercises: [{ id, name, sets, note }] }
++  gymSessions: [], // Gym: historial { id, date, routineId, routineName, minutes, exercises: [{ name, note, sets: [{ kg, reps }] }] }
++  gymActive: null, // Gym: entreno en curso (se conserva si cierras la app)
++  people: [], // Social: fichas { id, name, group, birthday {d,m,y}, likes, dislikes, gifts, notes, lastContact, remindDays }
+   moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
+   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
+   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
+@@ -58,6 +62,27 @@ export function normalize(raw) {
+     habits: arr(raw.habits).map((h) => ({ ...h, days: Array.isArray(h.days) && h.days.length ? h.days : [0, 1, 2, 3, 4, 5, 6] })),
+     habitLog: arr(raw.habitLog),
+     moodLog: arr(raw.moodLog),
++    gymRoutines: arr(raw.gymRoutines)
++      .filter((r) => r && r.id)
++      .map((r) => ({ id: r.id, name: String(r.name || ''), exercises: arr(r.exercises).filter((e) => e && e.id).map((e) => ({ id: e.id, name: String(e.name || ''), sets: Number(e.sets) || 3, note: String(e.note || '') })) })),
++    gymSessions: arr(raw.gymSessions)
++      .filter((x) => x && x.id && typeof x.date === 'string')
++      .map((x) => ({ ...x, routineName: x.routineName || 'Entreno', exercises: arr(x.exercises).map((e) => ({ name: String(e.name || ''), note: String(e.note || ''), sets: arr(e.sets) })) })),
++    gymActive: raw.gymActive && typeof raw.gymActive === 'object' && Array.isArray(raw.gymActive.exercises) ? raw.gymActive : null,
++    people: arr(raw.people)
++      .filter((p) => p && p.id)
++      .map((p) => ({
++        id: p.id,
++        name: String(p.name || ''),
++        group: String(p.group || ''),
++        birthday: p.birthday && p.birthday.d && p.birthday.m ? { d: Number(p.birthday.d), m: Number(p.birthday.m), y: p.birthday.y ? Number(p.birthday.y) : null } : null,
++        likes: arr(p.likes).map(String),
++        dislikes: arr(p.dislikes).map(String),
++        gifts: arr(p.gifts).filter((g) => g && g.id).map((g) => ({ id: g.id, text: String(g.text || ''), bought: !!g.bought })),
++        notes: arr(p.notes).filter((n) => n && n.id).map((n) => ({ id: n.id, text: String(n.text || ''), at: n.at || null })),
++        lastContact: typeof p.lastContact === 'string' ? p.lastContact : null,
++        remindDays: p.remindDays ? Number(p.remindDays) : null,
++      })),
+     balanceAreas: Array.isArray(raw.balanceAreas)
+       ? raw.balanceAreas.filter((x) => x && x.id && typeof x.name === 'string')
+       : defaultBalanceAreas(),
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index acce35a..5f4e424 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -2,9 +2,10 @@
+ import { isDone, isDue } from '../lib/habits.js';
+ import { stampToDate } from '../lib/fixed.js';
+ import { isDayCheck } from '../lib/mood.js';
++import { blankSets, isGymHabit, sessionFromActive } from '../lib/gym.js';
+ import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
+ import { emptyState, loadState, saveState, uid } from '../services/storage.js';
+-import { addDays, startOfDay, withDay } from '../lib/dates.js';
++import { addDays, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
+ import { seedData } from '../lib/seed.js';
+ 
+ const Ctx = createContext(null);
+@@ -358,6 +359,69 @@ function reducer(s, a) {
+     case 'BAL_REVIEW_DELETE':
+       return { ...s, balanceLog: s.balanceLog.filter((r) => r.id !== a.id) };
+ 
++    // --- Gym ---
++    case 'GYM_ROUTINE_SAVE': {
++      const exists = s.gymRoutines.some((r) => r.id === a.routine.id);
++      return {
++        ...s,
++        gymRoutines: exists ? s.gymRoutines.map((r) => (r.id === a.routine.id ? a.routine : r)) : [...s.gymRoutines, a.routine],
++      };
++    }
++    case 'GYM_ROUTINE_DELETE':
++      return { ...s, gymRoutines: s.gymRoutines.filter((r) => r.id !== a.id) };
++    case 'GYM_START': {
++      const r = s.gymRoutines.find((x) => x.id === a.id);
++      if (!r || s.gymActive) return s;
++      return {
++        ...s,
++        gymActive: {
++          id: uid(),
++          routineId: r.id,
++          routineName: r.name,
++          date: localDateStamp(new Date()),
++          startedAt: new Date().toISOString(),
++          exercises: r.exercises.map((e) => ({ id: uid(), name: e.name, note: e.note || '', sets: blankSets(e.sets) })),
++        },
++      };
++    }
++    case 'GYM_ACTIVE':
++      return { ...s, gymActive: a.active };
++    // Terminar y guardar: crea la sesión y, si hay un hábito de gym/deporte pendiente ese día, lo marca
++    case 'GYM_FINISH': {
++      const session = s.gymActive && sessionFromActive(s.gymActive);
++      if (!session) return s;
++      const day = stampToDate(session.date);
++      const marks = s.habits
++        .filter((h) => isGymHabit(h) && isDue(h, day) && !isDone(s.habitLog, h.id, session.date))
++        .map((h) => ({ habitId: h.id, date: session.date }));
++      return {
++        ...s,
++        gymActive: null,
++        gymSessions: [...s.gymSessions.filter((x) => x.id !== session.id), session],
++        habitLog: marks.length ? [...s.habitLog, ...marks] : s.habitLog,
++      };
++    }
++    case 'GYM_SESSION_SAVE': {
++      const exists = s.gymSessions.some((x) => x.id === a.session.id);
++      return {
++        ...s,
++        gymSessions: exists ? s.gymSessions.map((x) => (x.id === a.session.id ? a.session : x)) : [...s.gymSessions, a.session],
++      };
++    }
++    case 'GYM_SESSION_DELETE':
++      return { ...s, gymSessions: s.gymSessions.filter((x) => x.id !== a.id) };
++
++    // --- Social ---
++    case 'PERSON_SAVE': {
++      const exists = s.people.some((p) => p.id === a.person.id);
++      return {
++        ...s,
++        people: exists ? s.people.map((p) => (p.id === a.person.id ? { ...p, ...a.person } : p)) : [...s.people, a.person],
++      };
++    }
++    case 'PERSON_DELETE':
++      return { ...s, people: s.people.filter((p) => p.id !== a.id) };
++
+     case 'TOPIC_ADD':
+       return { ...s, topics: [...s.topics, ...a.topics] };
+     case 'TOPIC_SAVE':
+@@ -454,6 +518,16 @@ export function StoreProvider({ children }) {
+       saveBalanceReview: ({ date, scores, note }) =>
+         dispatch({ type: 'BAL_REVIEW_SAVE', review: { id: uid(), date, scores, note: (note || '').trim() } }),
+       deleteBalanceReview: (id) => dispatch({ type: 'BAL_REVIEW_DELETE', id }),
++      saveGymRoutine: (routine) => dispatch({ type: 'GYM_ROUTINE_SAVE', routine: { ...routine, id: routine.id || uid() } }),
++      deleteGymRoutine: (id) => dispatch({ type: 'GYM_ROUTINE_DELETE', id }),
++      startWorkout: (id) => dispatch({ type: 'GYM_START', id }),
++      setGymActive: (active) => dispatch({ type: 'GYM_ACTIVE', active }),
++      cancelWorkout: () => dispatch({ type: 'GYM_ACTIVE', active: null }),
++      finishWorkout: () => dispatch({ type: 'GYM_FINISH' }),
++      saveGymSession: (session) => dispatch({ type: 'GYM_SESSION_SAVE', session }),
++      deleteGymSession: (id) => dispatch({ type: 'GYM_SESSION_DELETE', id }),
++      savePerson: (person) => dispatch({ type: 'PERSON_SAVE', person }),
++      deletePerson: (id) => dispatch({ type: 'PERSON_DELETE', id }),
+       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
+       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
+       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
+@@ -492,7 +566,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, moodLog: state.moodLog, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, people: state.people, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

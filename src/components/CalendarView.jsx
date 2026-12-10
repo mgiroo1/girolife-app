@@ -4,6 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
 import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
+import { birthdaysOn } from '../lib/social.js';
 import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const HOUR_H = 56; // px por hora
@@ -173,6 +174,7 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
       : [startOfDay(anchor)];
   const scroller = useRef(null);
+  const { people } = useStore();
 
   // Al abrir / cambiar de vista, desplaza a ~1 h antes de la hora actual
   useEffect(() => {
@@ -207,6 +209,21 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
               );
             })}
           </div>
+
+          {days.some((d) => birthdaysOn(people, d).length) && (
+            <div className="flex bg-surface border-b border-line">
+              <div style={{ width: GUTTER }} className="shrink-0" />
+              {days.map((d) => (
+                <div key={d.toISOString()} className="flex-1 min-w-0 border-l border-line px-0.5 py-1 space-y-0.5">
+                  {birthdaysOn(people, d).map((p) => (
+                    <div key={p.id} title={`Cumple de ${p.name}`} className="rounded-md bg-red-600/15 text-red-500 text-[10px] leading-tight px-1 py-0.5 truncate">
+                      🎂 {p.name}
+                    </div>
+                  ))}
+                </div>
+              ))}
+            </div>
+          )}
 
           <div className="flex relative" style={{ height: HOUR_H * 24 }}>
             <div style={{ width: GUTTER }} className="shrink-0 relative">
