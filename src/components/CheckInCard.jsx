@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, CalendarClock, CalendarDays, ChevronUp, Trash2, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { overdueTasks } from '../lib/selectors.js';
+import { overdueDue, overdueTasks } from '../lib/selectors.js';
 import { blockKind, overdueFixed, stampToDate } from '../lib/fixed.js';
 import { overdueAssignments } from '../lib/uni.js';
 import { addDays, endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
@@ -25,7 +25,7 @@ function Ask({ item, extra, onEngage, onHide }) {
     : isSameDay(startD, addDays(new Date(), -1))
       ? 'ayer'
       : `el ${fmtDay(startD, { weekday: 'long' })}`;
-  const when = `${day} a las ${fmtTime(startD)}h`;
+  const when = item.dateOnly ? day : `${day} a las ${fmtTime(startD)}h`;
   const tomorrow = localDateStamp(addDays(startOfDay(new Date()), 1));
 
   const yes = () =>
@@ -72,7 +72,7 @@ function Ask({ item, extra, onEngage, onHide }) {
           </p>
           <p className="text-xs text-muted">
             {isFixed ? 'Bloque · ' : isAssign ? 'Entrega · ' : ''}
-            {isAssign ? 'Vencía' : 'Estaba prevista para'} {when}
+            {isAssign || item.dateOnly ? 'Vencía' : 'Estaba prevista para'} {when}
           </p>
         </div>
         <button
@@ -166,6 +166,10 @@ export function useCheckIns() {
       start: t.start,
       end: endOf(t).toISOString(),
     })),
+    ...overdueDue(tasks, now).map((t) => {
+      const day = stampToDate(t.due);
+      return { kind: 'task', id: t.id, title: t.title, dateOnly: true, start: day.toISOString(), end: addDays(day, 1).toISOString() };
+    }),
     ...overdueFixed(fixed, fixedLog, now),
     ...overdueAssignments(assignments, subjects, now),
   ].sort((a, b) => new Date(a.end) - new Date(b.end));

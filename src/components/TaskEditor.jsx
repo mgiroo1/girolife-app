@@ -92,7 +92,9 @@ export default function TaskEditor({ task, initialStart, onClose }) {
       </div>
       {!valid && <p className="text-xs text-muted mt-3">Necesita título y categoría.</p>}
       {valid && !draft.start && (
-        <p className="text-xs text-muted mt-3">Sin hora: se guardará en la lista de Tareas.</p>
+        <p className="text-xs text-muted mt-3">
+          {draft.due ? 'Con fecha límite y sin hora: irá a la lista de Tareas y a «Hoy» ese día.' : 'Sin hora: se guardará en la lista de Tareas.'}
+        </p>
       )}
     </Modal>
   );

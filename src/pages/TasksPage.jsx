@@ -4,7 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { DURATIONS, PRIORITIES } from '../lib/constants.js';
 import { isSameDay } from '../lib/dates.js';
-import { isStale, todoTasks } from '../lib/selectors.js';
+import { dueLabel, isStale, todoTasks } from '../lib/selectors.js';
 import DictatorMascot from '../components/DictatorMascot.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
 import { Card } from '../components/ui.jsx';
@@ -94,6 +94,9 @@ export default function TasksPage() {
                     <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted">
                       <CatTag cat={cat} />
                       {dur && <span>{dur.l}</span>}
+                      {t.due && (
+                        <span className={dueLabel(t.due, now).urgent ? 'text-red-500 font-medium' : ''}>{dueLabel(t.due, now).text}</span>
+                      )}
                       {t.priority === 1 && <span className="text-red-500">{prio.l}</span>}
                       {t.postponedCount > 0 && <span>↻ {t.postponedCount}</span>}
                     </div>

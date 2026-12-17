@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
-import { fmtDay, localDateStamp } from '../lib/dates.js';
+import { addDays, fmtDay, localDateStamp } from '../lib/dates.js';
 import { CategoryPicker } from './CategoryUI.jsx';
 import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
 
@@ -24,17 +24,19 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
         start: minToHHMM(fixed.startMin),
         end: minToHHMM(fixed.endMin),
         track: !!fixed.track,
+        hasEnd: !!fixed.until,
+        until: fixed.until || localDateStamp(addDays(new Date(), 90)),
       };
     }
     const s = initialStart ? new Date(initialStart) : new Date();
     const sm = Math.min(s.getHours() * 60 + (s.getMinutes() >= 30 ? 30 : 0), 22 * 60);
-    return { title: '', kind: initialKind, date: localDateStamp(s), category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
+    return { title: '', kind: initialKind, date: localDateStamp(s), category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false, hasEnd: false, until: localDateStamp(addDays(s, 90)) };
   });
   const set = (patch) => setD((x) => ({ ...x, ...patch }));
 
   const startMin = d.start ? hhmmToMin(d.start) : 0;
   const endMin = d.end ? hhmmToMin(d.end) : 0;
-  const valid = d.title.trim() && (d.kind === 'once' ? !!d.date : d.days.length > 0) && d.start && d.end && endMin > startMin;
+  const valid = d.title.trim() && (d.kind === 'once' ? !!d.date : d.days.length > 0) && d.start && d.end && endMin > startMin && (d.kind === 'once' || !d.hasEnd || !!d.until);
 
   const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] });
 
@@ -51,6 +53,7 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
       startMin,
       endMin,
       track: d.track,
+      until: d.kind === 'weekly' && d.hasEnd && d.until ? d.until : null,
     });
     onClose();
   };
@@ -106,6 +109,22 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
             ))}
           </div>
         </Field>
+        )}
+
+        {d.kind === 'weekly' && (
+          <div className="space-y-2">
+            <Switch
+              checked={d.hasEnd}
+              onChange={(v) => set({ hasEnd: v })}
+              label="Termina en una fecha"
+              desc="Después de ese día el bloque deja de repetirse (p. ej. fin del cuatrimestre)."
+            />
+            {d.hasEnd && (
+              <Field label="Último día">
+                <input type="date" value={d.until} onChange={(e) => set({ until: e.target.value })} className={inputCls} />
+              </Field>
+            )}
+          </div>
         )}
 
         <div className="grid grid-cols-2 gap-3">

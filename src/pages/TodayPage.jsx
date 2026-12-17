@@ -6,7 +6,7 @@ import { PRIORITIES } from '../lib/constants.js';
 import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { uniBlocksOn } from '../lib/uni.js';
-import { sortTasks, tasksOnDay } from '../lib/selectors.js';
+import { dueOnDay, sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import OccurrenceModal from '../components/OccurrenceModal.jsx';
 import UpcomingUni from '../components/UpcomingUni.jsx';
@@ -39,6 +39,7 @@ export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
     [fixedToday, subjects, exams, labs, anchor],
   );
 
+  const dueList = useMemo(() => dueOnDay(tasks, anchor), [tasks, anchor]);
   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
   const shortTasks = useMemo(
     () =>
@@ -183,6 +184,27 @@ export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
                 </li>
               );
             })}
+          </ul>
+        </Card>
+      )}
+
+      {/* 3b. Tareas con fecha límite ese día, sin hora */}
+      {dueList.length > 0 && (
+        <Card>
+          <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Para este día · sin hora</h2>
+          <ul className="space-y-1.5">
+            {dueList.map((t) => (
+              <li key={t.id} className="flex items-center gap-3">
+                <button
+                  onClick={() => actions.completeTask(t.id)}
+                  aria-label="Marcar hecha"
+                  className="h-6 w-6 shrink-0 rounded-full border border-line hover:border-emerald-500"
+                />
+                <button onClick={() => openEdit(t)} className="flex-1 min-w-0 text-left text-sm truncate">
+                  {t.title}
+                </button>
+              </li>
+            ))}
           </ul>
         </Card>
       )}

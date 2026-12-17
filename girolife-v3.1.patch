@@ -1,0 +1,400 @@
+diff --git a/package.json b/package.json
+index 604761d..9dc3436 100644
+--- a/package.json
++++ b/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-app",
+   "private": true,
+-  "version": "3.0.0",
++  "version": "3.1.0",
+   "type": "module",
+   "scripts": {
+     "dev": "vite",
+diff --git a/src/components/CheckInCard.jsx b/src/components/CheckInCard.jsx
+index cf20978..a66bdfe 100644
+--- a/src/components/CheckInCard.jsx
++++ b/src/components/CheckInCard.jsx
+@@ -2,7 +2,7 @@ import { useState } from 'react';
+ import { Check, CalendarClock, CalendarDays, ChevronUp, Trash2, X } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { overdueTasks } from '../lib/selectors.js';
++import { overdueDue, overdueTasks } from '../lib/selectors.js';
+ import { blockKind, overdueFixed, stampToDate } from '../lib/fixed.js';
+ import { overdueAssignments } from '../lib/uni.js';
+ import { addDays, endOf, fmtDay, fmtTime, isSameDay, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
+@@ -25,7 +25,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+     : isSameDay(startD, addDays(new Date(), -1))
+       ? 'ayer'
+       : `el ${fmtDay(startD, { weekday: 'long' })}`;
+-  const when = `${day} a las ${fmtTime(startD)}h`;
++  const when = item.dateOnly ? day : `${day} a las ${fmtTime(startD)}h`;
+   const tomorrow = localDateStamp(addDays(startOfDay(new Date()), 1));
+ 
+   const yes = () =>
+@@ -72,7 +72,7 @@ function Ask({ item, extra, onEngage, onHide }) {
+           </p>
+           <p className="text-xs text-muted">
+             {isFixed ? 'Bloque · ' : isAssign ? 'Entrega · ' : ''}
+-            {isAssign ? 'Vencía' : 'Estaba prevista para'} {when}
++            {isAssign || item.dateOnly ? 'Vencía' : 'Estaba prevista para'} {when}
+           </p>
+         </div>
+         <button
+@@ -166,6 +166,10 @@ export function useCheckIns() {
+       start: t.start,
+       end: endOf(t).toISOString(),
+     })),
++    ...overdueDue(tasks, now).map((t) => {
++      const day = stampToDate(t.due);
++      return { kind: 'task', id: t.id, title: t.title, dateOnly: true, start: day.toISOString(), end: addDays(day, 1).toISOString() };
++    }),
+     ...overdueFixed(fixed, fixedLog, now),
+     ...overdueAssignments(assignments, subjects, now),
+   ].sort((a, b) => new Date(a.end) - new Date(b.end));
+diff --git a/src/components/FixedEditor.jsx b/src/components/FixedEditor.jsx
+index cdaca63..7fdd833 100644
+--- a/src/components/FixedEditor.jsx
++++ b/src/components/FixedEditor.jsx
+@@ -2,7 +2,7 @@ import { useState } from 'react';
+ import { Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
+-import { fmtDay, localDateStamp } from '../lib/dates.js';
++import { addDays, fmtDay, localDateStamp } from '../lib/dates.js';
+ import { CategoryPicker } from './CategoryUI.jsx';
+ import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
+ 
+@@ -24,17 +24,19 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
+         start: minToHHMM(fixed.startMin),
+         end: minToHHMM(fixed.endMin),
+         track: !!fixed.track,
++        hasEnd: !!fixed.until,
++        until: fixed.until || localDateStamp(addDays(new Date(), 90)),
+       };
+     }
+     const s = initialStart ? new Date(initialStart) : new Date();
+     const sm = Math.min(s.getHours() * 60 + (s.getMinutes() >= 30 ? 30 : 0), 22 * 60);
+-    return { title: '', kind: initialKind, date: localDateStamp(s), category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false };
++    return { title: '', kind: initialKind, date: localDateStamp(s), category: categories[0]?.id ?? null, subcategory: null, days: [dayIndex(s)], start: minToHHMM(sm), end: minToHHMM(sm + 60), track: false, hasEnd: false, until: localDateStamp(addDays(s, 90)) };
+   });
+   const set = (patch) => setD((x) => ({ ...x, ...patch }));
+ 
+   const startMin = d.start ? hhmmToMin(d.start) : 0;
+   const endMin = d.end ? hhmmToMin(d.end) : 0;
+-  const valid = d.title.trim() && (d.kind === 'once' ? !!d.date : d.days.length > 0) && d.start && d.end && endMin > startMin;
++  const valid = d.title.trim() && (d.kind === 'once' ? !!d.date : d.days.length > 0) && d.start && d.end && endMin > startMin && (d.kind === 'once' || !d.hasEnd || !!d.until);
+ 
+   const toggleDay = (i) => set({ days: d.days.includes(i) ? d.days.filter((x) => x !== i) : [...d.days, i] });
+ 
+@@ -51,6 +53,7 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
+       startMin,
+       endMin,
+       track: d.track,
++      until: d.kind === 'weekly' && d.hasEnd && d.until ? d.until : null,
+     });
+     onClose();
+   };
+@@ -108,6 +111,22 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
+         </Field>
+         )}
+ 
++        {d.kind === 'weekly' && (
++          <div className="space-y-2">
++            <Switch
++              checked={d.hasEnd}
++              onChange={(v) => set({ hasEnd: v })}
++              label="Termina en una fecha"
++              desc="Después de ese día el bloque deja de repetirse (p. ej. fin del cuatrimestre)."
++            />
++            {d.hasEnd && (
++              <Field label="Último día">
++                <input type="date" value={d.until} onChange={(e) => set({ until: e.target.value })} className={inputCls} />
++              </Field>
++            )}
++          </div>
++        )}
++
+         <div className="grid grid-cols-2 gap-3">
+           <Field label="Empieza">
+             <input type="time" value={d.start} onChange={(e) => set({ start: e.target.value })} className={inputCls} />
+diff --git a/src/components/TaskEditor.jsx b/src/components/TaskEditor.jsx
+index 5c7a3f4..a50914f 100644
+--- a/src/components/TaskEditor.jsx
++++ b/src/components/TaskEditor.jsx
+@@ -92,7 +92,9 @@ export default function TaskEditor({ task, initialStart, onClose }) {
+       </div>
+       {!valid && <p className="text-xs text-muted mt-3">Necesita título y categoría.</p>}
+       {valid && !draft.start && (
+-        <p className="text-xs text-muted mt-3">Sin hora: se guardará en la lista de Tareas.</p>
++        <p className="text-xs text-muted mt-3">
++          {draft.due ? 'Con fecha límite y sin hora: irá a la lista de Tareas y a «Hoy» ese día.' : 'Sin hora: se guardará en la lista de Tareas.'}
++        </p>
+       )}
+     </Modal>
+   );
+diff --git a/src/components/TaskForm.jsx b/src/components/TaskForm.jsx
+index fbb8914..85e77e2 100644
+--- a/src/components/TaskForm.jsx
++++ b/src/components/TaskForm.jsx
+@@ -1,5 +1,5 @@
+ import { DURATIONS, PRIORITIES } from '../lib/constants.js';
+-import { toLocalInput } from '../lib/dates.js';
++import { addDays, localDateStamp, startOfDay, toLocalInput } from '../lib/dates.js';
+ import { Chip, Field, inputCls } from './ui.jsx';
+ import { CategoryPicker } from './CategoryUI.jsx';
+ 
+@@ -18,8 +18,9 @@ export default function TaskForm({ draft, onChange, showTitle = false }) {
+       d.setDate(d.getDate() + 1);
+       d.setHours(9, 0, 0, 0);
+     }
+-    set({ start: toLocalInput(d.toISOString()) });
++    set({ start: toLocalInput(d.toISOString()), due: '' });
+   };
++  const dueIn = (n) => set({ due: localDateStamp(addDays(startOfDay(new Date()), n)), start: '' });
+ 
+   return (
+     <div className="space-y-4">
+@@ -46,19 +47,34 @@ export default function TaskForm({ draft, onChange, showTitle = false }) {
+         <input
+           type="datetime-local"
+           value={draft.start}
+-          onChange={(e) => set({ start: e.target.value })}
++          onChange={(e) => set({ start: e.target.value, due: e.target.value ? '' : draft.due })}
+           className={inputCls}
+         />
+         <div className="flex flex-wrap gap-2 mt-2">
+           <Chip onClick={() => quick('hour')}>En 1 h</Chip>
+           <Chip onClick={() => quick('tonight')}>Esta noche</Chip>
+           <Chip onClick={() => quick('tomorrow')}>Mañana 9:00</Chip>
+-          <Chip active={!draft.start} onClick={() => set({ start: '' })}>
++          <Chip active={!draft.start && !draft.due} onClick={() => set({ start: '', due: '' })}>
+             Sin hora
+           </Chip>
+         </div>
+       </Field>
+ 
++      <Field label="O solo un día límite (sin hora)">
++        <input
++          type="date"
++          value={draft.due || ''}
++          onChange={(e) => set({ due: e.target.value, start: e.target.value ? '' : draft.start })}
++          className={inputCls}
++        />
++        <div className="flex flex-wrap gap-2 mt-2">
++          <Chip onClick={() => dueIn(0)}>Hoy</Chip>
++          <Chip onClick={() => dueIn(1)}>Mañana</Chip>
++          <Chip onClick={() => dueIn(7)}>En una semana</Chip>
++          {draft.due && <Chip onClick={() => set({ due: '' })}>Quitar</Chip>}
++        </div>
++      </Field>
++
+       <Field label="Duración estimada">
+         <div className="flex flex-wrap gap-2">
+           {DURATIONS.map((d) => (
+diff --git a/src/lib/draft.js b/src/lib/draft.js
+index 3bad90a..1dd1b16 100644
+--- a/src/lib/draft.js
++++ b/src/lib/draft.js
+@@ -6,6 +6,7 @@ export const draftFromTask = (t) => ({
+   category: t?.category || null,
+   subcategory: t?.subcategory || null,
+   start: toLocalInput(t?.start),
++  due: t?.due || '', // fecha límite sin hora ('YYYY-MM-DD')
+   duration: t?.duration || null,
+   priority: t?.priority || 2,
+ });
+@@ -15,6 +16,7 @@ export const patchFromDraft = (d) => ({
+   category: d.category,
+   subcategory: d.category ? d.subcategory || null : null,
+   start: fromLocalInput(d.start),
++  due: d.start ? null : d.due || null, // con hora, la fecha límite sobra
+   duration: d.duration,
+   priority: d.priority,
+ });
+diff --git a/src/lib/fixed.js b/src/lib/fixed.js
+index e7d0313..1240675 100644
+--- a/src/lib/fixed.js
++++ b/src/lib/fixed.js
+@@ -1,6 +1,7 @@
+ import { addDays, localDateStamp, startOfDay } from './dates.js';
+ 
+ // Bloques de la Agenda. Dos tipos: 'weekly' (recurrente, días 0 = lunes … 6 = domingo) y 'once' (puntual, `date` 'YYYY-MM-DD').
++// Un weekly puede tener `until` ('YYYY-MM-DD', último día incluido): después ya no se repite.
+ // Un weekly admite cambios de UNA sola ocurrencia en `overrides[fechaOriginal]` = { cancelled } | { moveTo?, startMin?, endMin? }.
+ // Un bloque con `track: true` está vigilado por el Dictador: se confirma cada día
+ // (registros en state.fixedLog) y cuenta para las estadísticas.
+@@ -60,7 +61,7 @@ export function occurrencesOn(fixed, date, includeCancelled = false) {
+       continue;
+     }
+     const ovs = f.overrides || {};
+-    if (f.days.includes(idx)) {
++    if (f.days.includes(idx) && (!f.until || stamp <= f.until)) {
+       const ov = ovs[stamp];
+       if (!ov || ov.cancelled || !ov.moveTo || ov.moveTo === stamp) out.push(occurrence(f, date, stamp, ov));
+     }
+diff --git a/src/lib/selectors.js b/src/lib/selectors.js
+index e7d68ff..bbfdc40 100644
+--- a/src/lib/selectors.js
++++ b/src/lib/selectors.js
+@@ -1,5 +1,5 @@
+ import { STALE_MS } from './constants.js';
+-import { endOf, isSameDay } from './dates.js';
++import { endOf, isSameDay, localDateStamp } from './dates.js';
+ 
+ export const isStale = (t, now) =>
+   t.status === 'inbox' && now.getTime() - new Date(t.createdAt).getTime() > STALE_MS;
+@@ -21,11 +21,35 @@ export const overdueTasks = (tasks, now) =>
+     .filter((t) => t.status === 'planned' && t.start && endOf(t) <= now)
+     .sort((a, b) => new Date(a.start) - new Date(b.start));
+ 
+-// Lista general: tareas clasificadas pero SIN hora
++// Tareas sin hora con fecha límite (`due`) que ya pasó (el día terminó) y siguen sin hacerse
++export const overdueDue = (tasks, now) =>
++  tasks.filter((t) => t.status === 'todo' && !t.start && t.due && t.due < localDateStamp(now)).sort((a, b) => a.due.localeCompare(b.due));
++
++// Lista general: tareas clasificadas pero SIN hora. Primero las que tienen fecha límite (la más cercana arriba).
+ export const todoTasks = (tasks) =>
+   tasks
+     .filter((t) => t.status === 'todo')
+-    .sort((a, b) => a.priority - b.priority || new Date(a.createdAt) - new Date(b.createdAt));
++    .sort((a, b) => {
++      if (!!a.due !== !!b.due) return a.due ? -1 : 1;
++      if (a.due && b.due && a.due !== b.due) return a.due.localeCompare(b.due);
++      return a.priority - b.priority || new Date(a.createdAt) - new Date(b.createdAt);
++    });
++
++// Sin hora y con fecha límite en un día concreto
++export const dueOnDay = (tasks, day) => {
++  const stamp = localDateStamp(day);
++  return tasks.filter((t) => t.status === 'todo' && !t.start && t.due === stamp);
++};
++
++// Etiqueta de la fecha límite: { text, urgent }
++export function dueLabel(due, now) {
++  const [y, m, d] = due.split('-').map(Number);
++  const days = Math.round((new Date(y, m - 1, d) - new Date(now.getFullYear(), now.getMonth(), now.getDate())) / 86400000);
++  if (days < 0) return { text: days === -1 ? 'venció ayer' : `venció hace ${-days} días`, urgent: true };
++  if (days === 0) return { text: 'para hoy', urgent: true };
++  if (days === 1) return { text: 'para mañana', urgent: true };
++  return { text: `para el ${new Date(y, m - 1, d).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}`, urgent: false };
++}
+ 
+ export const tasksOnDay = (tasks, day) =>
+   tasks.filter(
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index 21d6b43..962b923 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -162,7 +162,7 @@ export default function SettingsPage() {
+         </p>
+       )}
+       <p className="text-xs text-muted text-center pt-2">
+-        GiroLife v3.0 · Fase 3 · Los datos viven solo en este dispositivo. Haz copias.
++        GiroLife v3.1 · Fase 3 · Los datos viven solo en este dispositivo. Haz copias.
+       </p>
+     </div>
+   );
+diff --git a/src/pages/TasksPage.jsx b/src/pages/TasksPage.jsx
+index 3f6274e..0b4d7d9 100644
+--- a/src/pages/TasksPage.jsx
++++ b/src/pages/TasksPage.jsx
+@@ -4,7 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { DURATIONS, PRIORITIES } from '../lib/constants.js';
+ import { isSameDay } from '../lib/dates.js';
+-import { isStale, todoTasks } from '../lib/selectors.js';
++import { dueLabel, isStale, todoTasks } from '../lib/selectors.js';
+ import DictatorMascot from '../components/DictatorMascot.jsx';
+ import TaskEditor from '../components/TaskEditor.jsx';
+ import { Card } from '../components/ui.jsx';
+@@ -94,6 +94,9 @@ export default function TasksPage() {
+                     <div className="flex flex-wrap items-center gap-1.5 mt-1 text-xs text-muted">
+                       <CatTag cat={cat} />
+                       {dur && <span>{dur.l}</span>}
++                      {t.due && (
++                        <span className={dueLabel(t.due, now).urgent ? 'text-red-500 font-medium' : ''}>{dueLabel(t.due, now).text}</span>
++                      )}
+                       {t.priority === 1 && <span className="text-red-500">{prio.l}</span>}
+                       {t.postponedCount > 0 && <span>↻ {t.postponedCount}</span>}
+                     </div>
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index e087bf2..d268aa2 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -6,7 +6,7 @@ import { PRIORITIES } from '../lib/constants.js';
+ import { endOf, fmtDay, fmtTime, isSameDay, startOfDay } from '../lib/dates.js';
+ import { PALETTE, resolveCat } from '../lib/categories.js';
+ import { uniBlocksOn } from '../lib/uni.js';
+-import { sortTasks, tasksOnDay } from '../lib/selectors.js';
++import { dueOnDay, sortTasks, tasksOnDay } from '../lib/selectors.js';
+ import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
+ import OccurrenceModal from '../components/OccurrenceModal.jsx';
+ import UpcomingUni from '../components/UpcomingUni.jsx';
+@@ -39,6 +39,7 @@ export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
+     [fixedToday, subjects, exams, labs, anchor],
+   );
+ 
++  const dueList = useMemo(() => dueOnDay(tasks, anchor), [tasks, anchor]);
+   const dayList = useMemo(() => sortTasks(tasksOnDay(tasks, anchor), sort), [tasks, anchor, sort]);
+   const shortTasks = useMemo(
+     () =>
+@@ -187,6 +188,27 @@ export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
+         </Card>
+       )}
+ 
++      {/* 3b. Tareas con fecha límite ese día, sin hora */}
++      {dueList.length > 0 && (
++        <Card>
++          <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Para este día · sin hora</h2>
++          <ul className="space-y-1.5">
++            {dueList.map((t) => (
++              <li key={t.id} className="flex items-center gap-3">
++                <button
++                  onClick={() => actions.completeTask(t.id)}
++                  aria-label="Marcar hecha"
++                  className="h-6 w-6 shrink-0 rounded-full border border-line hover:border-emerald-500"
++                />
++                <button onClick={() => openEdit(t)} className="flex-1 min-w-0 text-left text-sm truncate">
++                  {t.title}
++                </button>
++              </li>
++            ))}
++          </ul>
++        </Card>
++      )}
++
+       {/* 4. Lista del día seleccionado */}
+       <Card>
+         <div className="flex items-center justify-between gap-2 mb-2">
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 5f4e424..d9250dd 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -103,14 +103,20 @@ function reducer(s, a) {
+       if (a.action === 'delete') {
+         return { ...s, tasks: s.tasks.filter((x) => x.id !== t.id), log: [...s.log, entry] };
+       }
+-      const nextStart =
+-        a.action === 'date' && a.date
+-          ? withDay(t.start || new Date().toISOString(), stampToDate(a.date))
+-          : tomorrowSameTime(t.start);
++      const tomorrowStamp = localDateStamp(addDays(startOfDay(new Date()), 1));
++      // Tarea con solo fecha límite: se mueve la fecha; con hora: se mueve el día manteniendo la hora
++      const patch = !t.start && t.due
++        ? { due: a.action === 'date' && a.date ? a.date : tomorrowStamp }
++        : {
++            start:
++              a.action === 'date' && a.date
++                ? withDay(t.start || new Date().toISOString(), stampToDate(a.date))
++                : tomorrowSameTime(t.start),
++          };
+       return {
+         ...s,
+         tasks: s.tasks.map((x) =>
+-          x.id === t.id ? { ...x, start: nextStart, postponedCount: (x.postponedCount || 0) + 1 } : x,
++          x.id === t.id ? { ...x, ...patch, postponedCount: (x.postponedCount || 0) + 1 } : x,
+         ),
+         log: [...s.log, entry],
+       };

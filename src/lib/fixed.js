@@ -1,6 +1,7 @@
 import { addDays, localDateStamp, startOfDay } from './dates.js';
 
 // Bloques de la Agenda. Dos tipos: 'weekly' (recurrente, días 0 = lunes … 6 = domingo) y 'once' (puntual, `date` 'YYYY-MM-DD').
+// Un weekly puede tener `until` ('YYYY-MM-DD', último día incluido): después ya no se repite.
 // Un weekly admite cambios de UNA sola ocurrencia en `overrides[fechaOriginal]` = { cancelled } | { moveTo?, startMin?, endMin? }.
 // Un bloque con `track: true` está vigilado por el Dictador: se confirma cada día
 // (registros en state.fixedLog) y cuenta para las estadísticas.
@@ -60,7 +61,7 @@ export function occurrencesOn(fixed, date, includeCancelled = false) {
       continue;
     }
     const ovs = f.overrides || {};
-    if (f.days.includes(idx)) {
+    if (f.days.includes(idx) && (!f.until || stamp <= f.until)) {
       const ov = ovs[stamp];
       if (!ov || ov.cancelled || !ov.moveTo || ov.moveTo === stamp) out.push(occurrence(f, date, stamp, ov));
     }

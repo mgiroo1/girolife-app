@@ -6,6 +6,7 @@ export const draftFromTask = (t) => ({
   category: t?.category || null,
   subcategory: t?.subcategory || null,
   start: toLocalInput(t?.start),
+  due: t?.due || '', // fecha límite sin hora ('YYYY-MM-DD')
   duration: t?.duration || null,
   priority: t?.priority || 2,
 });
@@ -15,6 +16,7 @@ export const patchFromDraft = (d) => ({
   category: d.category,
   subcategory: d.category ? d.subcategory || null : null,
   start: fromLocalInput(d.start),
+  due: d.start ? null : d.due || null, // con hora, la fecha límite sobra
   duration: d.duration,
   priority: d.priority,
 });

@@ -103,14 +103,20 @@ function reducer(s, a) {
       if (a.action === 'delete') {
         return { ...s, tasks: s.tasks.filter((x) => x.id !== t.id), log: [...s.log, entry] };
       }
-      const nextStart =
-        a.action === 'date' && a.date
-          ? withDay(t.start || new Date().toISOString(), stampToDate(a.date))
-          : tomorrowSameTime(t.start);
+      const tomorrowStamp = localDateStamp(addDays(startOfDay(new Date()), 1));
+      // Tarea con solo fecha límite: se mueve la fecha; con hora: se mueve el día manteniendo la hora
+      const patch = !t.start && t.due
+        ? { due: a.action === 'date' && a.date ? a.date : tomorrowStamp }
+        : {
+            start:
+              a.action === 'date' && a.date
+                ? withDay(t.start || new Date().toISOString(), stampToDate(a.date))
+                : tomorrowSameTime(t.start),
+          };
       return {
         ...s,
         tasks: s.tasks.map((x) =>
-          x.id === t.id ? { ...x, start: nextStart, postponedCount: (x.postponedCount || 0) + 1 } : x,
+          x.id === t.id ? { ...x, ...patch, postponedCount: (x.postponedCount || 0) + 1 } : x,
         ),
         log: [...s.log, entry],
       };

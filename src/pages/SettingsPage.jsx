@@ -162,7 +162,7 @@ export default function SettingsPage() {
         </p>
       )}
       <p className="text-xs text-muted text-center pt-2">
-        GiroLife v3.0 · Fase 3 · Los datos viven solo en este dispositivo. Haz copias.
+        GiroLife v3.1 · Fase 3 · Los datos viven solo en este dispositivo. Haz copias.
       </p>
     </div>
   );
