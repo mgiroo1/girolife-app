@@ -52,7 +52,7 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
       days: d.kind === 'once' ? [] : [...d.days].sort((a, b) => a - b),
       startMin,
       endMin,
-      track: d.track,
+      track: false,
       until: d.kind === 'weekly' && d.hasEnd && d.until ? d.until : null,
     });
     onClose();
@@ -136,13 +136,6 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
           </Field>
         </div>
 
-        <Switch
-          checked={d.track}
-          onChange={(v) => set({ track: v })}
-          label="Requiere confirmación (Modo Dictador)"
-          desc="Al terminar, el Dictador te preguntará si fuiste. Cuenta para tu disciplina."
-        />
-
         {cancelledDays.length > 0 && (
           <Field label="Días cancelados">
             <div className="flex flex-wrap gap-2">
@@ -186,7 +179,7 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
         <p className="text-xs text-muted mt-3">Necesita nombre, {d.kind === 'once' ? 'una fecha' : 'al menos un día'} y que termine después de empezar.</p>
       )}
       <p className="text-xs text-muted mt-2">
-        {d.kind === 'once' ? 'Solo aparece ese día.' : 'Se repite cada semana.'} Sin confirmación es solo informativo y no cuenta para las estadísticas.
+        {d.kind === 'once' ? 'Solo aparece ese día.' : 'Se repite cada semana.'}
       </p>
     </Modal>
   );

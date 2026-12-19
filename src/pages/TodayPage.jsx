@@ -10,7 +10,6 @@ import { dueOnDay, sortTasks, tasksOnDay } from '../lib/selectors.js';
 import { fixedOnDay, minToHHMM } from '../lib/fixed.js';
 import OccurrenceModal from '../components/OccurrenceModal.jsx';
 import UpcomingUni from '../components/UpcomingUni.jsx';
-import UpcomingBirthdays from '../components/UpcomingBirthdays.jsx';
 import MonthCalendar from '../components/MonthCalendar.jsx';
 import ScheduleView from '../components/ScheduleView.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
@@ -18,7 +17,7 @@ import { Card, Chip, Segmented } from '../components/ui.jsx';
 
 const MINUTE_FILTERS = [5, 15, 30];
 
-export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
+export default function TodayPage({ onCloseDay, onOpenUni }) {
   const { tasks, categories, fixed, fixedLog, subjects, exams, labs, actions } = useStore();
   const now = useNow(30000);
 
@@ -76,7 +75,6 @@ export default function TodayPage({ onCloseDay, onOpenUni, onOpenSocial }) {
 
       {/* 0. Exámenes y entregas de los próximos 7 días */}
       <UpcomingUni now={now} onOpen={onOpenUni} />
-      <UpcomingBirthdays now={now} onOpen={onOpenSocial} />
 
       {/* 1. Calendario mensual */}
       <MonthCalendar value={anchor} now={now} onPick={setAnchor} />

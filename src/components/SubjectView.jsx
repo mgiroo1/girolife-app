@@ -187,7 +187,7 @@ function AssignmentEditor({ subject, item, onClose }) {
       weight: w,
       minGrade: m,
       grade: g,
-      track: d.track,
+      track: false,
     });
     const was = item?.status === 'delivered';
     if (d.delivered && !was) actions.deliverAssignment(id);
@@ -215,12 +215,6 @@ function AssignmentEditor({ subject, item, onClose }) {
           <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
         </Field>
         <Switch checked={d.delivered} onChange={(v) => set({ delivered: v })} label="Entregada" desc="Marca la entrega como hecha." />
-        <Switch
-          checked={d.track}
-          onChange={(v) => set({ track: v })}
-          label="Vigilada por el Dictador"
-          desc="Si pasa la hora límite sin entregarla, te pedirá cuentas y cuenta para tu disciplina."
-        />
       </div>
       <div className="flex items-center gap-2 mt-6">
         <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">

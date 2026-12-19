@@ -417,16 +417,13 @@ function reducer(s, a) {
     case 'GYM_SESSION_DELETE':
       return { ...s, gymSessions: s.gymSessions.filter((x) => x.id !== a.id) };
 
-    // --- Social ---
-    case 'PERSON_SAVE': {
-      const exists = s.people.some((p) => p.id === a.person.id);
-      return {
-        ...s,
-        people: exists ? s.people.map((p) => (p.id === a.person.id ? { ...p, ...a.person } : p)) : [...s.people, a.person],
-      };
-    }
-    case 'PERSON_DELETE':
-      return { ...s, people: s.people.filter((p) => p.id !== a.id) };
+    // --- Notas rápidas ---
+    case 'NOTE_ADD':
+      return { ...s, notes: [{ id: uid(), text: a.text, at: new Date().toISOString() }, ...s.notes] };
+    case 'NOTE_DELETE':
+      return { ...s, notes: s.notes.filter((n) => n.id !== a.id) };
+    case 'NOTES_CLEAR':
+      return { ...s, notes: [] };
 
     case 'TOPIC_ADD':
       return { ...s, topics: [...s.topics, ...a.topics] };
@@ -532,8 +529,9 @@ export function StoreProvider({ children }) {
       finishWorkout: () => dispatch({ type: 'GYM_FINISH' }),
       saveGymSession: (session) => dispatch({ type: 'GYM_SESSION_SAVE', session }),
       deleteGymSession: (id) => dispatch({ type: 'GYM_SESSION_DELETE', id }),
-      savePerson: (person) => dispatch({ type: 'PERSON_SAVE', person }),
-      deletePerson: (id) => dispatch({ type: 'PERSON_DELETE', id }),
+      addNote: (text) => text.trim() && dispatch({ type: 'NOTE_ADD', text: text.trim() }),
+      deleteNote: (id) => dispatch({ type: 'NOTE_DELETE', id }),
+      clearNotes: () => dispatch({ type: 'NOTES_CLEAR' }),
       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
@@ -572,7 +570,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, people: state.people, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

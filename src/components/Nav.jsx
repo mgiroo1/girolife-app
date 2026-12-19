@@ -2,23 +2,24 @@ import {
   CalendarDays,
   Dumbbell,
   Compass,
+  StickyNote,
   GraduationCap,
   ListChecks,
   Repeat,
   Settings,
-  Users,
 } from 'lucide-react';
-import DictatorMascot from './DictatorMascot.jsx';
+import { LITE, LITE_TABS } from '../config.js';
 
-export const NAV_ITEMS = [
+const ALL_ITEMS = [
   { id: 'today', label: 'Hoy', icon: CalendarDays },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },
   { id: 'balance', label: 'Balance', icon: Compass },
   { id: 'uni', label: 'Uni', icon: GraduationCap },
   { id: 'habits', label: 'Hábitos', icon: Repeat },
   { id: 'gym', label: 'Gym', icon: Dumbbell },
-  { id: 'social', label: 'Social', icon: Users },
+  { id: 'notes', label: 'Notas', icon: StickyNote },
 ];
+export const NAV_ITEMS = LITE ? LITE_TABS.map((id) => ALL_ITEMS.find((i) => i.id === id)) : ALL_ITEMS.filter((i) => i.id !== 'notes');
 export const SETTINGS_ITEM = { id: 'settings', label: 'Ajustes', icon: Settings };
 
 function Badge({ n }) {
@@ -33,7 +34,7 @@ function Badge({ n }) {
 export function BottomNav({ tab, setTab, inboxCount }) {
   return (
     <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 bg-surface/95 backdrop-blur border-t border-line safe-bottom">
-      <div className="grid grid-cols-7">
+      <div className="grid" style={{ gridTemplateColumns: `repeat(${NAV_ITEMS.length}, minmax(0, 1fr))` }}>
         {NAV_ITEMS.map(({ id, label, icon: Icon, soon }) => {
           const active = tab === id;
           return (
@@ -86,7 +87,7 @@ export function Sidebar({ tab, setTab, inboxCount }) {
   return (
     <aside className="hidden md:flex w-60 shrink-0 flex-col gap-1 border-r border-line bg-surface p-3">
       <div className="flex items-center gap-2 px-2 py-3 mb-2">
-        <DictatorMascot size={30} mood="angry" />
+        <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
         <span className="font-semibold tracking-tight">GiroLife</span>
       </div>
       {NAV_ITEMS.map((i) => (

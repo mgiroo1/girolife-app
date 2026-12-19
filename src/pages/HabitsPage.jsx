@@ -6,7 +6,6 @@ import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
 import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
 import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
 import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
-import DictatorMascot from '../components/DictatorMascot.jsx';
 import ReorderList from '../components/ReorderList.jsx';
 import { Card, Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
@@ -382,9 +381,8 @@ export default function HabitsPage() {
 
       {habits.length === 0 ? (
         <div className="flex flex-col items-center text-center py-14 gap-3">
-          <DictatorMascot mood="neutral" size={80} />
           <p className="font-medium">Sin hábitos.</p>
-          <p className="text-sm text-muted">Crea el primero con «Hábito». La constancia es lo único que no se negocia.</p>
+          <p className="text-sm text-muted">Crea el primero con «Hábito». </p>
         </div>
       ) : sorting ? null : (
         <>

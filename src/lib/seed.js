@@ -167,12 +167,7 @@ export function seedData() {
     ],
   }));
 
-  // Social: dos personas (una cumple pronto)
-  const soon = addDays(startOfDay(now), 3);
-  s.people = [
-    { id: uid(), name: 'Marta', group: 'Amigos', birthday: { d: soon.getDate(), m: soon.getMonth() + 1, y: null }, likes: ['Cine', 'Senderismo'], dislikes: ['Llegar tarde'], gifts: [{ id: uid(), text: 'Libro de fotografía', bought: false }], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -40)), remindDays: 30 },
-    { id: uid(), name: 'Pablo', group: 'Uni', birthday: { d: 2, m: 6, y: 2004 }, likes: ['Ajedrez'], dislikes: [], gifts: [], notes: [], lastContact: localDateStamp(addDays(startOfDay(now), -5)), remindDays: null },
-  ];
+  s.notes = [{ id: uid(), text: 'Comprar proteína', at: now.toISOString() }];
 
   return s;
 }

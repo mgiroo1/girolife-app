@@ -2,10 +2,7 @@ import { useEffect, useState } from 'react';
 import { Settings } from 'lucide-react';
 import { useStore } from './store/StoreProvider.jsx';
 import { BottomNav, Sidebar } from './components/Nav.jsx';
-import CheckInCard, { AlarmButton, useCheckIns } from './components/CheckInCard.jsx';
 import DayCloseModal from './components/DayCloseModal.jsx';
-import DictatorMascot from './components/DictatorMascot.jsx';
-import PeekingDictator from './components/PeekingDictator.jsx';
 import QuickCapture from './components/QuickCapture.jsx';
 import TodayPage from './pages/TodayPage.jsx';
 import TasksPage from './pages/TasksPage.jsx';
@@ -14,35 +11,15 @@ import HabitsPage from './pages/HabitsPage.jsx';
 import BalancePage from './pages/BalancePage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import GymPage from './pages/GymPage.jsx';
-import SocialPage from './pages/SocialPage.jsx';
+import NotesPage from './pages/NotesPage.jsx';
+import { LITE, LITE_TABS } from './config.js';
 import RestTimer from './components/RestTimer.jsx';
-import { cancelAll, syncNotifications } from './services/notifications.js';
-import { upcomingAssignments } from './lib/uni.js';
+import { cancelAll } from './services/notifications.js';
 
 export default function App() {
-  const { tasks, fixed, fixedLog, assignments, settings, gymActive } = useStore();
-  const [tab, setTab] = useState('today');
+  const { tasks, settings, gymActive } = useStore();
+  const [tab, setTab] = useState(LITE ? LITE_TABS[0] : 'today');
   const [closeOpen, setCloseOpen] = useState(false);
-
-  // Tarjeta «El Dictador exige respuesta»: se ve 5 s y se esconde; el huevo «!» la trae de vuelta.
-  const items = useCheckIns();
-  const topId = items[0]?.id ?? null;
-  const [cardOpen, setCardOpen] = useState(true);
-  const [pinned, setPinned] = useState(false); // abierta a mano o a mitad de respuesta: no se esconde sola
-  useEffect(() => {
-    setCardOpen(true);
-    setPinned(false);
-  }, [topId]);
-  useEffect(() => {
-    if (!topId || !cardOpen || pinned) return undefined;
-    const t = setTimeout(() => setCardOpen(false), 5000);
-    return () => clearTimeout(t);
-  }, [topId, cardOpen, pinned]);
-  const showAlarm = items.length > 0 && !cardOpen;
-  const reopen = () => {
-    setPinned(true);
-    setCardOpen(true);
-  };
 
   // Tema
   useEffect(() => {
@@ -52,23 +29,22 @@ export default function App() {
       ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#060608');
   }, [settings.theme]);
 
-  // Notificaciones locales (solo Android): reprogramar cuando cambian las tareas
+  // Las notificaciones del antiguo Modo Dictador ya no existen: se cancelan las que quedaran programadas
   useEffect(() => {
-    if (settings.notifications) syncNotifications(tasks, fixed, fixedLog, upcomingAssignments(assignments, new Date()));
-    else cancelAll();
-  }, [tasks, fixed, fixedLog, assignments, settings.notifications]);
+    cancelAll();
+  }, []);
 
   const inboxCount = tasks.filter((t) => t.status === 'inbox').length;
   const openClose = () => setCloseOpen(true);
 
   let page;
-  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} onOpenSocial={() => setTab('social')} />;
+  if (tab === 'today') page = <TodayPage onCloseDay={openClose} onOpenUni={() => setTab('uni')} />;
   else if (tab === 'tasks') page = <TasksPage />;
   else if (tab === 'uni') page = <UniPage />;
   else if (tab === 'habits') page = <HabitsPage />;
   else if (tab === 'balance') page = <BalancePage />;
   else if (tab === 'gym') page = <GymPage />;
-  else if (tab === 'social') page = <SocialPage />;
+  else if (tab === 'notes') page = <NotesPage />;
   else page = <SettingsPage />;
 
   return (
@@ -79,11 +55,10 @@ export default function App() {
         {/* Cabecera móvil */}
         <header className="md:hidden flex items-center justify-between px-4 pb-2 pt-[calc(env(safe-area-inset-top)+0.5rem)] border-b border-line bg-surface">
           <div className="flex items-center gap-2">
-            <DictatorMascot size={26} mood="angry" />
+            <span className="h-2.5 w-2.5 rounded-full bg-red-600" />
             <span className="font-semibold tracking-tight">GiroLife</span>
           </div>
           <div className="flex items-center gap-1">
-            {showAlarm && <AlarmButton count={items.length} onClick={reopen} />}
             <button
               onClick={() => setTab('settings')}
               aria-label="Ajustes"
@@ -95,31 +70,14 @@ export default function App() {
         </header>
 
         <main className="flex-1 overflow-y-auto pb-32 md:pb-10">
-          <CheckInCard
-            items={items}
-            open={cardOpen}
-            onEngage={() => setPinned(true)}
-            onHide={() => {
-              setPinned(false);
-              setCardOpen(false);
-            }}
-          />
           {page}
         </main>
       </div>
 
       <BottomNav tab={tab} setTab={setTab} inboxCount={inboxCount} />
-      {showAlarm && (
-        <AlarmButton
-          count={items.length}
-          onClick={reopen}
-          className="hidden md:block fixed top-3 right-4 z-30 bg-surface border border-line"
-        />
-      )}
       {tab === 'today' && <QuickCapture />}
       <RestTimer active={!!gymActive} onGymTab={tab === 'gym'} />
       <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
-      {settings.peek !== false && <PeekingDictator />}
     </div>
   );
 }

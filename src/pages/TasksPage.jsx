@@ -5,7 +5,6 @@ import { useNow } from '../hooks/useNow.js';
 import { DURATIONS, PRIORITIES } from '../lib/constants.js';
 import { isSameDay } from '../lib/dates.js';
 import { dueLabel, isStale, todoTasks } from '../lib/selectors.js';
-import DictatorMascot from '../components/DictatorMascot.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
 import { Card } from '../components/ui.jsx';
 import { CatTag, CategoryFilter, isHidden } from '../components/CategoryUI.jsx';
@@ -108,7 +107,6 @@ export default function TasksPage() {
         </Card>
       ) : (
         <div className="flex flex-col items-center text-center py-12 gap-3">
-          <DictatorMascot mood="pleased" size={80} />
           <p className="font-medium">Sin tareas pendientes.</p>
           <p className="text-sm text-muted">Añade una con «Nueva tarea» o clasifica algo del Inbox.</p>
         </div>

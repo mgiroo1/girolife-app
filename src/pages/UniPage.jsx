@@ -5,7 +5,6 @@ import { useNow } from '../hooks/useNow.js';
 import { countdown, upcomingUni } from '../lib/uni.js';
 import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
-import DictatorMascot from '../components/DictatorMascot.jsx';
 import ReorderList from '../components/ReorderList.jsx';
 import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
 
@@ -96,7 +95,6 @@ export default function UniPage() {
         </ul>
       ) : !subjects.length ? (
         <div className="flex flex-col items-center text-center py-14 gap-3">
-          <DictatorMascot mood="neutral" size={80} />
           <p className="font-medium flex items-center gap-2">
             <GraduationCap size={18} /> Sin asignaturas.
           </p>

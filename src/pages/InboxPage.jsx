@@ -6,7 +6,6 @@ import { DURATIONS } from '../lib/constants.js';
 import { ageLabel } from '../lib/dates.js';
 import { draftFromTask, patchFromDraft } from '../lib/draft.js';
 import { inboxTasks, isStale } from '../lib/selectors.js';
-import DictatorMascot from '../components/DictatorMascot.jsx';
 import TaskForm from '../components/TaskForm.jsx';
 import { ConfirmButton } from '../components/ui.jsx';
 import { CatTag } from '../components/CategoryUI.jsx';
@@ -126,9 +125,8 @@ export default function InboxPage({ onBack }) {
         </ul>
       ) : (
         <div className="flex flex-col items-center text-center py-16 gap-3">
-          <DictatorMascot mood="pleased" size={90} />
           <p className="font-medium">Inbox vacío.</p>
-          <p className="text-sm text-muted">Eso me gusta. Que no se acumule.</p>
+          <p className="text-sm text-muted">Que no se acumule.</p>
         </div>
       )}
     </div>
