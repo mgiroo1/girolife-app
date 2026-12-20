@@ -5,6 +5,7 @@ import { defaultBalanceAreas } from '../lib/balance.js';
 import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/categories.js';
 
 const KEY = 'lifeos:v1';
+export const STORAGE_KEY = KEY;
 export const APP_ID = 'life-os';
 export const SCHEMA_VERSION = 3; // 3 = Fase 3 (Gym + Notas). Las copias antiguas (1, 2) se leen igual.
 
@@ -102,11 +103,23 @@ export function loadState() {
   }
 }
 
+// Si lo guardado ya es idéntico no se reescribe: así varias ventanas (PC) no entran en bucle.
 export function saveState(state) {
   try {
-    localStorage.setItem(KEY, JSON.stringify(state));
+    const raw = JSON.stringify(state);
+    if (localStorage.getItem(KEY) === raw) return;
+    localStorage.setItem(KEY, raw);
   } catch (e) {
     console.error('No se pudo guardar', e);
+  }
+}
+
+// Convierte el texto guardado (p. ej. el que llega por el evento 'storage') en estado normalizado
+export function parseStored(raw) {
+  try {
+    return raw ? normalize(JSON.parse(raw)) : null;
+  } catch {
+    return null;
   }
 }
 

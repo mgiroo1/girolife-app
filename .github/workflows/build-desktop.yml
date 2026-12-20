@@ -1,0 +1,71 @@
+name: Build PC (Windows)
+
+# Cada push a main: si la versión de desktop/package.json es NUEVA, compila el programa de PC,
+# crea la release (tag pc-vX.Y.Z) y adjunta GiroLife-PC-X.Y.Z-setup.exe.
+# Si esa versión ya está publicada no hace nada (sube "version" en desktop/package.json).
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-desktop:
+    runs-on: windows-latest
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Calcular versión
+        id: v
+        run: |
+          V="$(node -p "require('./desktop/package.json').version")"
+          TAG="pc-v${V}"
+          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::La versión ${TAG} ya está publicada. Sube 'version' en desktop/package.json para generar un instalador nuevo."
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+          echo "version=${V}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+
+      - name: Node 20
+        if: steps.v.outputs.new == 'true'
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Instalar dependencias de la interfaz
+        if: steps.v.outputs.new == 'true'
+        run: npm install
+
+      - name: Compilar la interfaz de PC
+        if: steps.v.outputs.new == 'true'
+        run: npx vite build --config vite.desktop.config.js
+
+      - name: Instalar Electron
+        if: steps.v.outputs.new == 'true'
+        working-directory: desktop
+        run: npm install
+
+      - name: Crear el instalador
+        if: steps.v.outputs.new == 'true'
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+        run: npx electron-builder --win --publish never
+
+      - name: Crear release con el instalador
+        if: steps.v.outputs.new == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.v.outputs.tag }}
+          target_commitish: ${{ github.sha }}
+          name: GiroLife PC ${{ steps.v.outputs.version }}
+          generate_release_notes: true
+          files: desktop/release/GiroLife-PC-${{ steps.v.outputs.version }}-setup.exe

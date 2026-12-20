@@ -4,7 +4,7 @@ import { stampToDate } from '../lib/fixed.js';
 import { isDayCheck } from '../lib/mood.js';
 import { blankSets, isGymHabit, sessionFromActive } from '../lib/gym.js';
 import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
-import { emptyState, loadState, saveState, uid } from '../services/storage.js';
+import { STORAGE_KEY, emptyState, loadState, parseStored, saveState, uid } from '../services/storage.js';
 import { addDays, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
 import { seedData } from '../lib/seed.js';
 
@@ -491,6 +491,18 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  // Varias ventanas (versión PC: ventana principal + widgets) comparten los datos:
+  // cuando otra ventana guarda, esta recarga el estado.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key !== STORAGE_KEY || !e.newValue) return;
+      const next = parseStored(e.newValue);
+      if (next) dispatch({ type: 'REPLACE', state: next });
+    };
+    window.addEventListener('storage', onStorage);
+    return () => window.removeEventListener('storage', onStorage);
+  }, []);
 
   const actions = useMemo(
     () => ({

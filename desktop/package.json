@@ -1,0 +1,33 @@
+{
+  "name": "girolife-pc",
+  "productName": "GiroLife",
+  "version": "0.1.0",
+  "description": "GiroLife para Windows",
+  "author": "mgiroo1",
+  "main": "main.cjs",
+  "private": true,
+  "devDependencies": {
+    "electron": "^33.2.1",
+    "electron-builder": "^25.1.8"
+  },
+  "build": {
+    "appId": "com.girolife.pc",
+    "productName": "GiroLife",
+    "directories": { "output": "release" },
+    "files": ["main.cjs", "preload.cjs", "package.json"],
+    "extraResources": [
+      { "from": "../dist-desktop", "to": "web" },
+      { "from": "../build/icon.png", "to": "icon.png" }
+    ],
+    "win": {
+      "target": [{ "target": "nsis", "arch": ["x64"] }],
+      "icon": "../build/icon.png"
+    },
+    "nsis": {
+      "oneClick": true,
+      "perMachine": false,
+      "artifactName": "GiroLife-PC-${version}-setup.exe",
+      "shortcutName": "GiroLife"
+    }
+  }
+}
