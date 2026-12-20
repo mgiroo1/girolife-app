@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ArrowUpDown, ChevronRight, GraduationCap, Plus } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
@@ -7,6 +7,65 @@ import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
 import ReorderList from '../components/ReorderList.jsx';
 import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
+import { Card } from '../components/ui.jsx';
+import { fmtDay } from '../lib/dates.js';
+
+const KIND = { exam: 'Examen', lab: 'Lab', assignment: 'Entrega' };
+
+// Resumen de los próximos 60 días: cuántos exámenes, entregas y labs vienen y cuándo.
+function UniOverview({ subjects, exams, assignments, labs, now }) {
+  const list = useMemo(() => upcomingUni(subjects, exams, assignments, now, 60, labs, 60), [subjects, exams, assignments, labs, now]);
+  const count = (k) => list.filter((x) => x.kind === k).length;
+  const stats = [
+    { k: 'exam', l: 'Exámenes' },
+    { k: 'assignment', l: 'Entregas' },
+    { k: 'lab', l: 'Labs' },
+  ];
+  return (
+    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 mt-1">
+      <Card className="xl:col-span-1 space-y-3">
+        <h2 className="text-[11px] uppercase tracking-wider text-muted">Próximos 60 días</h2>
+        <div className="grid grid-cols-3 gap-2 text-center">
+          {stats.map(({ k, l }) => (
+            <div key={k} className="rounded-xl bg-raised py-3">
+              <p className="text-2xl font-bold tabular-nums text-red-500">{count(k)}</p>
+              <p className="text-xs text-muted">{l}</p>
+            </div>
+          ))}
+        </div>
+        <p className="text-xs text-muted">
+          {subjects.length} {subjects.length === 1 ? 'asignatura' : 'asignaturas'} · exámenes sin nota, entregas sin entregar y labs sin hacer.
+        </p>
+      </Card>
+      <Card className="xl:col-span-2">
+        <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Calendario de avisos</h2>
+        {list.length ? (
+          <ul className="divide-y divide-line">
+            {list.map((x) => {
+              const p = subjectPalette(x.subject || {});
+              const c = countdown(x.at, now);
+              return (
+                <li key={x.key} className="flex items-center gap-3 py-2 text-sm">
+                  <span className="w-[96px] shrink-0 text-xs text-muted capitalize">{fmtDay(new Date(x.at), { weekday: 'short', day: 'numeric', month: 'short' })}</span>
+                  {x.subject && <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>}
+                  <span className="flex-1 min-w-0 truncate">
+                    <span className="text-muted">{KIND[x.kind]} · </span>
+                    {x.name}
+                  </span>
+                  <span className={`text-xs whitespace-nowrap ${x.overdue || c === 'hoy' || c === 'mañana' ? 'text-red-500 font-semibold' : 'text-muted'}`}>
+                    {x.overdue ? 'vencida' : c}
+                  </span>
+                </li>
+              );
+            })}
+          </ul>
+        ) : (
+          <p className="text-sm text-muted">Nada pendiente en los próximos 60 días.</p>
+        )}
+      </Card>
+    </div>
+  );
+}
 
 export default function UniPage() {
   const { subjects, exams, assignments, labs, topics, actions } = useStore();
@@ -101,6 +160,10 @@ export default function UniPage() {
           <p className="text-sm text-muted">Crea la primera con «Asignatura» y empieza a controlar tus notas.</p>
         </div>
       ) : null}
+
+      {!sorting && subjects.length > 0 && (
+        <UniOverview subjects={subjects} exams={exams} assignments={assignments} labs={labs} now={now} />
+      )}
 
       {editor && (
         <SubjectEditor key={editor.key} subject={editor.subject} onClose={() => setEditor(null)} />

@@ -139,7 +139,7 @@ function MonthGrid({ habit, month, now }) {
   const created = startOfDay(habit.createdAt);
   const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
   return (
-    <div className="grid grid-cols-7 gap-1">
+    <div className="grid grid-cols-7 gap-1 w-full max-w-md mx-auto">
       {WEEKDAY_LABELS.map((l) => (
         <div key={l} className="text-center text-[10px] text-muted">{l}</div>
       ))}

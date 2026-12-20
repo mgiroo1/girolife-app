@@ -188,8 +188,8 @@ export default function BalancePage() {
   const enough = areas.length >= 3;
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5">
-      <div className="flex items-center justify-between gap-2">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-5 xl:items-start">
+      <div className="flex items-center justify-between gap-2 xl:col-span-2">
         <h1 className="text-xl font-semibold">Balance</h1>
         <button
           onClick={() => setAreasOpen(true)}
@@ -199,7 +199,7 @@ export default function BalancePage() {
         </button>
       </div>
 
-      <Card className="space-y-4">
+      <Card className="space-y-4 xl:row-span-2">
         {enough ? <Radar areas={areas} current={current} previous={previous} /> : (
           <p className="text-sm text-muted py-10 text-center">Añade al menos 3 áreas para ver la telaraña.</p>
         )}

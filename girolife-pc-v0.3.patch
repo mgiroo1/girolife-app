@@ -1,0 +1,322 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 7c13a35..776a8b2 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.2.0",
++  "version": "0.3.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/ProgressChart.jsx b/src/components/ProgressChart.jsx
+index 73b703b..8b140ff 100644
+--- a/src/components/ProgressChart.jsx
++++ b/src/components/ProgressChart.jsx
+@@ -1,54 +1,82 @@
+-// Gráfica limpia del peso máximo por sesión: línea roja sobre rejilla tenue.
++// Gráfica limpia del peso máximo por sesión: línea sobre rejilla tenue.
++// Eje Y con números enteros «redondos»; eje X con el primer día de cada mes (y el inicio/fin si caben).
+ const W = 340;
+ const H = 190;
+-const PAD = { l: 36, r: 12, t: 14, b: 26 };
+-const fmtShort = (stamp) => {
+-  const [, m, d] = stamp.split('-');
+-  return `${Number(d)}/${Number(m)}`;
++const PAD = { l: 36, r: 14, t: 14, b: 28 };
++const MONTHS = ['ene', 'feb', 'mar', 'abr', 'may', 'jun', 'jul', 'ago', 'sep', 'oct', 'nov', 'dic'];
++const parse = (stamp) => {
++  const [y, m, d] = stamp.split('-').map(Number);
++  return new Date(y, m - 1, d);
+ };
++const label = (d) => `${d.getDate()} ${MONTHS[d.getMonth()]}`;
++const STEPS = [1, 2, 5, 10, 20, 25, 50, 100];
++
++// Marcas del eje Y: enteros con un paso «bonito», entre 3 y 6 marcas
++function niceTicks(min, max) {
++  const span = Math.max(max - min, 1);
++  const step = STEPS.find((s) => span / s <= 5) || 100;
++  const lo = Math.max(0, Math.floor(min / step) * step);
++  let hi = Math.ceil(max / step) * step;
++  if (hi === lo) hi = lo + step;
++  const ticks = [];
++  for (let v = lo; v <= hi + 1e-9; v += step) ticks.push(v);
++  return { ticks, lo, hi };
++}
+ 
+ export default function ProgressChart({ points }) {
+   if (!points.length) return null;
+   const kgs = points.map((p) => p.kg);
+-  let lo = Math.min(...kgs);
+-  let hi = Math.max(...kgs);
+-  if (hi === lo) {
+-    lo = Math.max(0, lo - 5);
+-    hi += 5;
+-  }
+-  const pad = (hi - lo) * 0.1;
+-  lo = Math.max(0, lo - pad);
+-  hi += pad;
++  const { ticks, lo, hi } = niceTicks(Math.min(...kgs), Math.max(...kgs));
+   const iw = W - PAD.l - PAD.r;
+   const ih = H - PAD.t - PAD.b;
+-  const x = (i) => PAD.l + (points.length === 1 ? iw / 2 : (i / (points.length - 1)) * iw);
++  const t0 = parse(points[0].date).getTime();
++  const t1 = parse(points[points.length - 1].date).getTime();
++  const single = points.length === 1 || t1 === t0;
++  const x = (t) => PAD.l + (single ? iw / 2 : ((t - t0) / (t1 - t0)) * iw);
++  const px = (p) => x(parse(p.date).getTime());
+   const y = (v) => PAD.t + ih - ((v - lo) / (hi - lo)) * ih;
+-  const ticks = [lo, (lo + hi) / 2, hi];
+-  const line = points.map((p, i) => `${x(i).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
++  const line = points.map((p) => `${px(p).toFixed(1)},${y(p.kg).toFixed(1)}`).join(' ');
++
++  // Etiquetas del eje X: primero de cada mes dentro del rango + inicio y fin si no se pisan
++  const months = [];
++  if (!single) {
++    const d = parse(points[0].date);
++    for (let c = new Date(d.getFullYear(), d.getMonth() + 1, 1); c.getTime() <= t1; c = new Date(c.getFullYear(), c.getMonth() + 1, 1)) {
++      months.push(c);
++    }
++  }
++  const labels = [];
++  const fits = (xx) => labels.every((l) => Math.abs(l.x - xx) >= 40);
++  for (const m of months) labels.push({ x: x(m.getTime()), text: label(m), grid: true });
++  const first = { x: x(t0), text: label(parse(points[0].date)) };
++  const last = { x: x(t1), text: label(parse(points[points.length - 1].date)) };
++  if (fits(first.x)) labels.push(first);
++  if (!single && fits(last.x)) labels.push(last);
++
+   return (
+-    <svg viewBox={`0 0 ${W} ${H}`} className="w-full" role="img" aria-label="Evolución del peso máximo">
+-      {ticks.map((t, i) => (
+-        <g key={i}>
++    <svg viewBox={`0 0 ${W} ${H}`} className="w-full max-w-3xl mx-auto" role="img" aria-label="Evolución del peso máximo">
++      {ticks.map((t) => (
++        <g key={t}>
+           <line x1={PAD.l} x2={W - PAD.r} y1={y(t)} y2={y(t)} stroke="rgb(var(--c-line))" strokeWidth="1" />
+           <text x={PAD.l - 6} y={y(t)} textAnchor="end" dominantBaseline="middle" fontSize="10" fill="rgb(var(--c-muted))">
+-            {Math.round(t * 10) / 10}
++            {t}
++          </text>
++        </g>
++      ))}
++      {labels.map((l, i) => (
++        <g key={i}>
++          {l.grid && <line x1={l.x} x2={l.x} y1={PAD.t} y2={PAD.t + ih} stroke="rgb(var(--c-line))" strokeWidth="1" strokeDasharray="2 3" />}
++          <text x={l.x} y={H - 8} textAnchor="middle" fontSize="10" fill="rgb(var(--c-muted))">
++            {l.text}
+           </text>
+         </g>
+       ))}
+       {points.length > 1 && (
+         <polyline points={line} fill="none" stroke="rgb(239 68 68)" strokeWidth="2.25" strokeLinejoin="round" strokeLinecap="round" />
+       )}
+-      {points.map((p, i) => (
+-        <circle key={p.date} cx={x(i)} cy={y(p.kg)} r="3.5" fill="rgb(239 68 68)" />
++      {points.map((p) => (
++        <circle key={p.date} cx={px(p)} cy={y(p.kg)} r="3.5" fill="rgb(239 68 68)" />
+       ))}
+-      <text x={x(0)} y={H - 8} textAnchor={points.length === 1 ? 'middle' : 'start'} fontSize="10" fill="rgb(var(--c-muted))">
+-        {fmtShort(points[0].date)}
+-      </text>
+-      {points.length > 1 && (
+-        <text x={x(points.length - 1)} y={H - 8} textAnchor="end" fontSize="10" fill="rgb(var(--c-muted))">
+-          {fmtShort(points[points.length - 1].date)}
+-        </text>
+-      )}
+     </svg>
+   );
+ }
+diff --git a/src/desktop/desktop.css b/src/desktop/desktop.css
+index bead7d6..d3a0440 100644
+--- a/src/desktop/desktop.css
++++ b/src/desktop/desktop.css
+@@ -64,3 +64,8 @@ html.widget, html.widget body, html.widget #root { background: #050403 !importan
+ @media (prefers-reduced-motion: reduce) {
+   .view-in, .pop-in, .pulse-dot, .stagger > * { animation: none; }
+ }
++
++/* Gráficas SVG: el rojo fijo del código pasa a naranja en la versión PC */
++svg [stroke="rgb(239 68 68)"] { stroke: rgb(249 115 22); }
++svg [fill="rgb(239 68 68)"] { fill: rgb(249 115 22); }
++svg [fill="rgb(220 38 38 / 0.30)"] { fill: rgb(249 115 22 / 0.28); }
+diff --git a/src/pages/BalancePage.jsx b/src/pages/BalancePage.jsx
+index 5745564..c5bcc91 100644
+--- a/src/pages/BalancePage.jsx
++++ b/src/pages/BalancePage.jsx
+@@ -188,8 +188,8 @@ export default function BalancePage() {
+   const enough = areas.length >= 3;
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5">
+-      <div className="flex items-center justify-between gap-2">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-5 xl:items-start">
++      <div className="flex items-center justify-between gap-2 xl:col-span-2">
+         <h1 className="text-xl font-semibold">Balance</h1>
+         <button
+           onClick={() => setAreasOpen(true)}
+@@ -199,7 +199,7 @@ export default function BalancePage() {
+         </button>
+       </div>
+ 
+-      <Card className="space-y-4">
++      <Card className="space-y-4 xl:row-span-2">
+         {enough ? <Radar areas={areas} current={current} previous={previous} /> : (
+           <p className="text-sm text-muted py-10 text-center">Añade al menos 3 áreas para ver la telaraña.</p>
+         )}
+diff --git a/src/pages/GymPage.jsx b/src/pages/GymPage.jsx
+index 75a70aa..9ada6f4 100644
+--- a/src/pages/GymPage.jsx
++++ b/src/pages/GymPage.jsx
+@@ -94,14 +94,21 @@ function Routines() {
+       {gymRoutines.length === 0 && (
+         <p className="text-sm text-muted text-center py-6">Crea tus plantillas (Pierna, Empuje, Tirón…) y empieza a registrar.</p>
+       )}
++      <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
+       {gymRoutines.map((r) => (
+-        <Card key={r.id} className="space-y-3">
++        <Card key={r.id} className="space-y-3 flex flex-col">
+           <div className="flex items-start gap-2">
+             <div className="flex-1 min-w-0">
+               <p className="font-semibold">{r.name}</p>
+-              <p className="text-xs text-muted truncate">
+-                {r.exercises.length} ejercicios · {r.exercises.map((e) => e.name).join(', ')}
+-              </p>
++              <p className="text-xs text-muted">{r.exercises.length} ejercicios</p>
++              <ul className="mt-1.5 text-xs text-muted space-y-0.5">
++                {r.exercises.slice(0, 5).map((e) => (
++                  <li key={e.id || e.name} className="truncate">
++                    · {e.name} <span className="opacity-60">{e.sets}×</span>
++                  </li>
++                ))}
++                {r.exercises.length > 5 && <li className="opacity-60">+ {r.exercises.length - 5} más</li>}
++              </ul>
+             </div>
+             <button onClick={() => setEditor({ routine: r })} aria-label={`Editar ${r.name}`} className="p-1.5 rounded-lg text-muted hover:text-ink">
+               <Pencil size={16} />
+@@ -109,12 +116,13 @@ function Routines() {
+           </div>
+           <button
+             onClick={() => actions.startWorkout(r.id)}
+-            className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
++            className="w-full mt-auto rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
+           >
+             <Play size={16} /> Empezar rutina
+           </button>
+         </Card>
+       ))}
++      </div>
+       {editor && <RoutineEditor key={editor.routine?.id || 'new'} routine={editor.routine} onClose={() => setEditor(null)} />}
+     </div>
+   );
+@@ -126,7 +134,7 @@ function History() {
+   const list = [...gymSessions].sort((a, b) => b.date.localeCompare(a.date));
+   if (!list.length) return <p className="text-sm text-muted text-center py-8">Aún no hay entrenos guardados.</p>;
+   return (
+-    <div className="space-y-2">
++    <div className="space-y-2 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-2">
+       {list.map((s) => {
+         const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
+         return (
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index fa4ce3e..88f06b0 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -139,7 +139,7 @@ function MonthGrid({ habit, month, now }) {
+   const created = startOfDay(habit.createdAt);
+   const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
+   return (
+-    <div className="grid grid-cols-7 gap-1">
++    <div className="grid grid-cols-7 gap-1 w-full max-w-md mx-auto">
+       {WEEKDAY_LABELS.map((l) => (
+         <div key={l} className="text-center text-[10px] text-muted">{l}</div>
+       ))}
+diff --git a/src/pages/UniPage.jsx b/src/pages/UniPage.jsx
+index f823de0..b4aa98c 100644
+--- a/src/pages/UniPage.jsx
++++ b/src/pages/UniPage.jsx
+@@ -1,4 +1,4 @@
+-import { useState } from 'react';
++import { useMemo, useState } from 'react';
+ import { ArrowUpDown, ChevronRight, GraduationCap, Plus } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+@@ -7,6 +7,65 @@ import GradeSummary from '../components/GradeSummary.jsx';
+ import SubjectView from '../components/SubjectView.jsx';
+ import ReorderList from '../components/ReorderList.jsx';
+ import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
++import { Card } from '../components/ui.jsx';
++import { fmtDay } from '../lib/dates.js';
++
++const KIND = { exam: 'Examen', lab: 'Lab', assignment: 'Entrega' };
++
++// Resumen de los próximos 60 días: cuántos exámenes, entregas y labs vienen y cuándo.
++function UniOverview({ subjects, exams, assignments, labs, now }) {
++  const list = useMemo(() => upcomingUni(subjects, exams, assignments, now, 60, labs, 60), [subjects, exams, assignments, labs, now]);
++  const count = (k) => list.filter((x) => x.kind === k).length;
++  const stats = [
++    { k: 'exam', l: 'Exámenes' },
++    { k: 'assignment', l: 'Entregas' },
++    { k: 'lab', l: 'Labs' },
++  ];
++  return (
++    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 mt-1">
++      <Card className="xl:col-span-1 space-y-3">
++        <h2 className="text-[11px] uppercase tracking-wider text-muted">Próximos 60 días</h2>
++        <div className="grid grid-cols-3 gap-2 text-center">
++          {stats.map(({ k, l }) => (
++            <div key={k} className="rounded-xl bg-raised py-3">
++              <p className="text-2xl font-bold tabular-nums text-red-500">{count(k)}</p>
++              <p className="text-xs text-muted">{l}</p>
++            </div>
++          ))}
++        </div>
++        <p className="text-xs text-muted">
++          {subjects.length} {subjects.length === 1 ? 'asignatura' : 'asignaturas'} · exámenes sin nota, entregas sin entregar y labs sin hacer.
++        </p>
++      </Card>
++      <Card className="xl:col-span-2">
++        <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Calendario de avisos</h2>
++        {list.length ? (
++          <ul className="divide-y divide-line">
++            {list.map((x) => {
++              const p = subjectPalette(x.subject || {});
++              const c = countdown(x.at, now);
++              return (
++                <li key={x.key} className="flex items-center gap-3 py-2 text-sm">
++                  <span className="w-[96px] shrink-0 text-xs text-muted capitalize">{fmtDay(new Date(x.at), { weekday: 'short', day: 'numeric', month: 'short' })}</span>
++                  {x.subject && <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>}
++                  <span className="flex-1 min-w-0 truncate">
++                    <span className="text-muted">{KIND[x.kind]} · </span>
++                    {x.name}
++                  </span>
++                  <span className={`text-xs whitespace-nowrap ${x.overdue || c === 'hoy' || c === 'mañana' ? 'text-red-500 font-semibold' : 'text-muted'}`}>
++                    {x.overdue ? 'vencida' : c}
++                  </span>
++                </li>
++              );
++            })}
++          </ul>
++        ) : (
++          <p className="text-sm text-muted">Nada pendiente en los próximos 60 días.</p>
++        )}
++      </Card>
++    </div>
++  );
++}
+ 
+ export default function UniPage() {
+   const { subjects, exams, assignments, labs, topics, actions } = useStore();
+@@ -102,6 +161,10 @@ export default function UniPage() {
+         </div>
+       ) : null}
+ 
++      {!sorting && subjects.length > 0 && (
++        <UniOverview subjects={subjects} exams={exams} assignments={assignments} labs={labs} now={now} />
++      )}
++
+       {editor && (
+         <SubjectEditor key={editor.key} subject={editor.subject} onClose={() => setEditor(null)} />
+       )}

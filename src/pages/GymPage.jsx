@@ -94,14 +94,21 @@ function Routines() {
       {gymRoutines.length === 0 && (
         <p className="text-sm text-muted text-center py-6">Crea tus plantillas (Pierna, Empuje, Tirón…) y empieza a registrar.</p>
       )}
+      <div className="grid grid-cols-1 xl:grid-cols-2 2xl:grid-cols-3 gap-3">
       {gymRoutines.map((r) => (
-        <Card key={r.id} className="space-y-3">
+        <Card key={r.id} className="space-y-3 flex flex-col">
           <div className="flex items-start gap-2">
             <div className="flex-1 min-w-0">
               <p className="font-semibold">{r.name}</p>
-              <p className="text-xs text-muted truncate">
-                {r.exercises.length} ejercicios · {r.exercises.map((e) => e.name).join(', ')}
-              </p>
+              <p className="text-xs text-muted">{r.exercises.length} ejercicios</p>
+              <ul className="mt-1.5 text-xs text-muted space-y-0.5">
+                {r.exercises.slice(0, 5).map((e) => (
+                  <li key={e.id || e.name} className="truncate">
+                    · {e.name} <span className="opacity-60">{e.sets}×</span>
+                  </li>
+                ))}
+                {r.exercises.length > 5 && <li className="opacity-60">+ {r.exercises.length - 5} más</li>}
+              </ul>
             </div>
             <button onClick={() => setEditor({ routine: r })} aria-label={`Editar ${r.name}`} className="p-1.5 rounded-lg text-muted hover:text-ink">
               <Pencil size={16} />
@@ -109,12 +116,13 @@ function Routines() {
           </div>
           <button
             onClick={() => actions.startWorkout(r.id)}
-            className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
+            className="w-full mt-auto rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
           >
             <Play size={16} /> Empezar rutina
           </button>
         </Card>
       ))}
+      </div>
       {editor && <RoutineEditor key={editor.routine?.id || 'new'} routine={editor.routine} onClose={() => setEditor(null)} />}
     </div>
   );
@@ -126,7 +134,7 @@ function History() {
   const list = [...gymSessions].sort((a, b) => b.date.localeCompare(a.date));
   if (!list.length) return <p className="text-sm text-muted text-center py-8">Aún no hay entrenos guardados.</p>;
   return (
-    <div className="space-y-2">
+    <div className="space-y-2 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-2">
       {list.map((s) => {
         const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
         return (

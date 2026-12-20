@@ -64,3 +64,8 @@ html.widget, html.widget body, html.widget #root { background: #050403 !importan
 @media (prefers-reduced-motion: reduce) {
   .view-in, .pop-in, .pulse-dot, .stagger > * { animation: none; }
 }
+
+/* Gráficas SVG: el rojo fijo del código pasa a naranja en la versión PC */
+svg [stroke="rgb(239 68 68)"] { stroke: rgb(249 115 22); }
+svg [fill="rgb(239 68 68)"] { fill: rgb(249 115 22); }
+svg [fill="rgb(220 38 38 / 0.30)"] { fill: rgb(249 115 22 / 0.28); }
