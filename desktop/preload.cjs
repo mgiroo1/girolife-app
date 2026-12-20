@@ -3,7 +3,8 @@ const { contextBridge, ipcRenderer } = require('electron');
 // Puente mínimo y explícito entre la interfaz y el programa (la interfaz no tiene acceso a Node).
 contextBridge.exposeInMainWorld('giroDesktop', {
   isDesktop: true,
-  widgetSetExpanded: (id, expanded) => ipcRenderer.invoke('widget:expand', id, !!expanded),
+  panelOpen: (id) => ipcRenderer.invoke('panel:open', id),
+  panelClose: (id) => ipcRenderer.invoke('panel:close', id),
   widgetHide: (id) => ipcRenderer.invoke('widget:hide', id),
   openMain: (tab) => ipcRenderer.invoke('app:openMain', tab || null),
   getPrefs: () => ipcRenderer.invoke('prefs:get'),

@@ -10,8 +10,8 @@ const PAGE = path.join(WEB, 'desktop.html');
 
 // Tamaños de cada widget: plegado (pequeño) y desplegado (mini ventana con la sección completa)
 const WIDGETS = {
-  calendar: { label: 'Widget · Calendario de hoy', small: [320, 190], big: [560, 660] },
-  habits: { label: 'Widget · Hábitos', small: [260, 170], big: [400, 580] },
+  calendar: { label: 'Widget · Calendario de hoy', small: [320, 190], big: [780, 720] },
+  habits: { label: 'Widget · Hábitos', small: [260, 170], big: [560, 720] },
 };
 
 const DEFAULT_PREFS = {
@@ -115,10 +115,11 @@ function clampToScreen(b) {
   return { ...b, x, y };
 }
 
-function sizeOf(id, expanded) {
+// Tamaño recordado: del widget (small) o de su ventana central (big)
+function sizeOf(id, big) {
   const def = WIDGETS[id];
-  const saved = prefs.widgets[id][expanded ? 'big' : 'small'];
-  const base = expanded ? def.big : def.small;
+  const saved = prefs.widgets[id][big ? 'big' : 'small'];
+  const base = big ? def.big : def.small;
   return saved && saved[0] >= 180 && saved[1] >= 120 ? saved : base;
 }
 
@@ -147,11 +148,10 @@ function openWidget(id) {
     title: def.label,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
   });
-  win.__expanded = false;
   win.loadFile(PAGE, { hash: `/widget/${id}` });
   win.once('ready-to-show', () => win.showInactive());
   win.on('moved', () => {
-    if (win.isDestroyed() || win.__animating) return;
+    if (win.isDestroyed()) return;
     const b = win.getBounds();
     prefs.widgets[id].x = b.x;
     prefs.widgets[id].y = b.y;
@@ -159,9 +159,9 @@ function openWidget(id) {
   });
   // Tamaño elegido por el usuario: se recuerda por separado para plegado y desplegado
   win.on('resized', () => {
-    if (win.isDestroyed() || win.__animating) return;
+    if (win.isDestroyed()) return;
     const b = win.getBounds();
-    prefs.widgets[id][win.__expanded ? 'big' : 'small'] = [b.width, b.height];
+    prefs.widgets[id].small = [b.width, b.height];
     prefs.widgets[id].x = b.x;
     prefs.widgets[id].y = b.y;
     savePrefs();
@@ -172,6 +172,7 @@ function openWidget(id) {
   widgetWins[id] = win;
 }
 function closeWidget(id) {
+  if (typeof closePanel === 'function') closePanel(id);
   const w = widgetWins[id];
   if (w && !w.isDestroyed()) w.destroy();
   delete widgetWins[id];
@@ -186,48 +187,75 @@ function setWidgetEnabled(id, enabled) {
   broadcastPrefs();
 }
 
-// Despliegue animado: la ventana crece (o se encoge) en pasos cortos manteniendo su esquina superior izquierda.
-function animateBounds(win, to, ms = 180) {
-  const from = win.getBounds();
-  const steps = 12;
-  let i = 0;
-  win.__animating = true;
-  const ease = (t) => 1 - Math.pow(1 - t, 3);
-  const timer = setInterval(() => {
-    i += 1;
-    if (win.isDestroyed()) return clearInterval(timer);
-    const t = ease(i / steps);
-    win.setBounds({
-      x: Math.round(from.x + (to.x - from.x) * t),
-      y: Math.round(from.y + (to.y - from.y) * t),
-      width: Math.round(from.width + (to.width - from.width) * t),
-      height: Math.round(from.height + (to.height - from.height) * t),
-    });
-    if (i >= steps) {
-      clearInterval(timer);
-      win.__animating = false;
-      const b = win.getBounds();
-      const id = Object.keys(widgetWins).find((k) => widgetWins[k] === win);
-      if (id) {
-        prefs.widgets[id].x = b.x;
-        prefs.widgets[id].y = b.y;
-        savePrefs();
-      }
-    }
-  }, Math.round(ms / steps));
+// ---------- Ventana central (panel) ----------
+// El widget no se mueve ni cambia de tamaño: al pulsarlo se abre esta ventana en el centro de la pantalla
+// donde está el widget. Se cierra al hacer clic fuera, con Esc o con su botón.
+const panelWins = {};
+const panelClosedAt = {};
+
+function openPanel(id) {
+  const def = WIDGETS[id];
+  if (!def) return;
+  const existing = panelWins[id];
+  if (existing && !existing.isDestroyed()) {
+    existing.focus();
+    return;
+  }
+  // Si acaba de cerrarse por perder el foco (el clic en el widget), el mismo clic cierra: no se reabre
+  if (Date.now() - (panelClosedAt[id] || 0) < 400) return;
+  const w = widgetWins[id];
+  const display = w && !w.isDestroyed() ? screen.getDisplayMatching(w.getBounds()) : screen.getPrimaryDisplay();
+  const wa = display.workArea;
+  const [pw, ph] = sizeOf(id, true);
+  const width = Math.min(pw, wa.width - 40);
+  const height = Math.min(ph, wa.height - 40);
+  const win = new BrowserWindow({
+    x: Math.round(wa.x + (wa.width - width) / 2),
+    y: Math.round(wa.y + (wa.height - height) / 2),
+    width,
+    height,
+    minWidth: 360,
+    minHeight: 320,
+    frame: false,
+    type: 'toolbar',
+    backgroundColor: '#050403',
+    resizable: true,
+    maximizable: false,
+    minimizable: false,
+    fullscreenable: false,
+    alwaysOnTop: true,
+    skipTaskbar: true,
+    show: false,
+    title: def.label,
+    webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
+  });
+  win.loadFile(PAGE, { hash: `/panel/${id}` });
+  win.once('ready-to-show', () => win.show());
+  win.on('resized', () => {
+    if (win.isDestroyed()) return;
+    const b = win.getBounds();
+    prefs.widgets[id].big = [b.width, b.height];
+    savePrefs();
+  });
+  win.on('blur', () => {
+    // Pequeña espera: si el foco pasa a un diálogo de la propia ventana no se cierra
+    setTimeout(() => {
+      if (!win.isDestroyed() && !win.isFocused() && !win.webContents.isDevToolsFocused()) win.close();
+    }, 120);
+  });
+  win.on('closed', () => {
+    panelClosedAt[id] = Date.now();
+    delete panelWins[id];
+  });
+  panelWins[id] = win;
+}
+function closePanel(id) {
+  const w = panelWins[id];
+  if (w && !w.isDestroyed()) w.close();
 }
 
-ipcMain.handle('widget:expand', (e, id, expanded) => {
-  const win = widgetWins[id];
-  const def = WIDGETS[id];
-  if (!win || win.isDestroyed() || !def) return;
-  const size = sizeOf(id, expanded);
-  const b = win.getBounds();
-  win.__expanded = expanded;
-  const target = clampToScreen({ x: b.x, y: b.y, width: size[0], height: size[1] });
-  if (expanded) win.focus();
-  animateBounds(win, target);
-});
+ipcMain.handle('panel:open', (e, id) => openPanel(id));
+ipcMain.handle('panel:close', (e, id) => closePanel(id));
 ipcMain.handle('widget:hide', (e, id) => setWidgetEnabled(id, false));
 ipcMain.handle('widget:set', (e, id, enabled) => setWidgetEnabled(id, enabled));
 ipcMain.handle('app:openMain', (e, tab) => openMain(tab));
