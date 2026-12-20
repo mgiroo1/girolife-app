@@ -21,7 +21,7 @@ export default function UniPage() {
   }
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Uni</h1>
         <div className="flex items-center gap-2">
@@ -59,7 +59,7 @@ export default function UniPage() {
       )}
 
       {!sorting && subjects.length ? (
-        <ul className="space-y-3">
+        <ul className="grid grid-cols-1 xl:grid-cols-2 gap-3">
           {subjects.map((s) => {
             const p = subjectPalette(s);
             const ex = exams.filter((x) => x.subjectId === s.id);

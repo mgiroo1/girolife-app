@@ -188,7 +188,7 @@ export default function BalancePage() {
   const enough = areas.length >= 3;
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold">Balance</h1>
         <button

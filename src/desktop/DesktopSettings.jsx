@@ -30,6 +30,12 @@ export default function DesktopSettings() {
             desc="Marca tus hábitos de hoy sin abrir el programa."
           />
           <Switch
+            checked={!!prefs.onTop}
+            onChange={(v) => api.setOnTop(v)}
+            label="Widgets siempre encima"
+            desc="Si lo desactivas, quedan detrás cuando abres otro programa. Se pueden arrastrar y cambiar de tamaño."
+          />
+          <Switch
             checked={!!prefs.autostart}
             onChange={(v) => api.setAutostart(v)}
             label="Iniciar con Windows"

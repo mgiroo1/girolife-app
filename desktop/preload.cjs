@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('giroDesktop', {
   openMain: (tab) => ipcRenderer.invoke('app:openMain', tab || null),
   getPrefs: () => ipcRenderer.invoke('prefs:get'),
   setWidget: (id, enabled) => ipcRenderer.invoke('widget:set', id, !!enabled),
+  setOnTop: (on) => ipcRenderer.invoke('app:ontop', !!on),
   setAutostart: (on) => ipcRenderer.invoke('app:autostart', !!on),
   onNavigate: (cb) => {
     const fn = (_e, tab) => cb(tab);

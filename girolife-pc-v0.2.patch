@@ -1,0 +1,562 @@
+diff --git a/desktop/main.cjs b/desktop/main.cjs
+index 78dc87f..996137a 100644
+--- a/desktop/main.cjs
++++ b/desktop/main.cjs
+@@ -17,9 +17,10 @@ const WIDGETS = {
+ const DEFAULT_PREFS = {
+   autostart: false,
+   widgets: {
+-    calendar: { enabled: true, x: null, y: null },
+-    habits: { enabled: true, x: null, y: null },
++    calendar: { enabled: true, x: null, y: null, small: null, big: null },
++    habits: { enabled: true, x: null, y: null, small: null, big: null },
+   },
++  onTop: false,
+ };
+ 
+ let prefs = DEFAULT_PREFS;
+@@ -34,6 +35,7 @@ function loadPrefs() {
+     const p = JSON.parse(fs.readFileSync(prefsFile(), 'utf8'));
+     prefs = {
+       autostart: !!p.autostart,
++      onTop: !!p.onTop,
+       widgets: {
+         calendar: { ...DEFAULT_PREFS.widgets.calendar, ...(p.widgets && p.widgets.calendar) },
+         habits: { ...DEFAULT_PREFS.widgets.habits, ...(p.widgets && p.widgets.habits) },
+@@ -113,23 +115,34 @@ function clampToScreen(b) {
+   return { ...b, x, y };
+ }
+ 
++function sizeOf(id, expanded) {
++  const def = WIDGETS[id];
++  const saved = prefs.widgets[id][expanded ? 'big' : 'small'];
++  const base = expanded ? def.big : def.small;
++  return saved && saved[0] >= 180 && saved[1] >= 120 ? saved : base;
++}
++
+ function openWidget(id) {
+   const def = WIDGETS[id];
+   if (!def || (widgetWins[id] && !widgetWins[id].isDestroyed())) return;
+   const p = prefs.widgets[id];
+-  const [w, h] = def.small;
++  const [w, h] = sizeOf(id, false);
+   const pos = p.x == null || p.y == null ? defaultPos(id, def.small) : { x: p.x, y: p.y };
+   const win = new BrowserWindow({
+     ...clampToScreen({ x: pos.x, y: pos.y, width: w, height: h }),
++    minWidth: 220,
++    minHeight: 140,
+     frame: false,
+-    transparent: true,
+-    resizable: false,
++    // 'toolbar' = ventana de herramientas: no sale en Alt+Tab ni en la barra de tareas
++    type: 'toolbar',
++    backgroundColor: '#050403',
++    resizable: true,
+     maximizable: false,
+     minimizable: false,
+     fullscreenable: false,
+-    alwaysOnTop: true,
++    alwaysOnTop: !!prefs.onTop,
+     skipTaskbar: true,
+-    hasShadow: false,
++    focusable: true,
+     show: false,
+     title: def.label,
+     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
+@@ -144,6 +157,15 @@ function openWidget(id) {
+     prefs.widgets[id].y = b.y;
+     savePrefs();
+   });
++  // Tamaño elegido por el usuario: se recuerda por separado para plegado y desplegado
++  win.on('resized', () => {
++    if (win.isDestroyed() || win.__animating) return;
++    const b = win.getBounds();
++    prefs.widgets[id][win.__expanded ? 'big' : 'small'] = [b.width, b.height];
++    prefs.widgets[id].x = b.x;
++    prefs.widgets[id].y = b.y;
++    savePrefs();
++  });
+   win.on('closed', () => {
+     delete widgetWins[id];
+   });
+@@ -199,7 +221,7 @@ ipcMain.handle('widget:expand', (e, id, expanded) => {
+   const win = widgetWins[id];
+   const def = WIDGETS[id];
+   if (!win || win.isDestroyed() || !def) return;
+-  const size = expanded ? def.big : def.small;
++  const size = sizeOf(id, expanded);
+   const b = win.getBounds();
+   win.__expanded = expanded;
+   const target = clampToScreen({ x: b.x, y: b.y, width: size[0], height: size[1] });
+@@ -210,8 +232,17 @@ ipcMain.handle('widget:hide', (e, id) => setWidgetEnabled(id, false));
+ ipcMain.handle('widget:set', (e, id, enabled) => setWidgetEnabled(id, enabled));
+ ipcMain.handle('app:openMain', (e, tab) => openMain(tab));
+ ipcMain.handle('prefs:get', () => prefs);
++ipcMain.handle('app:ontop', (e, on) => setOnTop(on));
+ ipcMain.handle('app:autostart', (e, on) => setAutostart(on));
+ 
++function setOnTop(on) {
++  prefs.onTop = on;
++  savePrefs();
++  for (const w of Object.values(widgetWins)) if (w && !w.isDestroyed()) w.setAlwaysOnTop(on);
++  buildTray();
++  broadcastPrefs();
++}
++
+ function setAutostart(on) {
+   prefs.autostart = on;
+   savePrefs();
+@@ -238,6 +269,7 @@ function buildTray() {
+       click: (mi) => setWidgetEnabled(id, mi.checked),
+     })),
+     { type: 'separator' },
++    { label: 'Widgets siempre encima', type: 'checkbox', checked: !!prefs.onTop, click: (mi) => setOnTop(mi.checked) },
+     { label: 'Iniciar con Windows', type: 'checkbox', checked: !!prefs.autostart, click: (mi) => setAutostart(mi.checked) },
+     { type: 'separator' },
+     {
+diff --git a/desktop/package.json b/desktop/package.json
+index 175fea6..7c13a35 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.1.0",
++  "version": "0.2.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/desktop/preload.cjs b/desktop/preload.cjs
+index daa9855..1df8d18 100644
+--- a/desktop/preload.cjs
++++ b/desktop/preload.cjs
+@@ -8,6 +8,7 @@ contextBridge.exposeInMainWorld('giroDesktop', {
+   openMain: (tab) => ipcRenderer.invoke('app:openMain', tab || null),
+   getPrefs: () => ipcRenderer.invoke('prefs:get'),
+   setWidget: (id, enabled) => ipcRenderer.invoke('widget:set', id, !!enabled),
++  setOnTop: (on) => ipcRenderer.invoke('app:ontop', !!on),
+   setAutostart: (on) => ipcRenderer.invoke('app:autostart', !!on),
+   onNavigate: (cb) => {
+     const fn = (_e, tab) => cb(tab);
+diff --git a/src/desktop/DesktopApp.jsx b/src/desktop/DesktopApp.jsx
+index 2ced58e..75ca9dc 100644
+--- a/src/desktop/DesktopApp.jsx
++++ b/src/desktop/DesktopApp.jsx
+@@ -4,7 +4,7 @@ import {
+   Compass,
+   Dumbbell,
+   GraduationCap,
+-  LayoutDashboard,
++  Home,
+   ListChecks,
+   Repeat,
+   Settings,
+@@ -12,7 +12,6 @@ import {
+ } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import TodayPage from '../pages/TodayPage.jsx';
+ import TasksPage from '../pages/TasksPage.jsx';
+ import UniPage from '../pages/UniPage.jsx';
+ import HabitsPage from '../pages/HabitsPage.jsx';
+@@ -20,13 +19,14 @@ import BalancePage from '../pages/BalancePage.jsx';
+ import GymPage from '../pages/GymPage.jsx';
+ import NotesPage from '../pages/NotesPage.jsx';
+ import SettingsPage from '../pages/SettingsPage.jsx';
+-import DayCloseModal from '../components/DayCloseModal.jsx';
++import TaskEditor from '../components/TaskEditor.jsx';
+ import CalendarPage from './CalendarPage.jsx';
++import HomePage from './HomePage.jsx';
+ import DesktopSettings from './DesktopSettings.jsx';
+ 
+ const ITEMS = [
++  { id: 'home', label: 'Home', icon: Home },
+   { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+-  { id: 'today', label: 'Hoy', icon: LayoutDashboard },
+   { id: 'uni', label: 'Uni', icon: GraduationCap },
+   { id: 'tasks', label: 'Tareas', icon: ListChecks },
+   { id: 'habits', label: 'Hábitos', icon: Repeat },
+@@ -39,8 +39,8 @@ const IDS = [...ITEMS.map((i) => i.id), 'settings'];
+ export default function DesktopApp({ initialTab }) {
+   const { tasks } = useStore();
+   const now = useNow(30000);
+-  const [tab, setTab] = useState(IDS.includes(initialTab) ? initialTab : 'calendar');
+-  const [closeOpen, setCloseOpen] = useState(false);
++  const [tab, setTab] = useState(IDS.includes(initialTab) ? initialTab : 'home');
++  const [editor, setEditor] = useState(null);
+ 
+   // Los widgets pueden pedir abrir una sección concreta
+   useEffect(() => {
+@@ -53,8 +53,8 @@ export default function DesktopApp({ initialTab }) {
+   const openUni = () => setTab('uni');
+ 
+   let page;
+-  if (tab === 'calendar') page = <CalendarPage onOpenUni={openUni} />;
+-  else if (tab === 'today') page = <TodayPage onCloseDay={() => setCloseOpen(true)} onOpenUni={openUni} />;
++  if (tab === 'home') page = <HomePage go={setTab} onEditTask={(t) => t && setEditor({ task: t, key: t.id })} />;
++  else if (tab === 'calendar') page = <CalendarPage onOpenUni={openUni} />;
+   else if (tab === 'tasks') page = <TasksPage />;
+   else if (tab === 'uni') page = <UniPage />;
+   else if (tab === 'habits') page = <HabitsPage />;
+@@ -69,7 +69,7 @@ export default function DesktopApp({ initialTab }) {
+       </>
+     );
+ 
+-  const scrolls = tab !== 'calendar';
++  const scrolls = tab !== 'calendar' && tab !== 'home';
+ 
+   return (
+     <div className="h-screen flex flex-col text-ink">
+@@ -123,7 +123,7 @@ export default function DesktopApp({ initialTab }) {
+           </div>
+         </main>
+       </div>
+-      <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
++      {editor && <TaskEditor key={editor.key} task={editor.task} initialStart={null} onClose={() => setEditor(null)} />}
+     </div>
+   );
+ }
+diff --git a/src/desktop/DesktopSettings.jsx b/src/desktop/DesktopSettings.jsx
+index 9493842..4a6929d 100644
+--- a/src/desktop/DesktopSettings.jsx
++++ b/src/desktop/DesktopSettings.jsx
+@@ -29,6 +29,12 @@ export default function DesktopSettings() {
+             label="Widget · Hábitos"
+             desc="Marca tus hábitos de hoy sin abrir el programa."
+           />
++          <Switch
++            checked={!!prefs.onTop}
++            onChange={(v) => api.setOnTop(v)}
++            label="Widgets siempre encima"
++            desc="Si lo desactivas, quedan detrás cuando abres otro programa. Se pueden arrastrar y cambiar de tamaño."
++          />
+           <Switch
+             checked={!!prefs.autostart}
+             onChange={(v) => api.setAutostart(v)}
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+new file mode 100644
+index 0000000..ca4c549
+--- /dev/null
++++ b/src/desktop/HomePage.jsx
+@@ -0,0 +1,196 @@
++import { useMemo } from 'react';
++import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, StickyNote, CalendarDays } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
++import { dueOnDay } from '../lib/selectors.js';
++import { isDone, isDue } from '../lib/habits.js';
++import { countdown, upcomingUni } from '../lib/uni.js';
++import { PALETTE } from '../lib/categories.js';
++import { daysSince, MAX_SCORE } from '../lib/balance.js';
++import { AgendaList, HabitChecks } from './Parts.jsx';
++import { todayItems } from './today.js';
++
++// Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
++function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
++  return (
++    <section className={`rounded-2xl border border-line bg-surface p-4 flex flex-col min-h-0 ${className}`}>
++      <button onClick={onOpen} className="group flex items-center gap-2 mb-2 text-left">
++        <Icon size={14} className="text-red-500" />
++        <span className="text-[11px] uppercase tracking-widest text-muted flex-1 group-hover:text-ink transition-colors">{title}</span>
++        <ChevronRight size={15} className="text-muted group-hover:text-red-500 group-hover:translate-x-0.5 transition-all" />
++      </button>
++      <div className="flex-1 min-h-0 overflow-hidden">{children}</div>
++    </section>
++  );
++}
++
++const Big = ({ children, sub }) => (
++  <div className="flex items-baseline gap-2">
++    <span className="text-3xl font-semibold tabular-nums leading-none">{children}</span>
++    {sub && <span className="text-sm text-muted">{sub}</span>}
++  </div>
++);
++
++export default function HomePage({ go, onEditTask }) {
++  const s = useStore();
++  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, notes, balanceLog, balanceAreas } = s;
++  const now = useNow(30000);
++  const day = startOfDay(now);
++
++  const items = useMemo(() => todayItems(s, day), [s.fixed, s.subjects, s.exams, s.labs, s.tasks, s.categories, day.getTime()]);
++  const dueList = useMemo(() => dueOnDay(tasks, day), [tasks, day.getTime()]);
++  const uni = useMemo(() => upcomingUni(subjects, exams, assignments, now, 7, labs).slice(0, 4), [subjects, exams, assignments, labs, now]);
++
++  const inbox = tasks.filter((t) => t.status === 'inbox').length;
++  const pending = tasks.filter((t) => t.status === 'todo' || t.status === 'inbox').length;
++  const topTodos = tasks.filter((t) => t.status === 'todo').slice(0, 4);
++
++  const stamp = localDateStamp(now);
++  const dueHabits = habits.filter((h) => isDue(h, now));
++  const doneHabits = dueHabits.filter((h) => isDone(habitLog, h.id, stamp)).length;
++
++  const lastSession = [...gymSessions].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
++  const lastBalance = balanceLog[balanceLog.length - 1];
++  const balAvg =
++    lastBalance && balanceAreas.length
++      ? balanceAreas.reduce((a, ar) => a + (Number(lastBalance.scores[ar.id]) || 0), 0) / balanceAreas.length
++      : null;
++  const lastNote = notes[0];
++
++  // Semana: nº de cosas por día
++  const week = Array.from({ length: 7 }, (_, i) => {
++    const d = addDays(day, i);
++    return { d, n: todayItems(s, d).length };
++  });
++
++  const hour = now.getHours();
++  const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
++
++  return (
++    <div className="h-full overflow-y-auto p-5">
++      <div className="flex items-end justify-between mb-4 pop-in">
++        <div>
++          <h1 className="text-2xl font-semibold">{greet}</h1>
++          <p className="text-sm text-red-500 capitalize">{fmtDay(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
++        </div>
++        <div className="text-5xl font-semibold tabular-nums tracking-tight">
++          {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
++        </div>
++      </div>
++
++      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 auto-rows-[minmax(190px,auto)]">
++        <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')} className="xl:row-span-2">
++          <AgendaList items={items} now={now} limit={6} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
++          {dueList.length > 0 && (
++            <p className="mt-2 text-xs text-muted">
++              + {dueList.length} {dueList.length === 1 ? 'tarea' : 'tareas'} para hoy sin hora
++            </p>
++          )}
++        </Tile>
++
++        <Tile title="Semana" icon={CalendarDays} onOpen={() => go('calendar')}>
++          <div className="grid grid-cols-7 gap-1.5 h-full items-end">
++            {week.map(({ d, n }, i) => {
++              const today = isSameDay(d, now);
++              return (
++                <div key={i} className="flex flex-col items-center gap-1">
++                  <span className="text-[10px] text-muted uppercase">{fmtDay(d, { weekday: 'short' }).slice(0, 3)}</span>
++                  <span
++                    className={`h-9 w-9 rounded-xl flex items-center justify-center text-sm tabular-nums ${
++                      today ? 'bg-red-600 text-black font-semibold' : n ? 'bg-raised' : 'text-muted'
++                    }`}
++                  >
++                    {d.getDate()}
++                  </span>
++                  <span className="text-[10px] text-muted">{n ? `${n}` : '·'}</span>
++                </div>
++              );
++            })}
++          </div>
++        </Tile>
++
++        <Tile title="Uni" icon={GraduationCap} onOpen={() => go('uni')}>
++          {uni.length ? (
++            <ul className="space-y-1.5">
++              {uni.map((x) => {
++                const p = PALETTE[x.subject?.color] || PALETTE.slate;
++                const c = countdown(x.at, now);
++                return (
++                  <li key={x.key} className="flex items-center gap-2 text-sm">
++                    {x.subject && <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${p.chip}`}>{x.subject.code}</span>}
++                    <span className="flex-1 min-w-0 truncate">{x.name}</span>
++                    <span className={`text-xs whitespace-nowrap ${x.overdue || c === 'hoy' || c === 'mañana' ? 'text-red-500 font-semibold' : 'text-muted'}`}>
++                      {x.overdue ? 'vencida' : c}
++                    </span>
++                  </li>
++                );
++              })}
++            </ul>
++          ) : (
++            <p className="text-sm text-muted">Sin avisos en 7 días.</p>
++          )}
++        </Tile>
++
++        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
++          <Big sub="hoy">
++            {doneHabits}
++            <span className="text-muted text-xl">/{dueHabits.length}</span>
++          </Big>
++          <div className="mt-2 max-h-[110px] overflow-y-auto">
++            <HabitChecks now={now} compact />
++          </div>
++        </Tile>
++
++        <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
++          <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
++          <ul className="mt-2 space-y-1">
++            {topTodos.map((t) => (
++              <li key={t.id} className="text-sm truncate text-muted">
++                · {t.title}
++              </li>
++            ))}
++          </ul>
++          {inbox > 0 && (
++            <p className="mt-1 text-xs text-red-500 inline-flex items-center gap-1">
++              <Inbox size={12} /> {inbox} sin clasificar
++            </p>
++          )}
++        </Tile>
++
++        <Tile title="Gym" icon={Dumbbell} onOpen={() => go('gym')}>
++          {lastSession ? (
++            <>
++              <Big sub="última sesión">{lastSession.routineName || 'Sesión'}</Big>
++              <p className="mt-1 text-sm text-muted">
++                {fmtDay(new Date(`${lastSession.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'short' })}
++                {lastSession.minutes ? ` · ${lastSession.minutes} min` : ''}
++              </p>
++            </>
++          ) : (
++            <p className="text-sm text-muted">Aún sin sesiones.</p>
++          )}
++          <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
++        </Tile>
++
++        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')}>
++          {balAvg !== null ? (
++            <>
++              <Big sub={`/ ${MAX_SCORE} de media`}>{balAvg.toFixed(1).replace('.', ',')}</Big>
++              <p className="mt-1 text-xs text-muted">
++                Última evaluación hace {daysSince(lastBalance.date, now)} días
++              </p>
++            </>
++          ) : (
++            <p className="text-sm text-muted">Aún sin evaluaciones.</p>
++          )}
++        </Tile>
++
++        <Tile title="Notas" icon={StickyNote} onOpen={() => go('notes')}>
++          <Big sub={notes.length === 1 ? 'nota' : 'notas'}>{notes.length}</Big>
++          {lastNote && <p className="mt-2 text-sm text-muted line-clamp-2">{lastNote.text}</p>}
++        </Tile>
++      </div>
++    </div>
++  );
++}
+diff --git a/src/desktop/desktop.css b/src/desktop/desktop.css
+index 9fcb2f5..bead7d6 100644
+--- a/src/desktop/desktop.css
++++ b/src/desktop/desktop.css
+@@ -51,12 +51,11 @@ input, textarea { user-select: text; }
+ .stagger > *:nth-child(5) { animation-delay: 0.16s; }
+ 
+ /* Widgets: ventana transparente con tarjeta negra redondeada */
+-html.widget, html.widget body, html.widget #root { background: transparent !important; background-image: none !important; overflow: hidden; }
++html.widget, html.widget body, html.widget #root { background: #050403 !important; background-image: none !important; overflow: hidden; }
+ .widget-card {
+   height: 100vh;
+-  border-radius: 22px;
+   background: #050403;
+-  border: 1px solid rgb(249 115 22 / 0.28);
++  border: 1px solid rgb(249 115 22 / 0.35);
+   box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+   overflow: hidden;
+   display: flex;
+diff --git a/src/pages/BalancePage.jsx b/src/pages/BalancePage.jsx
+index a5073a3..5745564 100644
+--- a/src/pages/BalancePage.jsx
++++ b/src/pages/BalancePage.jsx
+@@ -188,7 +188,7 @@ export default function BalancePage() {
+   const enough = areas.length >= 3;
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-5">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5">
+       <div className="flex items-center justify-between gap-2">
+         <h1 className="text-xl font-semibold">Balance</h1>
+         <button
+diff --git a/src/pages/GymPage.jsx b/src/pages/GymPage.jsx
+index 16cbc55..75a70aa 100644
+--- a/src/pages/GymPage.jsx
++++ b/src/pages/GymPage.jsx
+@@ -30,7 +30,7 @@ function WorkoutView() {
+   const doneSets = active.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4 pb-28">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4 pb-28">
+       <div className="flex items-center justify-between gap-2">
+         <div className="min-w-0">
+           <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">Entreno en curso</p>
+@@ -201,7 +201,7 @@ export default function GymPage() {
+   const [view, setView] = useState('routines');
+   if (gymActive) return <WorkoutView />;
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center justify-between gap-2">
+         <h1 className="text-xl font-semibold flex items-center gap-2">
+           <Dumbbell size={20} className="text-red-500" /> Gym
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index 58a0ba5..fa4ce3e 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -266,7 +266,7 @@ function HabitDetail({ habit, onBack }) {
+   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
+   const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center gap-2">
+         <button onClick={onBack} aria-label="Volver a Hábitos" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
+           <ChevronLeft size={22} />
+@@ -340,7 +340,7 @@ export default function HabitsPage() {
+   if (openHabit) return <HabitDetail habit={openHabit} onBack={() => setOpenId(null)} />;
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center justify-between">
+         <h1 className="text-xl font-semibold">Hábitos</h1>
+         <div className="flex items-center gap-2">
+diff --git a/src/pages/NotesPage.jsx b/src/pages/NotesPage.jsx
+index 0832d72..081c42e 100644
+--- a/src/pages/NotesPage.jsx
++++ b/src/pages/NotesPage.jsx
+@@ -31,7 +31,7 @@ export default function NotesPage() {
+   };
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <h1 className="text-xl font-semibold">Notas rápidas</h1>
+ 
+       <div className="flex gap-2">
+diff --git a/src/pages/TasksPage.jsx b/src/pages/TasksPage.jsx
+index 92c297d..86afdfd 100644
+--- a/src/pages/TasksPage.jsx
++++ b/src/pages/TasksPage.jsx
+@@ -29,7 +29,7 @@ export default function TasksPage() {
+   );
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center justify-between">
+         <h1 className="text-xl font-semibold">Tareas</h1>
+         <button
+diff --git a/src/pages/UniPage.jsx b/src/pages/UniPage.jsx
+index 564832a..f823de0 100644
+--- a/src/pages/UniPage.jsx
++++ b/src/pages/UniPage.jsx
+@@ -21,7 +21,7 @@ export default function UniPage() {
+   }
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center justify-between">
+         <h1 className="text-xl font-semibold">Uni</h1>
+         <div className="flex items-center gap-2">
+@@ -59,7 +59,7 @@ export default function UniPage() {
+       )}
+ 
+       {!sorting && subjects.length ? (
+-        <ul className="space-y-3">
++        <ul className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+           {subjects.map((s) => {
+             const p = subjectPalette(s);
+             const ex = exams.filter((x) => x.subjectId === s.id);

@@ -4,7 +4,7 @@ import {
   Compass,
   Dumbbell,
   GraduationCap,
-  LayoutDashboard,
+  Home,
   ListChecks,
   Repeat,
   Settings,
@@ -12,7 +12,6 @@ import {
 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import TodayPage from '../pages/TodayPage.jsx';
 import TasksPage from '../pages/TasksPage.jsx';
 import UniPage from '../pages/UniPage.jsx';
 import HabitsPage from '../pages/HabitsPage.jsx';
@@ -20,13 +19,14 @@ import BalancePage from '../pages/BalancePage.jsx';
 import GymPage from '../pages/GymPage.jsx';
 import NotesPage from '../pages/NotesPage.jsx';
 import SettingsPage from '../pages/SettingsPage.jsx';
-import DayCloseModal from '../components/DayCloseModal.jsx';
+import TaskEditor from '../components/TaskEditor.jsx';
 import CalendarPage from './CalendarPage.jsx';
+import HomePage from './HomePage.jsx';
 import DesktopSettings from './DesktopSettings.jsx';
 
 const ITEMS = [
+  { id: 'home', label: 'Home', icon: Home },
   { id: 'calendar', label: 'Calendario', icon: CalendarDays },
-  { id: 'today', label: 'Hoy', icon: LayoutDashboard },
   { id: 'uni', label: 'Uni', icon: GraduationCap },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },
   { id: 'habits', label: 'Hábitos', icon: Repeat },
@@ -39,8 +39,8 @@ const IDS = [...ITEMS.map((i) => i.id), 'settings'];
 export default function DesktopApp({ initialTab }) {
   const { tasks } = useStore();
   const now = useNow(30000);
-  const [tab, setTab] = useState(IDS.includes(initialTab) ? initialTab : 'calendar');
-  const [closeOpen, setCloseOpen] = useState(false);
+  const [tab, setTab] = useState(IDS.includes(initialTab) ? initialTab : 'home');
+  const [editor, setEditor] = useState(null);
 
   // Los widgets pueden pedir abrir una sección concreta
   useEffect(() => {
@@ -53,8 +53,8 @@ export default function DesktopApp({ initialTab }) {
   const openUni = () => setTab('uni');
 
   let page;
-  if (tab === 'calendar') page = <CalendarPage onOpenUni={openUni} />;
-  else if (tab === 'today') page = <TodayPage onCloseDay={() => setCloseOpen(true)} onOpenUni={openUni} />;
+  if (tab === 'home') page = <HomePage go={setTab} onEditTask={(t) => t && setEditor({ task: t, key: t.id })} />;
+  else if (tab === 'calendar') page = <CalendarPage onOpenUni={openUni} />;
   else if (tab === 'tasks') page = <TasksPage />;
   else if (tab === 'uni') page = <UniPage />;
   else if (tab === 'habits') page = <HabitsPage />;
@@ -69,7 +69,7 @@ export default function DesktopApp({ initialTab }) {
       </>
     );
 
-  const scrolls = tab !== 'calendar';
+  const scrolls = tab !== 'calendar' && tab !== 'home';
 
   return (
     <div className="h-screen flex flex-col text-ink">
@@ -123,7 +123,7 @@ export default function DesktopApp({ initialTab }) {
           </div>
         </main>
       </div>
-      <DayCloseModal open={closeOpen} onClose={() => setCloseOpen(false)} />
+      {editor && <TaskEditor key={editor.key} task={editor.task} initialStart={null} onClose={() => setEditor(null)} />}
     </div>
   );
 }

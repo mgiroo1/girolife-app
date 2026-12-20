@@ -266,7 +266,7 @@ function HabitDetail({ habit, onBack }) {
   const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
   const prefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
       <div className="flex items-center gap-2">
         <button onClick={onBack} aria-label="Volver a Hábitos" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={22} />
@@ -340,7 +340,7 @@ export default function HabitsPage() {
   if (openHabit) return <HabitDetail habit={openHabit} onBack={() => setOpenId(null)} />;
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Hábitos</h1>
         <div className="flex items-center gap-2">

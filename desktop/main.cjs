@@ -17,9 +17,10 @@ const WIDGETS = {
 const DEFAULT_PREFS = {
   autostart: false,
   widgets: {
-    calendar: { enabled: true, x: null, y: null },
-    habits: { enabled: true, x: null, y: null },
+    calendar: { enabled: true, x: null, y: null, small: null, big: null },
+    habits: { enabled: true, x: null, y: null, small: null, big: null },
   },
+  onTop: false,
 };
 
 let prefs = DEFAULT_PREFS;
@@ -34,6 +35,7 @@ function loadPrefs() {
     const p = JSON.parse(fs.readFileSync(prefsFile(), 'utf8'));
     prefs = {
       autostart: !!p.autostart,
+      onTop: !!p.onTop,
       widgets: {
         calendar: { ...DEFAULT_PREFS.widgets.calendar, ...(p.widgets && p.widgets.calendar) },
         habits: { ...DEFAULT_PREFS.widgets.habits, ...(p.widgets && p.widgets.habits) },
@@ -113,23 +115,34 @@ function clampToScreen(b) {
   return { ...b, x, y };
 }
 
+function sizeOf(id, expanded) {
+  const def = WIDGETS[id];
+  const saved = prefs.widgets[id][expanded ? 'big' : 'small'];
+  const base = expanded ? def.big : def.small;
+  return saved && saved[0] >= 180 && saved[1] >= 120 ? saved : base;
+}
+
 function openWidget(id) {
   const def = WIDGETS[id];
   if (!def || (widgetWins[id] && !widgetWins[id].isDestroyed())) return;
   const p = prefs.widgets[id];
-  const [w, h] = def.small;
+  const [w, h] = sizeOf(id, false);
   const pos = p.x == null || p.y == null ? defaultPos(id, def.small) : { x: p.x, y: p.y };
   const win = new BrowserWindow({
     ...clampToScreen({ x: pos.x, y: pos.y, width: w, height: h }),
+    minWidth: 220,
+    minHeight: 140,
     frame: false,
-    transparent: true,
-    resizable: false,
+    // 'toolbar' = ventana de herramientas: no sale en Alt+Tab ni en la barra de tareas
+    type: 'toolbar',
+    backgroundColor: '#050403',
+    resizable: true,
     maximizable: false,
     minimizable: false,
     fullscreenable: false,
-    alwaysOnTop: true,
+    alwaysOnTop: !!prefs.onTop,
     skipTaskbar: true,
-    hasShadow: false,
+    focusable: true,
     show: false,
     title: def.label,
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
@@ -140,6 +153,15 @@ function openWidget(id) {
   win.on('moved', () => {
     if (win.isDestroyed() || win.__animating) return;
     const b = win.getBounds();
+    prefs.widgets[id].x = b.x;
+    prefs.widgets[id].y = b.y;
+    savePrefs();
+  });
+  // Tamaño elegido por el usuario: se recuerda por separado para plegado y desplegado
+  win.on('resized', () => {
+    if (win.isDestroyed() || win.__animating) return;
+    const b = win.getBounds();
+    prefs.widgets[id][win.__expanded ? 'big' : 'small'] = [b.width, b.height];
     prefs.widgets[id].x = b.x;
     prefs.widgets[id].y = b.y;
     savePrefs();
@@ -199,7 +221,7 @@ ipcMain.handle('widget:expand', (e, id, expanded) => {
   const win = widgetWins[id];
   const def = WIDGETS[id];
   if (!win || win.isDestroyed() || !def) return;
-  const size = expanded ? def.big : def.small;
+  const size = sizeOf(id, expanded);
   const b = win.getBounds();
   win.__expanded = expanded;
   const target = clampToScreen({ x: b.x, y: b.y, width: size[0], height: size[1] });
@@ -210,7 +232,16 @@ ipcMain.handle('widget:hide', (e, id) => setWidgetEnabled(id, false));
 ipcMain.handle('widget:set', (e, id, enabled) => setWidgetEnabled(id, enabled));
 ipcMain.handle('app:openMain', (e, tab) => openMain(tab));
 ipcMain.handle('prefs:get', () => prefs);
+ipcMain.handle('app:ontop', (e, on) => setOnTop(on));
 ipcMain.handle('app:autostart', (e, on) => setAutostart(on));
+
+function setOnTop(on) {
+  prefs.onTop = on;
+  savePrefs();
+  for (const w of Object.values(widgetWins)) if (w && !w.isDestroyed()) w.setAlwaysOnTop(on);
+  buildTray();
+  broadcastPrefs();
+}
 
 function setAutostart(on) {
   prefs.autostart = on;
@@ -238,6 +269,7 @@ function buildTray() {
       click: (mi) => setWidgetEnabled(id, mi.checked),
     })),
     { type: 'separator' },
+    { label: 'Widgets siempre encima', type: 'checkbox', checked: !!prefs.onTop, click: (mi) => setOnTop(mi.checked) },
     { label: 'Iniciar con Windows', type: 'checkbox', checked: !!prefs.autostart, click: (mi) => setAutostart(mi.checked) },
     { type: 'separator' },
     {

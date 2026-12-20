@@ -30,7 +30,7 @@ function WorkoutView() {
   const doneSets = active.exercises.reduce((n, e) => n + e.sets.filter((s) => s.done).length, 0);
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4 pb-28">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4 pb-28">
       <div className="flex items-center justify-between gap-2">
         <div className="min-w-0">
           <p className="text-[11px] uppercase tracking-wider text-red-500 font-semibold">Entreno en curso</p>
@@ -201,7 +201,7 @@ export default function GymPage() {
   const [view, setView] = useState('routines');
   if (gymActive) return <WorkoutView />;
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
       <div className="flex items-center justify-between gap-2">
         <h1 className="text-xl font-semibold flex items-center gap-2">
           <Dumbbell size={20} className="text-red-500" /> Gym
