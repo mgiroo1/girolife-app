@@ -2,13 +2,15 @@ import { useMemo } from 'react';
 import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, StickyNote, CalendarDays } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
 import { dueOnDay } from '../lib/selectors.js';
 import { isDone, isDue } from '../lib/habits.js';
 import { countdown, upcomingUni } from '../lib/uni.js';
-import { PALETTE } from '../lib/categories.js';
+import { PALETTE, resolveCat } from '../lib/categories.js';
 import { daysSince, MAX_SCORE } from '../lib/balance.js';
 import { AgendaList, HabitChecks } from './Parts.jsx';
+import { MonthChart } from '../pages/HabitsPage.jsx';
+import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
@@ -34,7 +36,7 @@ const Big = ({ children, sub }) => (
 
 export default function HomePage({ go, onEditTask }) {
   const s = useStore();
-  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, notes, balanceLog, balanceAreas } = s;
+  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, notes, balanceLog, balanceAreas, categories } = s;
   const now = useNow(30000);
   const day = startOfDay(now);
 
@@ -56,13 +58,26 @@ export default function HomePage({ go, onEditTask }) {
     lastBalance && balanceAreas.length
       ? balanceAreas.reduce((a, ar) => a + (Number(lastBalance.scores[ar.id]) || 0), 0) / balanceAreas.length
       : null;
-  const lastNote = notes[0];
+  const prevBalance = balanceLog.length > 1 ? balanceLog[balanceLog.length - 2] : null;
 
   // Semana: nº de cosas por día
   const week = Array.from({ length: 7 }, (_, i) => {
     const d = addDays(day, i);
     return { d, n: todayItems(s, d).length };
   });
+
+  // Progreso del tiempo: día, semana (lunes a domingo) y año
+  const dayPct = ((now - day) / 86400000) * 100;
+  const wStart = startOfWeek(now);
+  const weekPct = ((now - wStart) / (7 * 86400000)) * 100;
+  const yStart = new Date(now.getFullYear(), 0, 1);
+  const yEnd = new Date(now.getFullYear() + 1, 0, 1);
+  const yearPct = ((now - yStart) / (yEnd - yStart)) * 100;
+  const progress = [
+    { l: 'Día', v: dayPct },
+    { l: 'Semana', v: weekPct },
+    { l: 'Año', v: yearPct },
+  ];
 
   const hour = now.getHours();
   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
@@ -79,9 +94,9 @@ export default function HomePage({ go, onEditTask }) {
         </div>
       </div>
 
-      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 auto-rows-[minmax(190px,auto)]">
+      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 grid-flow-dense auto-rows-[minmax(175px,auto)]">
         <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')} className="xl:row-span-2">
-          <AgendaList items={items} now={now} limit={6} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
+          <AgendaList items={items} now={now} limit={7} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
           {dueList.length > 0 && (
             <p className="mt-2 text-xs text-muted">
               + {dueList.length} {dueList.length === 1 ? 'tarea' : 'tareas'} para hoy sin hora
@@ -89,24 +104,35 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Semana" icon={CalendarDays} onOpen={() => go('calendar')}>
-          <div className="grid grid-cols-7 gap-1.5 h-full items-end">
+        <Tile title="Semana y progreso" icon={CalendarDays} onOpen={() => go('calendar')}>
+          <div className="grid grid-cols-7 gap-1 mb-3">
             {week.map(({ d, n }, i) => {
               const today = isSameDay(d, now);
               return (
-                <div key={i} className="flex flex-col items-center gap-1">
+                <div key={i} className="flex flex-col items-center gap-0.5">
                   <span className="text-[10px] text-muted uppercase">{fmtDay(d, { weekday: 'short' }).slice(0, 3)}</span>
                   <span
-                    className={`h-9 w-9 rounded-xl flex items-center justify-center text-sm tabular-nums ${
+                    className={`h-8 w-8 rounded-xl flex items-center justify-center text-sm tabular-nums ${
                       today ? 'bg-red-600 text-black font-semibold' : n ? 'bg-raised' : 'text-muted'
                     }`}
                   >
                     {d.getDate()}
                   </span>
-                  <span className="text-[10px] text-muted">{n ? `${n}` : '·'}</span>
+                  <span className="text-[10px] text-muted">{n ? n : '·'}</span>
                 </div>
               );
             })}
+          </div>
+          <div className="space-y-1.5">
+            {progress.map((p) => (
+              <div key={p.l} className="flex items-center gap-2 text-xs">
+                <span className="w-12 text-muted">{p.l}</span>
+                <div className="flex-1 h-2 rounded-full bg-raised overflow-hidden">
+                  <div className="h-full bg-red-500 rounded-full transition-all duration-700" style={{ width: `${p.v.toFixed(1)}%` }} />
+                </div>
+                <span className="w-10 text-right tabular-nums">{Math.floor(p.v)}%</span>
+              </div>
+            ))}
           </div>
         </Tile>
 
@@ -132,29 +158,49 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
+        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')} className="xl:row-span-2">
           <Big sub="hoy">
             {doneHabits}
             <span className="text-muted text-xl">/{dueHabits.length}</span>
           </Big>
-          <div className="mt-2 max-h-[110px] overflow-y-auto">
+          <div className="mt-2 max-h-[150px] overflow-y-auto">
             <HabitChecks now={now} compact />
+          </div>
+          <div className="mt-3">
+            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
           </div>
         </Tile>
 
         <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
           <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
           <ul className="mt-2 space-y-1">
-            {topTodos.map((t) => (
-              <li key={t.id} className="text-sm truncate text-muted">
-                · {t.title}
-              </li>
-            ))}
+            {topTodos.map((t) => {
+              const cat = resolveCat(categories, t.category, t.subcategory);
+              return (
+                <li key={t.id} className="flex items-center gap-2 text-sm text-muted">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cat ? cat.dot : 'bg-muted/50'}`} title={cat ? cat.full : 'Sin categoría'} />
+                  <span className="truncate">{t.title}</span>
+                </li>
+              );
+            })}
           </ul>
           {inbox > 0 && (
             <p className="mt-1 text-xs text-red-500 inline-flex items-center gap-1">
               <Inbox size={12} /> {inbox} sin clasificar
             </p>
+          )}
+        </Tile>
+
+        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="xl:row-span-2">
+          {lastBalance && balanceAreas.length >= 3 ? (
+            <>
+              <Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} />
+              <p className="text-center text-xs text-muted -mt-2">
+                {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+              </p>
+            </>
+          ) : (
+            <p className="text-sm text-muted">Aún sin evaluaciones.</p>
           )}
         </Tile>
 
@@ -173,22 +219,19 @@ export default function HomePage({ go, onEditTask }) {
           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
         </Tile>
 
-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')}>
-          {balAvg !== null ? (
-            <>
-              <Big sub={`/ ${MAX_SCORE} de media`}>{balAvg.toFixed(1).replace('.', ',')}</Big>
-              <p className="mt-1 text-xs text-muted">
-                Última evaluación hace {daysSince(lastBalance.date, now)} días
-              </p>
-            </>
-          ) : (
-            <p className="text-sm text-muted">Aún sin evaluaciones.</p>
-          )}
-        </Tile>
-
         <Tile title="Notas" icon={StickyNote} onOpen={() => go('notes')}>
-          <Big sub={notes.length === 1 ? 'nota' : 'notas'}>{notes.length}</Big>
-          {lastNote && <p className="mt-2 text-sm text-muted line-clamp-2">{lastNote.text}</p>}
+          {notes.length ? (
+            <ul className="space-y-1.5">
+              {notes.slice(0, 6).map((n) => (
+                <li key={n.id} className="text-sm text-muted truncate">
+                  · {n.text}
+                </li>
+              ))}
+              {notes.length > 6 && <li className="text-xs text-muted/70">+ {notes.length - 6} más</li>}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Sin notas.</p>
+          )}
         </Tile>
       </div>
     </div>

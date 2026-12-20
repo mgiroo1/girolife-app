@@ -145,10 +145,16 @@ function reducer(s, a) {
           ? prev.trackedSince
           : new Date().toISOString()
         : null;
-      const f = { ...a.fixed, overrides: a.fixed.overrides ?? prev?.overrides ?? {}, track: !!a.fixed.track, trackedSince };
+      const f = { ...(prev ? { from: prev.from, icsUid: prev.icsUid } : {}), ...a.fixed, overrides: a.fixed.overrides ?? prev?.overrides ?? {}, track: !!a.fixed.track, trackedSince };
       return { ...s, fixed: prev ? s.fixed.map((x) => (x.id === f.id ? f : x)) : [...s.fixed, f] };
     }
     // Cambiar o cancelar UNA sola ocurrencia de un bloque recurrente (override = null -> quitar el cambio)
+    // Importación de calendario (.ics): añade solo los bloques cuyo icsUid aún no existe
+    case 'FIXED_IMPORT': {
+      const have = new Set(s.fixed.map((x) => x.icsUid).filter(Boolean));
+      const add = a.blocks.filter((b) => !b.icsUid || !have.has(b.icsUid));
+      return add.length ? { ...s, fixed: [...s.fixed, ...add] } : s;
+    }
     case 'FIXED_OVERRIDE': {
       const f = s.fixed.find((x) => x.id === a.id);
       if (!f) return s;
@@ -514,6 +520,7 @@ export function StoreProvider({ children }) {
       failTask: (id, action, date) => dispatch({ type: 'FAIL', id, action, date }),
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
       saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),
+      importFixed: (blocks) => dispatch({ type: 'FIXED_IMPORT', blocks }),
       overrideFixed: (id, key, override) => dispatch({ type: 'FIXED_OVERRIDE', id, key, override }),
       deleteFixed: (id) => dispatch({ type: 'FIXED_DELETE', id }),
       completeFixed: (fixedId, date) => dispatch({ type: 'FIXED_DONE', fixedId, date }),

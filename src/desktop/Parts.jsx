@@ -27,6 +27,7 @@ export function HabitChecks({ now, compact = false }) {
               >
                 {done && <Check size={12} strokeWidth={3} />}
               </span>
+              {h.emoji && <span className="text-base w-5 text-center shrink-0">{h.emoji}</span>}
               <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
             </button>
           </li>
@@ -53,10 +54,13 @@ export function AgendaList({ items, now, limit, onTask }) {
           >
             {it.kind === 'task' ? (
               <button
-                onClick={() => (it.done ? null : actions.completeTask(it.id))}
-                aria-label="Marcar hecha"
-                className={`h-4 w-4 shrink-0 rounded-full border ${it.done ? 'bg-red-600 border-red-600' : 'border-muted/70 hover:border-red-500'}`}
-              />
+                onClick={() => (it.done ? actions.updateTask(it.id, { status: 'planned' }) : actions.completeTask(it.id))}
+                aria-label={it.done ? 'Desmarcar' : 'Marcar hecha'}
+                title={it.done ? 'Desmarcar' : 'Marcar hecha'}
+                className={`h-4 w-4 shrink-0 rounded-full border flex items-center justify-center ${it.done ? 'bg-red-600 border-red-600 text-black' : 'border-muted/70 hover:border-red-500'}`}
+              >
+                {it.done && <Check size={10} strokeWidth={3} />}
+              </button>
             ) : (
               <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${it.dot} ${current ? 'pulse-dot' : ''}`} />
             )}
@@ -69,6 +73,7 @@ export function AgendaList({ items, now, limit, onTask }) {
             >
               {it.title}
             </button>
+            {it.kind === 'task' && <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${it.dot}`} title="Categoría" />}
           </li>
         );
       })}

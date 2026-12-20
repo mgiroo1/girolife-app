@@ -16,7 +16,7 @@ const fmtDate = (stamp) =>
 const short = (t) => (t.length > 14 ? `${t.slice(0, 13)}…` : t);
 
 // Telaraña: polígono anterior en gris semitransparente, el actual en rojo encima
-function Radar({ areas, current, previous }) {
+export function Radar({ areas, current, previous }) {
   const n = areas.length;
   const ring = (v) => areas.map((_, i) => { const p = radarPoint(i, n, v, C, C, R); return `${p.x.toFixed(1)},${p.y.toFixed(1)}`; }).join(' ');
   return (

@@ -75,7 +75,7 @@ export default function SettingsPage() {
         </Row>
       </Card>
 
-      {!LITE && <CategoriesManager />}
+      {(!LITE || window.giroDesktop) && <CategoriesManager />}
 
       <Card className="divide-y divide-line !py-1">
         <Row

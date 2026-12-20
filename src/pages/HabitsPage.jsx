@@ -175,7 +175,7 @@ function MonthGrid({ habit, month, now }) {
 }
 
 // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
-function MonthChart({ habits, habitLog, month, now }) {
+export function MonthChart({ habits, habitLog, month, now, bare = false }) {
   const [sel, setSel] = useState(null);
   const y = month.getFullYear();
   const m = month.getMonth();
@@ -206,8 +206,9 @@ function MonthChart({ habits, habitLog, month, now }) {
   const py = (v) => T + (H - T - B) * (1 - v / max);
   const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
 
+  const Wrap = bare ? 'div' : Card;
   return (
-    <Card className="space-y-3">
+    <Wrap className="space-y-3">
       <div className="flex items-end justify-between">
         <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
         <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
@@ -253,7 +254,7 @@ function MonthChart({ habits, habitLog, month, now }) {
           ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
           : 'Toca un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
       </p>
-    </Card>
+    </Wrap>
   );
 }
 
@@ -386,6 +387,7 @@ export default function HabitsPage() {
         </div>
       ) : sorting ? null : (
         <>
+          <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(340px,1fr)_minmax(0,1.5fr)] xl:gap-4 xl:items-start">
           <Card>
             <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
             {dueToday.length ? (
@@ -421,6 +423,8 @@ export default function HabitsPage() {
             )}
           </Card>
 
+            <div className="space-y-4">
+              <div className="xl:hidden">
           <Segmented
             value={view}
             onChange={setView}
@@ -430,6 +434,10 @@ export default function HabitsPage() {
             ]}
           />
 
+              </div>
+              <div className={view === 'chart' ? '' : 'hidden xl:block'}>
+                <MonthChart habits={habits} habitLog={habitLog} month={month} now={now} />
+              </div>
           <div className="flex items-center justify-between">
             <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
               <ChevronLeft size={18} />
@@ -440,8 +448,8 @@ export default function HabitsPage() {
             </button>
           </div>
 
-          {view === 'calendar' && selected && (
-            <>
+          {selected && (
+            <div className={view === 'calendar' ? 'space-y-4' : 'hidden xl:block space-y-4'}>
               <div className="flex gap-2 overflow-x-auto snap-x -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
                 {habits.map((h) => (
                   <Chip
@@ -477,10 +485,11 @@ export default function HabitsPage() {
                 <MonthGrid habit={selected} month={month} now={now} />
               </Card>
               <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
-            </>
+            </div>
           )}
 
-          {view === 'chart' && <MonthChart habits={habits} habitLog={habitLog} month={month} now={now} />}
+            </div>
+          </div>
         </>
       )}
 

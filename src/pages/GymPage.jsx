@@ -131,29 +131,60 @@ function Routines() {
 function History() {
   const { gymSessions } = useStore();
   const [editing, setEditing] = useState(null);
-  const list = [...gymSessions].sort((a, b) => b.date.localeCompare(a.date));
-  if (!list.length) return <p className="text-sm text-muted text-center py-8">Aún no hay entrenos guardados.</p>;
+  const [routine, setRoutine] = useState('all');
+  const [q, setQ] = useState('');
+  const all = [...gymSessions].sort((a, b) => b.date.localeCompare(a.date));
+  const routines = useMemo(() => [...new Set(gymSessions.map((s) => s.routineName).filter(Boolean))].sort(), [gymSessions]);
+  const list = all.filter(
+    (s) =>
+      (routine === 'all' || s.routineName === routine) &&
+      (!q.trim() || s.exercises.some((e) => exKey(e.name).includes(exKey(q)))),
+  );
+  if (!all.length) return <p className="text-sm text-muted text-center py-8">Aún no hay entrenos guardados.</p>;
   return (
-    <div className="space-y-2 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-2">
-      {list.map((s) => {
-        const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
-        return (
-          <button
-            key={s.id}
-            onClick={() => setEditing(s)}
-            className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 active:scale-[0.99] transition-transform"
-          >
-            <div className="flex items-center justify-between gap-2">
-              <p className="font-semibold">{s.routineName}</p>
-              <p className="text-xs text-muted capitalize">{fmtDate(s.date)}</p>
-            </div>
-            <p className="text-xs text-muted truncate mt-0.5">
-              {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''}
-            </p>
-            <p className="text-xs text-muted truncate">{s.exercises.map((e) => e.name).join(', ')}</p>
-          </button>
-        );
-      })}
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <select className={`${inputCls} !w-auto`} value={routine} onChange={(e) => setRoutine(e.target.value)} aria-label="Filtrar por rutina">
+          <option value="all">Todas las rutinas</option>
+          {routines.map((r) => (
+            <option key={r} value={r}>
+              {r}
+            </option>
+          ))}
+        </select>
+        <input
+          className={`${inputCls} !w-auto flex-1 min-w-[160px]`}
+          value={q}
+          onChange={(e) => setQ(e.target.value)}
+          placeholder="Buscar ejercicio (p. ej. banca)"
+          aria-label="Buscar ejercicio"
+        />
+        <span className="text-xs text-muted tabular-nums">
+          {list.length} de {all.length}
+        </span>
+      </div>
+      {!list.length && <p className="text-sm text-muted text-center py-6">Ningún entreno coincide con el filtro.</p>}
+      <div className="space-y-2 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-2">
+        {list.map((s) => {
+          const sets = s.exercises.reduce((n, e) => n + e.sets.length, 0);
+          return (
+            <button
+              key={s.id}
+              onClick={() => setEditing(s)}
+              className="w-full text-left rounded-2xl border border-line bg-surface p-3.5 active:scale-[0.99] transition-transform"
+            >
+              <div className="flex items-center justify-between gap-2">
+                <p className="font-semibold">{s.routineName}</p>
+                <p className="text-xs text-muted capitalize">{fmtDate(s.date)}</p>
+              </div>
+              <p className="text-xs text-muted truncate mt-0.5">
+                {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''}
+              </p>
+              <p className="text-xs text-muted truncate">{s.exercises.map((e) => e.name).join(', ')}</p>
+            </button>
+          );
+        })}
+      </div>
       {editing && <SessionEditor key={editing.id} session={editing} onClose={() => setEditing(null)} />}
     </div>
   );

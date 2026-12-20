@@ -5,13 +5,13 @@ import {
   Dumbbell,
   GraduationCap,
   Home,
+  Moon,
   ListChecks,
   Repeat,
   Settings,
   StickyNote,
 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { useNow } from '../hooks/useNow.js';
 import TasksPage from '../pages/TasksPage.jsx';
 import UniPage from '../pages/UniPage.jsx';
 import HabitsPage from '../pages/HabitsPage.jsx';
@@ -22,11 +22,13 @@ import SettingsPage from '../pages/SettingsPage.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
 import CalendarPage from './CalendarPage.jsx';
 import HomePage from './HomePage.jsx';
+import CierrePage from './CierrePage.jsx';
 import DesktopSettings from './DesktopSettings.jsx';
 
 const ITEMS = [
   { id: 'home', label: 'Home', icon: Home },
   { id: 'calendar', label: 'Calendario', icon: CalendarDays },
+  { id: 'cierre', label: 'Cierre del día', icon: Moon },
   { id: 'uni', label: 'Uni', icon: GraduationCap },
   { id: 'tasks', label: 'Tareas', icon: ListChecks },
   { id: 'habits', label: 'Hábitos', icon: Repeat },
@@ -38,7 +40,6 @@ const IDS = [...ITEMS.map((i) => i.id), 'settings'];
 
 export default function DesktopApp({ initialTab }) {
   const { tasks } = useStore();
-  const now = useNow(30000);
   const [tab, setTab] = useState(IDS.includes(initialTab) ? initialTab : 'home');
   const [editor, setEditor] = useState(null);
 
@@ -56,6 +57,7 @@ export default function DesktopApp({ initialTab }) {
   if (tab === 'home') page = <HomePage go={setTab} onEditTask={(t) => t && setEditor({ task: t, key: t.id })} />;
   else if (tab === 'calendar') page = <CalendarPage onOpenUni={openUni} />;
   else if (tab === 'tasks') page = <TasksPage />;
+  else if (tab === 'cierre') page = <CierrePage />;
   else if (tab === 'uni') page = <UniPage />;
   else if (tab === 'habits') page = <HabitsPage />;
   else if (tab === 'balance') page = <BalancePage />;
@@ -77,10 +79,6 @@ export default function DesktopApp({ initialTab }) {
       <div className="drag h-[38px] shrink-0 flex items-center gap-2 pl-4 pr-[150px] border-b border-line bg-bg/80">
         <span className="h-2.5 w-2.5 rounded-full bg-red-500 pulse-dot" />
         <span className="font-semibold tracking-tight text-sm">GiroLife</span>
-        <span className="flex-1" />
-        <span className="text-xs tabular-nums text-muted">
-          {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
-        </span>
       </div>
 
       <div className="flex-1 min-h-0 flex">

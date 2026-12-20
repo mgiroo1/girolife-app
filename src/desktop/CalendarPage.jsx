@@ -8,7 +8,6 @@ import CalendarView from '../components/CalendarView.jsx';
 import OccurrenceModal from '../components/OccurrenceModal.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
 import DayCloseModal from '../components/DayCloseModal.jsx';
-import { Segmented } from '../components/ui.jsx';
 import { CategoryFilter, isHidden } from '../components/CategoryUI.jsx';
 import TodayPanel from './TodayPanel.jsx';
 
@@ -16,7 +15,6 @@ import TodayPanel from './TodayPanel.jsx';
 export default function CalendarPage({ onOpenUni }) {
   const { tasks, fixed, subjects, exams, assignments, labs } = useStore();
   const now = useNow(30000);
-  const [mode, setMode] = useState('week');
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [hidden, setHidden] = useState([]);
   const [editor, setEditor] = useState(null);
@@ -32,7 +30,8 @@ export default function CalendarPage({ onOpenUni }) {
     [tasks, hidden],
   );
 
-  const step = mode === 'week' ? 7 : 1;
+  const mode = 'week';
+  const step = 7;
   const ws = startOfWeek(anchor);
   const label =
     mode === 'week'
@@ -65,14 +64,6 @@ export default function CalendarPage({ onOpenUni }) {
           </button>
           <h1 className="ml-2 text-lg font-semibold capitalize flex-1 truncate">{label}</h1>
           <CategoryFilter hidden={hidden} setHidden={setHidden} showNone={fixed.some((f) => !f.category)} />
-          <Segmented
-            value={mode}
-            onChange={setMode}
-            options={[
-              { v: 'day', l: 'Día' },
-              { v: 'week', l: 'Semana' },
-            ]}
-          />
           <button
             onClick={() => openNew()}
             className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-black font-medium px-3 py-1.5 text-sm hover:bg-red-500 transition-colors"
@@ -91,10 +82,7 @@ export default function CalendarPage({ onOpenUni }) {
             onSlot={openNew}
             onTask={openEdit}
             onFixed={(f) => setOccModal({ occ: f, key: `${f.id}-${f.occKey}` })}
-            onPickDay={(d) => {
-              setAnchor(d);
-              if (mode === 'week') setMode('day');
-            }}
+            onPickDay={() => {}}
           />
         </div>
       </section>
