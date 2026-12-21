@@ -76,41 +76,23 @@ export const parseNum = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
-// ---- Cursos y semestres ----
+// ---- Cursos (1º-5º) y semestres ----
+export const COURSES = ['1', '2', '3', '4', '5'].map((v) => ({ v, l: `${v}º` }));
 export const TERMS = [
-  { v: '1S', l: '1.er semestre' },
-  { v: '2S', l: '2.º semestre' },
-  { v: 'A', l: 'Anual' },
+  { v: '1S', l: '1r semestre', s: '1r SEM' },
+  { v: '2S', l: '2n semestre', s: '2n SEM' },
+  { v: 'A', l: 'Anual', s: 'Anual' },
 ];
-// Curso académico (septiembre -> agosto): 'YYYY/YY'
-export function academicYear(d) {
-  const y = d.getFullYear();
-  const start = d.getMonth() >= 8 ? y : y - 1;
-  return `${start}/${String(start + 1).slice(2)}`;
-}
-export function courseOptions(now, subjects = []) {
-  const start = Number(academicYear(now).slice(0, 4));
-  const set = new Set([start + 1, start, start - 1, start - 2, start - 3].map((y) => `${y}/${String(y + 1).slice(2)}`));
-  subjects.forEach((s) => s.course && set.add(s.course));
-  return [...set].sort().reverse();
-}
-export const termKey = (s) => (s.course || s.term ? `${s.course || ''}|${s.term || ''}` : '');
-export function termLabel(key) {
-  if (!key) return 'Sin asignar';
-  const [c, t] = key.split('|');
-  return [c, TERMS.find((x) => x.v === t)?.l].filter(Boolean).join(' · ');
-}
-// Grupos curso+semestre presentes (más reciente primero; 'Sin asignar' al final)
-export function termGroups(subjects) {
-  const map = new Map();
-  subjects.forEach((s) => {
-    const k = termKey(s);
-    map.set(k, [...(map.get(k) || []), s]);
-  });
-  return [...map.entries()]
-    .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a < b ? 1 : -1))
-    .map(([key, list]) => ({ key, label: termLabel(key), subjects: list, closed: list.every((x) => x.closed) }));
-}
+// Valores antiguos (p. ej. '2026/27') cuentan como «sin asignar»
+export const courseOf = (s) => (/^[1-5]$/.test(s?.course || '') ? s.course : '');
+export const termOf = (s) => (TERMS.some((t) => t.v === s?.term) ? s.term : '');
+export const courseLabel = (c) => (c === 'all' ? 'Todo' : c === 'none' ? 'Sin asignar' : `${c}º`);
+export const termShort = (t) => TERMS.find((x) => x.v === t)?.s || '';
+// Filtro { course: 'all'|'none'|'1'..'5', term: 'all'|'1S'|'2S'|'A' } -> etiqueta tipo «4º-1r SEM»
+export const filterLabel = (f) => courseLabel(f.course) + (f.term !== 'all' && f.course !== 'all' ? `-${termShort(f.term)}` : '');
+export const matchesFilter = (s, f) =>
+  (f.course === 'all' || (f.course === 'none' ? !courseOf(s) : courseOf(s) === f.course)) &&
+  (f.term === 'all' || termOf(s) === f.term);
 
 // Resumen de nota de una asignatura a partir de sus exámenes y entregas.
 export function subjectSummary(exams, assignments, labs = []) {

@@ -2,16 +2,15 @@ import { useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
-import { TERMS, academicYear, courseOptions } from '../lib/uni.js';
+import { COURSES, TERMS, courseOf, termOf } from '../lib/uni.js';
 import { ConfirmButton, Field, Modal, inputCls } from './ui.jsx';
 
 export const subjectPalette = (s) => PALETTE[s?.color] || PALETTE.slate;
 
 export function SubjectEditor({ subject, onClose, onSaved }) {
-  const { actions, subjects } = useStore();
-  const [course, setCourse] = useState(subject?.course || '');
-  const [term, setTerm] = useState(subject?.term || '');
-  const courses = courseOptions(new Date(), subjects);
+  const { actions } = useStore();
+  const [course, setCourse] = useState(subject ? courseOf(subject) : '');
+  const [term, setTerm] = useState(subject ? termOf(subject) : '');
   const [name, setName] = useState(subject?.name || '');
   const [code, setCode] = useState(subject?.code || '');
   const [color, setColor] = useState(subject?.color || 'sky');
@@ -40,10 +39,9 @@ export function SubjectEditor({ subject, onClose, onSaved }) {
           <Field label="Curso">
             <select value={course} onChange={(e) => setCourse(e.target.value)} className={inputCls}>
               <option value="">Sin asignar</option>
-              {courses.map((c) => (
-                <option key={c} value={c}>
-                  {c}
-                  {c === academicYear(new Date()) ? ' (actual)' : ''}
+              {COURSES.map((c) => (
+                <option key={c.v} value={c.v}>
+                  {c.l}
                 </option>
               ))}
             </select>

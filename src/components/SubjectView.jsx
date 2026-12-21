@@ -415,7 +415,7 @@ export default function SubjectView({ subject, onBack }) {
   const lb = labs.filter((x) => x.subjectId === subject.id);
 
   return (
-    <div className="fade-up p-4 md:p-6 max-w-3xl xl:max-w-[1400px] mx-auto space-y-4">
+    <div className="fade-up p-4 md:p-6 max-w-3xl xl:max-w-[1800px] mx-auto space-y-4">
       <div className="flex items-center gap-2">
         <button onClick={onBack} aria-label="Volver a Uni" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={22} />
@@ -429,25 +429,27 @@ export default function SubjectView({ subject, onBack }) {
       </div>
 
       {wide ? (
-        <div className="grid grid-cols-12 gap-4 items-start">
-          <div className="col-span-4 space-y-4">
+        <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] gap-4 items-start">
+          <div className="space-y-4">
             <div className="fade-up rounded-2xl border border-line bg-surface p-4">
               <GradeSummary exams={ex} assignments={as} labs={lb} />
             </div>
             {!closed && <SubjectCalendar subject={subject} />}
           </div>
-          <div className="col-span-8 grid grid-cols-3 gap-4 items-start">
+          <div className="space-y-4">
             <Panel title="📄 Exámenes" delay={60}>
               <ExamsTab subject={subject} />
             </Panel>
             <Panel title="🔬 Labs" delay={110}>
               <LabsTab subject={subject} />
             </Panel>
-            <Panel title="📚 Temario" className="row-span-2" delay={160}>
-              <TopicsTab subject={subject} />
-            </Panel>
-            <Panel title="📍 Entregas" className="col-span-2" delay={210}>
+            <Panel title="📍 Entregas" delay={160}>
               <AssignmentsTab subject={subject} />
+            </Panel>
+          </div>
+          <div>
+            <Panel title="📚 Temario" delay={210}>
+              <TopicsTab subject={subject} />
             </Panel>
           </div>
         </div>
