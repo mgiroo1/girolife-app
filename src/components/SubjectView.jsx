@@ -90,7 +90,7 @@ function AssignmentsTab({ subject }) {
                 <button
                   onClick={() => (done ? actions.undeliverAssignment(a.id) : actions.deliverAssignment(a.id))}
                   aria-label={done ? 'Marcar pendiente' : 'Marcar entregada'}
-                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
+                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center transition-all duration-200 active:scale-90 ${
                     done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
                   }`}
                 >
@@ -146,7 +146,7 @@ function LabsTab({ subject }) {
               <button
                 onClick={() => actions.saveLab({ ...l, done: !l.done })}
                 aria-label={l.done ? 'Marcar pendiente' : 'Marcar realizado'}
-                className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
+                className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center transition-all duration-200 active:scale-90 ${
                   l.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
                 }`}
               >
@@ -393,9 +393,9 @@ function SubjectCalendar({ subject }) {
   );
 }
 
-function Panel({ title, children }) {
+function Panel({ title, children, className = '', delay = 0 }) {
   return (
-    <section className="rounded-2xl border border-line bg-surface p-4 space-y-3">
+    <section className={`fade-up rounded-2xl border border-line bg-surface p-4 space-y-3 ${className}`} style={{ animationDelay: `${delay}ms` }}>
       <h2 className="text-[11px] uppercase tracking-wider text-muted">{title}</h2>
       {children}
     </section>
@@ -409,66 +409,70 @@ export default function SubjectView({ subject, onBack }) {
   const [tab, setTab] = useState('exams');
   const [editing, setEditing] = useState(false);
   const p = subjectPalette(subject);
+  const closed = !!subject.closed;
   const ex = exams.filter((x) => x.subjectId === subject.id);
   const as = assignments.filter((x) => x.subjectId === subject.id);
   const lb = labs.filter((x) => x.subjectId === subject.id);
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+    <div className="fade-up p-4 md:p-6 max-w-3xl xl:max-w-[1400px] mx-auto space-y-4">
       <div className="flex items-center gap-2">
         <button onClick={onBack} aria-label="Volver a Uni" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={22} />
         </button>
         <span className={`rounded-lg border px-2 py-1 text-xs font-bold tracking-wider ${p.chip}`}>{subject.code}</span>
         <h1 className="flex-1 min-w-0 text-xl font-semibold truncate">{subject.name}</h1>
+        {closed && <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">Finalizada</span>}
         <button onClick={() => setEditing(true)} aria-label="Editar asignatura" className="p-2 rounded-lg text-muted hover:text-ink">
           <Pencil size={17} />
         </button>
       </div>
 
       {wide ? (
-        <div className="grid grid-cols-3 gap-4 items-start">
-          <div className="col-span-1 space-y-4">
-            <div className="rounded-2xl border border-line bg-surface p-4">
+        <div className="grid grid-cols-12 gap-4 items-start">
+          <div className="col-span-4 space-y-4">
+            <div className="fade-up rounded-2xl border border-line bg-surface p-4">
               <GradeSummary exams={ex} assignments={as} labs={lb} />
             </div>
-            <SubjectCalendar subject={subject} />
+            {!closed && <SubjectCalendar subject={subject} />}
           </div>
-          <div className="col-span-2 grid grid-cols-2 gap-4 items-start">
-            <Panel title="Exámenes">
+          <div className="col-span-8 grid grid-cols-3 gap-4 items-start">
+            <Panel title="📄 Exámenes" delay={60}>
               <ExamsTab subject={subject} />
             </Panel>
-            <Panel title="Entregas">
-              <AssignmentsTab subject={subject} />
-            </Panel>
-            <Panel title="Laboratorio">
+            <Panel title="🔬 Labs" delay={110}>
               <LabsTab subject={subject} />
             </Panel>
-            <Panel title="Temario">
+            <Panel title="📚 Temario" className="row-span-2" delay={160}>
               <TopicsTab subject={subject} />
+            </Panel>
+            <Panel title="📍 Entregas" className="col-span-2" delay={210}>
+              <AssignmentsTab subject={subject} />
             </Panel>
           </div>
         </div>
       ) : (
         <>
-          <div className="rounded-2xl border border-line bg-surface p-4">
+          <div className="fade-up rounded-2xl border border-line bg-surface p-4">
             <GradeSummary exams={ex} assignments={as} labs={lb} />
           </div>
-          <SubjectCalendar subject={subject} />
+          {!closed && <SubjectCalendar subject={subject} />}
           <Segmented
             value={tab}
             onChange={setTab}
             options={[
-              { v: 'exams', l: 'Exámenes' },
-              { v: 'assignments', l: 'Entregas' },
-              { v: 'labs', l: 'Lab' },
-              { v: 'topics', l: 'Temario' },
+              { v: 'exams', l: '📄 Exámenes' },
+              { v: 'labs', l: '🔬 Labs' },
+              { v: 'assignments', l: '📍 Entregas' },
+              { v: 'topics', l: '📚 Temario' },
             ]}
           />
-          {tab === 'exams' && <ExamsTab subject={subject} />}
-          {tab === 'assignments' && <AssignmentsTab subject={subject} />}
-          {tab === 'labs' && <LabsTab subject={subject} />}
-          {tab === 'topics' && <TopicsTab subject={subject} />}
+          <div key={tab} className="fade-up">
+            {tab === 'exams' && <ExamsTab subject={subject} />}
+            {tab === 'assignments' && <AssignmentsTab subject={subject} />}
+            {tab === 'labs' && <LabsTab subject={subject} />}
+            {tab === 'topics' && <TopicsTab subject={subject} />}
+          </div>
         </>
       )}
 

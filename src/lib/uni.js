@@ -76,6 +76,42 @@ export const parseNum = (v) => {
   return Number.isFinite(n) ? n : null;
 };
 
+// ---- Cursos y semestres ----
+export const TERMS = [
+  { v: '1S', l: '1.er semestre' },
+  { v: '2S', l: '2.º semestre' },
+  { v: 'A', l: 'Anual' },
+];
+// Curso académico (septiembre -> agosto): 'YYYY/YY'
+export function academicYear(d) {
+  const y = d.getFullYear();
+  const start = d.getMonth() >= 8 ? y : y - 1;
+  return `${start}/${String(start + 1).slice(2)}`;
+}
+export function courseOptions(now, subjects = []) {
+  const start = Number(academicYear(now).slice(0, 4));
+  const set = new Set([start + 1, start, start - 1, start - 2, start - 3].map((y) => `${y}/${String(y + 1).slice(2)}`));
+  subjects.forEach((s) => s.course && set.add(s.course));
+  return [...set].sort().reverse();
+}
+export const termKey = (s) => (s.course || s.term ? `${s.course || ''}|${s.term || ''}` : '');
+export function termLabel(key) {
+  if (!key) return 'Sin asignar';
+  const [c, t] = key.split('|');
+  return [c, TERMS.find((x) => x.v === t)?.l].filter(Boolean).join(' · ');
+}
+// Grupos curso+semestre presentes (más reciente primero; 'Sin asignar' al final)
+export function termGroups(subjects) {
+  const map = new Map();
+  subjects.forEach((s) => {
+    const k = termKey(s);
+    map.set(k, [...(map.get(k) || []), s]);
+  });
+  return [...map.entries()]
+    .sort(([a], [b]) => (a === '' ? 1 : b === '' ? -1 : a < b ? 1 : -1))
+    .map(([key, list]) => ({ key, label: termLabel(key), subjects: list, closed: list.every((x) => x.closed) }));
+}
+
 // Resumen de nota de una asignatura a partir de sus exámenes y entregas.
 export function subjectSummary(exams, assignments, labs = []) {
   const items = [
@@ -156,7 +192,7 @@ export function upcomingUni(subjects, exams, assignments, now, days = 7, labs = 
     if (a.status !== 'delivered' && t < limit && t >= startOfDay(now).getTime() - 7 * 86400000)
       out.push({ key: `as-${a.id}`, kind: 'assignment', name: a.name, at: a.due, subject: sub(a.subjectId), overdue: t < now.getTime() });
   });
-  return out.sort((a, b) => new Date(a.at) - new Date(b.at));
+  return out.filter((x) => !x.subject?.closed).sort((a, b) => new Date(a.at) - new Date(b.at));
 }
 
 // Franja horaria de un examen/lab: empieza en `date` y termina a `endMin` (minutos del día) o, si no se puso, 2 h después.
@@ -172,14 +208,15 @@ export function uniBlocksOn(subjects, exams, labs, day) {
   const sub = (id) => subjects.find((s) => s.id === id);
   const same = (iso) => startOfDay(iso).getTime() === startOfDay(day).getTime();
   return [
-    ...exams.filter((e) => same(e.date)).map((e) => ({ key: `ex-${e.id}`, kind: 'exam', name: e.name, subject: sub(e.subjectId), done: e.grade != null, ...span(e) })),
-    ...labs.filter((l) => same(l.date)).map((l) => ({ key: `lb-${l.id}`, kind: 'lab', name: l.name, subject: sub(l.subjectId), done: !!l.done, ...span(l) })),
+    ...exams.filter((e) => same(e.date) && !sub(e.subjectId)?.closed).map((e) => ({ key: `ex-${e.id}`, kind: 'exam', name: e.name, subject: sub(e.subjectId), done: e.grade != null, ...span(e) })),
+    ...labs.filter((l) => same(l.date) && !sub(l.subjectId)?.closed).map((l) => ({ key: `lb-${l.id}`, kind: 'lab', name: l.name, subject: sub(l.subjectId), done: !!l.done, ...span(l) })),
   ].sort((a, b) => a.startMin - b.startMin);
 }
 
 // Eventos para el calendario semanal (categoría Uni)
 export function calendarEvents(subjects, exams, assignments, labs = []) {
   const sub = (id) => subjects.find((s) => s.id === id);
+  const open = (x) => !x.subject?.closed; // los semestres finalizados no salen en el calendario
   return [
     ...exams.map((e) => ({
       id: `ex-${e.id}`, isEvent: true, kind: 'exam', title: `Examen ${e.name}`, start: e.date,
@@ -193,7 +230,7 @@ export function calendarEvents(subjects, exams, assignments, labs = []) {
       id: `as-${a.id}`, isEvent: true, kind: 'assignment', title: `Entrega ${a.name}`, start: a.due,
       duration: ASSIGN_DEFAULT_MIN, done: a.status === 'delivered', subject: sub(a.subjectId),
     })),
-  ];
+  ].filter(open);
 }
 
 const LOOKBACK_DAYS = 7;

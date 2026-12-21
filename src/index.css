@@ -128,3 +128,23 @@ button {
 @media (prefers-reduced-motion: reduce) {
   .gb-head, .gb-shimmer { animation: none; }
 }
+
+/* Transiciones de Uni */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes modal-in {
+  from { opacity: 0; transform: translateY(14px) scale(0.97); }
+  to { opacity: 1; transform: none; }
+}
+@keyframes backdrop-in {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.fade-up { animation: fade-up 0.32s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.modal-in { animation: modal-in 0.22s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
+.backdrop-in { animation: backdrop-in 0.2s ease both; }
+@media (prefers-reduced-motion: reduce) {
+  .fade-up, .modal-in, .backdrop-in { animation: none; }
+}

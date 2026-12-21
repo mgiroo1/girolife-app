@@ -1,28 +1,28 @@
 import { useMemo, useState } from 'react';
-import { ArrowUpDown, ChevronRight, GraduationCap, Plus } from 'lucide-react';
+import { ArrowUpDown, CalendarRange, ChevronDown, ChevronRight, Flag, GraduationCap, Plus, RotateCcw } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { countdown, upcomingUni } from '../lib/uni.js';
+import { TERMS, academicYear, countdown, courseOptions, fmtGrade, subjectSummary, termGroups, termKey, upcomingUni } from '../lib/uni.js';
 import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
 import ReorderList from '../components/ReorderList.jsx';
 import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
-import { Card } from '../components/ui.jsx';
+import { Card, ConfirmButton, Modal, inputCls } from '../components/ui.jsx';
 import { fmtDay } from '../lib/dates.js';
 
-const KIND = { exam: 'Examen', lab: 'Lab', assignment: 'Entrega' };
+const KIND = { exam: '📄 Examen', lab: '🔬 Lab', assignment: '📍 Entrega' };
 
 // Resumen de los próximos 60 días: cuántos exámenes, entregas y labs vienen y cuándo.
 function UniOverview({ subjects, exams, assignments, labs, now }) {
   const list = useMemo(() => upcomingUni(subjects, exams, assignments, now, 60, labs, 60), [subjects, exams, assignments, labs, now]);
   const count = (k) => list.filter((x) => x.kind === k).length;
   const stats = [
-    { k: 'exam', l: 'Exámenes' },
-    { k: 'assignment', l: 'Entregas' },
-    { k: 'lab', l: 'Labs' },
+    { k: 'exam', l: '📄 Exámenes' },
+    { k: 'assignment', l: '📍 Entregas' },
+    { k: 'lab', l: '🔬 Labs' },
   ];
   return (
-    <div className="grid grid-cols-1 xl:grid-cols-3 gap-3 mt-1">
+    <div className="fade-up grid grid-cols-1 xl:grid-cols-3 gap-3 mt-1">
       <Card className="xl:col-span-1 space-y-3">
         <h2 className="text-[11px] uppercase tracking-wider text-muted">Próximos 60 días</h2>
         <div className="grid grid-cols-3 gap-2 text-center">
@@ -67,23 +67,155 @@ function UniOverview({ subjects, exams, assignments, labs, now }) {
   );
 }
 
+// Desplegable translúcido de curso/semestre, al lado del título
+function TermSelect({ value, onChange, groups, total }) {
+  return (
+    <div className="relative">
+      <select
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
+        aria-label="Filtrar por curso y semestre"
+        className="appearance-none rounded-xl border border-ink/25 bg-ink/10 text-ink/90 backdrop-blur text-sm pl-3 pr-8 py-1.5 cursor-pointer transition-colors hover:bg-ink/15 focus:outline-none focus:border-ink/50"
+      >
+        <option value="all" className="bg-surface text-ink">
+          Todo ({total})
+        </option>
+        {groups.map((g) => (
+          <option key={g.key || 'none'} value={g.key || 'none'} className="bg-surface text-ink">
+            {g.label}
+            {g.closed ? ' · finalizado' : ''}
+          </option>
+        ))}
+      </select>
+      <ChevronDown size={15} className="pointer-events-none absolute right-2.5 top-1/2 -translate-y-1/2 text-ink/60" />
+    </div>
+  );
+}
+
+const Sel = ({ value, onChange, opts, ph }) => (
+  <select value={value} onChange={(e) => onChange(e.target.value)} className={`${inputCls} !py-1.5 text-sm`}>
+    <option value="">{ph}</option>
+    {opts.map((o) => (
+      <option key={o.v} value={o.v}>
+        {o.l}
+      </option>
+    ))}
+  </select>
+);
+
+// Asigna curso y semestre a las asignaturas (una a una o a todas a la vez)
+function TermAssigner({ subjects, onClose }) {
+  const { actions } = useStore();
+  const now = useMemo(() => new Date(), []);
+  const courses = courseOptions(now, subjects);
+  const [rows, setRows] = useState(() => Object.fromEntries(subjects.map((s) => [s.id, { course: s.course || '', term: s.term || '' }])));
+  const [all, setAll] = useState({ course: academicYear(now), term: '1S' });
+  const set = (id, p) => setRows((r) => ({ ...r, [id]: { ...r[id], ...p } }));
+  const save = () => {
+    subjects.forEach((s) => {
+      const r = rows[s.id];
+      if (r.course !== (s.course || '') || r.term !== (s.term || '')) actions.saveSubject({ ...s, course: r.course, term: r.term });
+    });
+    onClose();
+  };
+  const courseOpts = courses.map((c) => ({ v: c, l: c }));
+  return (
+    <Modal open onClose={onClose} title="Curso y semestre" wide>
+      <div className="rounded-xl border border-line bg-raised/50 p-3 space-y-2">
+        <p className="text-xs text-muted">Poner lo mismo a todas</p>
+        <div className="grid grid-cols-[1fr_1fr_auto] gap-2 items-center">
+          <Sel value={all.course} onChange={(v) => setAll((a) => ({ ...a, course: v }))} opts={courseOpts} ph="Curso" />
+          <Sel value={all.term} onChange={(v) => setAll((a) => ({ ...a, term: v }))} opts={TERMS} ph="Semestre" />
+          <button
+            type="button"
+            onClick={() => setRows(Object.fromEntries(subjects.map((s) => [s.id, { ...all }])))}
+            className="rounded-xl border border-line bg-raised px-3 py-1.5 text-sm"
+          >
+            Aplicar
+          </button>
+        </div>
+      </div>
+      <ul className="mt-3 space-y-2">
+        {subjects.map((s) => (
+          <li key={s.id} className="grid grid-cols-[minmax(0,1.2fr)_1fr_1fr] gap-2 items-center">
+            <span className="flex items-center gap-2 min-w-0">
+              <span className={`rounded-md border px-1.5 py-0.5 text-[10px] font-bold ${subjectPalette(s).chip}`}>{s.code}</span>
+              <span className="truncate text-sm">{s.name}</span>
+            </span>
+            <Sel value={rows[s.id].course} onChange={(v) => set(s.id, { course: v })} opts={courseOpts} ph="Curso" />
+            <Sel value={rows[s.id].term} onChange={(v) => set(s.id, { term: v })} opts={TERMS} ph="Semestre" />
+          </li>
+        ))}
+      </ul>
+      <button onClick={save} className="mt-5 w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
+        Guardar
+      </button>
+    </Modal>
+  );
+}
+
 export default function UniPage() {
   const { subjects, exams, assignments, labs, topics, actions } = useStore();
   const now = useNow(60000);
   const [openId, setOpenId] = useState(null);
   const [editor, setEditor] = useState(null); // { subject, key }
   const [sorting, setSorting] = useState(false);
+  const [filter, setFilter] = useState('all'); // 'all' | 'none' | 'curso|semestre'
+  const [assigning, setAssigning] = useState(false);
 
   const current = subjects.find((s) => s.id === openId);
   if (current) {
     return <SubjectView subject={current} onBack={() => setOpenId(null)} />;
   }
 
+  const groups = termGroups(subjects);
+  const activeFilter = filter === 'all' || groups.some((g) => (g.key || 'none') === filter) ? filter : 'all';
+  const visible = subjects.filter((s) => activeFilter === 'all' || (activeFilter === 'none' ? !termKey(s) : termKey(s) === activeFilter));
+  const ids = new Set(visible.map((s) => s.id));
+  const vEx = exams.filter((x) => ids.has(x.subjectId));
+  const vAs = assignments.filter((x) => ids.has(x.subjectId));
+  const vLb = labs.filter((x) => ids.has(x.subjectId));
+  const group = groups.find((g) => (g.key || 'none') === activeFilter);
+  const finished = visible.length > 0 && visible.every((s) => s.closed);
+  const setClosed = (v) => visible.forEach((s) => actions.saveSubject({ ...s, closed: v }));
+  const semAvg = (() => {
+    const pts = visible
+      .map((s) => subjectSummary(exams.filter((x) => x.subjectId === s.id), assignments.filter((x) => x.subjectId === s.id), labs.filter((x) => x.subjectId === s.id)))
+      .filter((r) => r.hasData)
+      .map((r) => r.points);
+    return pts.length ? pts.reduce((a, b) => a + b, 0) / pts.length : null;
+  })();
+
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Uni</h1>
-        <div className="flex items-center gap-2">
+    <div className="fade-up p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex items-center gap-3">
+          <h1 className="text-xl font-semibold">Uni</h1>
+          {subjects.length > 0 && <TermSelect value={activeFilter} onChange={setFilter} groups={groups} total={subjects.length} />}
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          {subjects.length > 0 && (
+            <button
+              onClick={() => setAssigning(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
+            >
+              <CalendarRange size={15} /> Curso y semestre
+            </button>
+          )}
+          {group && group.key && (
+            finished ? (
+              <button
+                onClick={() => setClosed(false)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
+              >
+                <RotateCcw size={15} /> Reabrir semestre
+              </button>
+            ) : (
+              <ConfirmButton icon={<Flag size={15} />} confirmLabel="¿Finalizar?" onConfirm={() => setClosed(true)}>
+                Finalizar semestre
+              </ConfirmButton>
+            )
+          )}
           {subjects.length > 1 && (
             <button
               onClick={() => setSorting((v) => !v)}
@@ -118,8 +250,8 @@ export default function UniPage() {
       )}
 
       {!sorting && subjects.length ? (
-        <ul className="grid grid-cols-1 xl:grid-cols-2 gap-3">
-          {subjects.map((s) => {
+        <ul key={activeFilter} className="grid grid-cols-1 xl:grid-cols-2 gap-3">
+          {visible.map((s, idx) => {
             const p = subjectPalette(s);
             const ex = exams.filter((x) => x.subjectId === s.id);
             const as = assignments.filter((x) => x.subjectId === s.id);
@@ -128,14 +260,15 @@ export default function UniPage() {
             const prog = tp.length ? Math.round((tp.reduce((a, t) => a + t.level / 2, 0) / tp.length) * 100) : null;
             const next = upcomingUni([s], ex, as, now, 60, lb)[0];
             return (
-              <li key={s.id}>
+              <li key={s.id} className="fade-up" style={{ animationDelay: `${idx * 45}ms` }}>
                 <button
                   onClick={() => setOpenId(s.id)}
-                  className="w-full text-left rounded-2xl border border-line bg-surface p-4 space-y-3 active:scale-[0.99] transition-transform"
+                  className="w-full text-left rounded-2xl border border-line bg-surface p-4 space-y-3 active:scale-[0.99] transition-all duration-200 hover:border-ink/30 hover:-translate-y-0.5"
                 >
                   <div className="flex items-center gap-3">
                     <span className={`rounded-lg border px-2 py-1 text-xs font-bold tracking-wider ${p.chip}`}>{s.code}</span>
                     <span className="flex-1 min-w-0 font-semibold truncate">{s.name}</span>
+                    {s.closed && <span className="rounded-full border border-line px-2 py-0.5 text-[10px] text-muted">Finalizada</span>}
                     <ChevronRight size={18} className="text-muted shrink-0" />
                   </div>
                   <GradeSummary exams={ex} assignments={as} labs={lb} compact />
@@ -161,10 +294,26 @@ export default function UniPage() {
         </div>
       ) : null}
 
-      {!sorting && subjects.length > 0 && (
-        <UniOverview subjects={subjects} exams={exams} assignments={assignments} labs={labs} now={now} />
+      {!sorting && finished && (
+        <div className="fade-up rounded-2xl border border-line bg-surface p-4 flex items-center justify-between gap-3">
+          <div>
+            <p className="text-sm font-semibold">Semestre finalizado</p>
+            <p className="text-xs text-muted">Solo se muestran las notas; sin calendario ni avisos.</p>
+          </div>
+          {semAvg != null && (
+            <div className="text-right">
+              <p className="text-2xl font-bold tabular-nums">{fmtGrade(semAvg)}</p>
+              <p className="text-[11px] text-muted">media de acumuladas</p>
+            </div>
+          )}
+        </div>
       )}
+      {!sorting && visible.length > 0 && !finished && (
+        <UniOverview key={activeFilter} subjects={visible} exams={vEx} assignments={vAs} labs={vLb} now={now} />
+      )}
+      {visible.length === 0 && subjects.length > 0 && <p className="text-sm text-muted">No hay asignaturas en esta selección.</p>}
 
+      {assigning && <TermAssigner subjects={subjects} onClose={() => setAssigning(false)} />}
       {editor && (
         <SubjectEditor key={editor.key} subject={editor.subject} onClose={() => setEditor(null)} />
       )}

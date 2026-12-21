@@ -2,19 +2,23 @@ import { useState } from 'react';
 import { Check, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
+import { TERMS, academicYear, courseOptions } from '../lib/uni.js';
 import { ConfirmButton, Field, Modal, inputCls } from './ui.jsx';
 
 export const subjectPalette = (s) => PALETTE[s?.color] || PALETTE.slate;
 
 export function SubjectEditor({ subject, onClose, onSaved }) {
-  const { actions } = useStore();
+  const { actions, subjects } = useStore();
+  const [course, setCourse] = useState(subject?.course || '');
+  const [term, setTerm] = useState(subject?.term || '');
+  const courses = courseOptions(new Date(), subjects);
   const [name, setName] = useState(subject?.name || '');
   const [code, setCode] = useState(subject?.code || '');
   const [color, setColor] = useState(subject?.color || 'sky');
   const valid = name.trim() && code.trim();
   const save = () => {
     if (!valid) return;
-    actions.saveSubject({ id: subject?.id, name: name.trim(), code: code.trim().toUpperCase().slice(0, 5), color });
+    actions.saveSubject({ ...subject, id: subject?.id, course, term, name: name.trim(), code: code.trim().toUpperCase().slice(0, 5), color });
     onClose();
   };
   return (
@@ -32,6 +36,29 @@ export function SubjectEditor({ subject, onClose, onSaved }) {
             className={inputCls}
           />
         </Field>
+        <div className="grid grid-cols-2 gap-3">
+          <Field label="Curso">
+            <select value={course} onChange={(e) => setCourse(e.target.value)} className={inputCls}>
+              <option value="">Sin asignar</option>
+              {courses.map((c) => (
+                <option key={c} value={c}>
+                  {c}
+                  {c === academicYear(new Date()) ? ' (actual)' : ''}
+                </option>
+              ))}
+            </select>
+          </Field>
+          <Field label="Semestre">
+            <select value={term} onChange={(e) => setTerm(e.target.value)} className={inputCls}>
+              <option value="">Sin asignar</option>
+              {TERMS.map((t) => (
+                <option key={t.v} value={t.v}>
+                  {t.l}
+                </option>
+              ))}
+            </select>
+          </Field>
+        </div>
         <Field label="Color">
           <div className="flex flex-wrap gap-2">
             {PALETTE_KEYS.map((k) => (

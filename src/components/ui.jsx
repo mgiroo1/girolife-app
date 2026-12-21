@@ -119,9 +119,9 @@ export function Modal({ open, onClose, title, children, wide = false }) {
   // En un portal a <body>: así queda centrado en la ventana aunque un ancestro tenga transform/animación
   return createPortal(
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
-      <div className="absolute inset-0 bg-black/70" onClick={onClose} />
+      <div className="backdrop-in absolute inset-0 bg-black/70" onClick={onClose} />
       <div
-        className={`relative w-full ${wide ? 'md:max-w-2xl' : 'md:max-w-md'} max-h-[90dvh] overflow-y-auto rounded-t-2xl md:rounded-2xl bg-surface border border-line safe-bottom`}
+        className={`modal-in relative w-full ${wide ? 'md:max-w-2xl' : 'md:max-w-md'} max-h-[90dvh] overflow-y-auto rounded-t-2xl md:rounded-2xl bg-surface border border-line safe-bottom`}
       >
         <div className="sticky top-0 z-10 flex items-center justify-between px-4 py-3 bg-surface border-b border-line">
           <h2 className="font-semibold">{title}</h2>

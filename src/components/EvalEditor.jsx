@@ -10,9 +10,9 @@ import NumInput from './NumInput.jsx';
 import { ConfirmButton, Field, Modal, Switch, inputCls } from './ui.jsx';
 
 const KINDS = {
-  exam: { one: 'examen', art: 'Nuevo examen', edit: 'Editar examen', ph: 'Parcial 1', hasEnd: true },
-  lab: { one: 'lab', art: 'Nuevo lab', edit: 'Editar lab', ph: 'Práctica 3 · Circuitos', hasEnd: true },
-  assignment: { one: 'entrega', art: 'Nueva entrega', edit: 'Editar entrega', ph: 'Práctica 2', hasEnd: false },
+  exam: { one: 'examen', art: '📄 Nuevo examen', edit: '📄 Editar examen', ph: 'Parcial 1', hasEnd: true },
+  lab: { one: 'lab', art: '🔬 Nuevo lab', edit: '🔬 Editar lab', ph: 'Práctica 3 · Circuitos', hasEnd: true },
+  assignment: { one: 'entrega', art: '📍 Nueva entrega', edit: '📍 Editar entrega', ph: 'Práctica 2', hasEnd: false },
 };
 const WD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 const pad = (n) => String(n).padStart(2, '0');
