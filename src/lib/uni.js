@@ -5,6 +5,69 @@ export const EXAM_DEFAULT_MIN = 120; // alto visual de un examen en el calendari
 export const ASSIGN_DEFAULT_MIN = 30;
 
 export const fmtNum = (n) => String(Number(n.toFixed(2))).replace('.', ',');
+// Notas: SIEMPRE con 2 decimales (7 -> 7,00)
+export const fmtGrade = (n) => n.toFixed(2).replace('.', ',');
+
+// Color de una nota 0-10: por debajo de 5 rojo; de 5 a 10 pasa de naranja a verde.
+export function gradeColor(g, alpha = 1) {
+  const v = Math.max(0, Math.min(10, Number(g) || 0));
+  const hue = v < 5 ? 0 : 25 + ((v - 5) / 5) * 115;
+  return `hsl(${hue.toFixed(0)} 80% ${v < 5 ? 56 : 50}% / ${alpha})`;
+}
+
+// Campo numérico con fórmulas tipo Excel: "7,5", "=15/2", "=(6+8)/2". Sin eval.
+// -> null si está vacío, undefined si no es válido, número si lo es.
+export function evalNum(v) {
+  if (v === '' || v == null) return null;
+  const raw = String(v).trim();
+  if (!raw) return null;
+  if (raw[0] !== '=') {
+    const n = Number(raw.replace(',', '.'));
+    return Number.isFinite(n) ? n : undefined;
+  }
+  const s = raw.slice(1).replace(/,/g, '.').replace(/\s+/g, '');
+  if (!s || !/^[0-9+\-*/().]+$/.test(s)) return undefined;
+  let i = 0;
+  const expr = () => {
+    let a = term();
+    while (s[i] === '+' || s[i] === '-') {
+      const o = s[i++];
+      const b = term();
+      a = o === '+' ? a + b : a - b;
+    }
+    return a;
+  };
+  const term = () => {
+    let a = factor();
+    while (s[i] === '*' || s[i] === '/') {
+      const o = s[i++];
+      const b = factor();
+      a = o === '*' ? a * b : a / b;
+    }
+    return a;
+  };
+  const factor = () => {
+    if (s[i] === '-') { i++; return -factor(); }
+    if (s[i] === '+') { i++; return factor(); }
+    if (s[i] === '(') {
+      i++;
+      const a = expr();
+      if (s[i] !== ')') throw new Error('par');
+      i++;
+      return a;
+    }
+    const m = /^(\d+\.?\d*|\.\d+)/.exec(s.slice(i));
+    if (!m) throw new Error('num');
+    i += m[0].length;
+    return Number(m[0]);
+  };
+  try {
+    const r = expr();
+    return i === s.length && Number.isFinite(r) ? Math.round(r * 10000) / 10000 : undefined;
+  } catch {
+    return undefined;
+  }
+}
 
 // Parseo de campos numéricos de formulario ('' -> null, acepta coma decimal)
 export const parseNum = (v) => {
@@ -54,9 +117,9 @@ export function needText(s) {
     case 'failed':
       return 'Todo evaluado y por debajo de 5';
     case 'impossible':
-      return `Imposible aprobar: necesitarías un ${fmtNum(n.value)} en el ${fmtNum(s.remaining)}% restante`;
+      return `Imposible aprobar: necesitarías un ${fmtGrade(n.value)} en el ${fmtNum(s.remaining)}% restante`;
     case 'need':
-      return `Necesitas un ${fmtNum(n.value)} de media en el ${fmtNum(s.remaining)}% restante para el 5`;
+      return `Necesitas un ${fmtGrade(n.value)} de media en el ${fmtNum(s.remaining)}% restante para el 5`;
     default:
       return 'Añade pesos y notas para calcular';
   }

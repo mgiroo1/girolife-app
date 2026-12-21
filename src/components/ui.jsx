@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { X } from 'lucide-react';
 
 export const inputCls =
@@ -115,7 +116,8 @@ export function Modal({ open, onClose, title, children, wide = false }) {
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  // En un portal a <body>: así queda centrado en la ventana aunque un ancestro tenga transform/animación
+  return createPortal(
     <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center">
       <div className="absolute inset-0 bg-black/70" onClick={onClose} />
       <div
@@ -129,6 +131,7 @@ export function Modal({ open, onClose, title, children, wide = false }) {
         </div>
         <div className="p-4">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }

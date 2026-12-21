@@ -1,259 +1,83 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { uid } from '../services/storage.js';
-import { fromLocalInput, fmtDay, fmtTime, toLocalInput } from '../lib/dates.js';
-import { countdown, fmtNum, parseNum } from '../lib/uni.js';
-import { hhmmToMin, minToHHMM } from '../lib/fixed.js';
+import { useMedia } from '../hooks/useMedia.js';
+import { addDays, fmtDay, fmtTime, isSameDay, startOfWeek } from '../lib/dates.js';
+import { countdown, fmtGrade, fmtNum, gradeColor } from '../lib/uni.js';
+import { minToHHMM } from '../lib/fixed.js';
 import GradeSummary from './GradeSummary.jsx';
+import EvalEditor from './EvalEditor.jsx';
 import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
-import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
+import { ConfirmButton, Segmented, inputCls } from './ui.jsx';
 
 const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
-const inRange = (n, lo, hi) => n == null || (n >= lo && n <= hi);
-// 'YYYY-MM-DDTHH:MM' (datetime-local) -> minutos del día
-const startMinOf = (v) => (v && v.length >= 16 ? hhmmToMin(v.slice(11, 16)) : null);
-const endOk = (date, end) => !end || startMinOf(date) == null || hhmmToMin(end) > startMinOf(date);
+const pad = (n) => String(n).padStart(2, '0');
+const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const byDate = (f) => (a, b) => new Date(f(a)) - new Date(f(b));
 
-// Campos de inicio (fecha + hora) y fin (hora) de un examen / lab
-function TimeFields({ d, set }) {
-  const onStart = (v) => {
-    const sm = startMinOf(v);
-    // Mientras no toques la hora de fin, se propone 2 h después del inicio
-    set(d.endTouched || sm == null ? { date: v } : { date: v, end: minToHHMM(Math.min(sm + 120, 1439)) });
-  };
+// Nota con color según su valor (rojo < 5, de naranja a verde hacia el 10) y siempre 2 decimales
+function Grade({ value }) {
   return (
-    <>
-      <Field label="Fecha y hora de inicio">
-        <input type="datetime-local" value={d.date} onChange={(e) => onStart(e.target.value)} className={inputCls} />
-      </Field>
-      <Field label="Hora de fin">
-        <input type="time" value={d.end} onChange={(e) => set({ end: e.target.value, endTouched: true })} className={inputCls} />
-      </Field>
-    </>
+    <span className="text-lg font-bold tabular-nums" style={{ color: gradeColor(value) }}>
+      {fmtGrade(value)}
+    </span>
   );
 }
+
+const addBtn = 'inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm';
+// Los elementos se ordenan SOLO por fecha: al marcar uno como hecho no cambia de sitio.
 
 // ---------- Exámenes ----------
-function ExamEditor({ subject, exam, onClose }) {
-  const { actions } = useStore();
-  const [d, setD] = useState(() => ({
-    name: exam?.name || '',
-    date: toLocalInput(exam?.date) || '',
-    end: exam?.endMin != null ? minToHHMM(exam.endMin) : '',
-    endTouched: exam?.endMin != null,
-    weight: exam?.weight != null ? String(exam.weight) : '',
-    minGrade: exam?.minGrade != null ? String(exam.minGrade) : '',
-    grade: exam?.grade != null ? String(exam.grade) : '',
-  }));
-  const set = (p) => setD((x) => ({ ...x, ...p }));
-  const w = parseNum(d.weight);
-  const m = parseNum(d.minGrade);
-  const g = parseNum(d.grade);
-  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
-  const save = () => {
-    if (!valid) return;
-    actions.saveExam({
-      id: exam?.id,
-      subjectId: subject.id,
-      name: d.name.trim(),
-      date: fromLocalInput(d.date),
-      endMin: d.end ? hhmmToMin(d.end) : null,
-      weight: w,
-      minGrade: m,
-      grade: g,
-    });
-    onClose();
-  };
-  return (
-    <Modal open onClose={onClose} title={exam ? 'Editar examen' : 'Nuevo examen'}>
-      <div className="space-y-4">
-        <Field label="Nombre">
-          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Parcial 1" className={inputCls} />
-        </Field>
-        <TimeFields d={d} set={set} />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Peso (%)">
-            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="30" className={inputCls} />
-          </Field>
-          <Field label="Mínima (opcional)">
-            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
-          </Field>
-        </div>
-        <Field label="Nota obtenida (0–10, cuando salga)">
-          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
-        </Field>
-      </div>
-      <div className="flex items-center gap-2 mt-6">
-        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
-          Guardar
-        </button>
-        {exam && (
-          <ConfirmButton
-            icon={<Trash2 size={16} />}
-            onConfirm={() => {
-              actions.deleteExam(exam.id);
-              onClose();
-            }}
-          >
-            Borrar
-          </ConfirmButton>
-        )}
-      </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
-    </Modal>
-  );
-}
-
 function ExamsTab({ subject }) {
   const { exams } = useStore();
   const now = useNow(60000);
   const [editor, setEditor] = useState(null);
-  const list = useMemo(
-    () => exams.filter((e) => e.subjectId === subject.id).sort((a, b) => new Date(a.date) - new Date(b.date)),
-    [exams, subject.id],
-  );
+  const list = useMemo(() => exams.filter((e) => e.subjectId === subject.id).sort(byDate((e) => e.date)), [exams, subject.id]);
   return (
     <div className="space-y-3">
-      <button
-        onClick={() => setEditor({ exam: null, key: Date.now() })}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
-      >
+      <button onClick={() => setEditor({ item: null, key: Date.now() })} className={addBtn}>
         <Plus size={15} /> Examen
       </button>
       {list.length ? (
         <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
-          {list.map((e) => {
-            const low = e.grade != null && e.minGrade != null && e.grade < e.minGrade;
-            return (
-              <li key={e.id}>
-                <button onClick={() => setEditor({ exam: e, key: e.id })} className="w-full text-left px-4 py-3 flex items-center gap-3">
-                  <div className="flex-1 min-w-0">
-                    <div className="text-sm font-medium truncate">{e.name}</div>
-                    <div className="text-xs text-muted">
-                      {when(e.date)}{e.endMin != null ? `–${minToHHMM(e.endMin)}` : ''}
-                      {e.weight != null ? ` · ${fmtNum(e.weight)}%` : ''}
-                      {e.minGrade != null ? ` · mín. ${fmtNum(e.minGrade)}` : ''}
-                    </div>
+          {list.map((e) => (
+            <li key={e.id}>
+              <button onClick={() => setEditor({ item: e, key: e.id })} className="w-full text-left px-4 py-3 flex items-center gap-3">
+                <div className="flex-1 min-w-0">
+                  <div className="text-sm font-medium truncate">{e.name}</div>
+                  <div className="text-xs text-muted">
+                    {when(e.date)}{e.endMin != null ? `–${minToHHMM(e.endMin)}` : ''}
+                    {e.weight != null ? ` · ${fmtNum(e.weight)}%` : ''}
+                    {e.minGrade != null ? ` · mín. ${fmtGrade(e.minGrade)}` : ''}
                   </div>
-                  {e.grade != null ? (
-                    <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>
-                      {fmtNum(e.grade)}
-                    </span>
-                  ) : (
-                    <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">
-                      {countdown(e.date, now)}
-                    </span>
-                  )}
-                </button>
-              </li>
-            );
-          })}
+                </div>
+                {e.grade != null ? (
+                  <Grade value={e.grade} />
+                ) : (
+                  <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">{countdown(e.date, now)}</span>
+                )}
+              </button>
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="text-sm text-muted">Sin exámenes. Añade el primero.</p>
       )}
-      {editor && <ExamEditor key={editor.key} subject={subject} exam={editor.exam} onClose={() => setEditor(null)} />}
+      {editor && <EvalEditor key={editor.key} kind="exam" subject={subject} item={editor.item} onClose={() => setEditor(null)} />}
     </div>
   );
 }
 
-// ---------- Entregas / prácticas ----------
-function AssignmentEditor({ subject, item, onClose }) {
-  const { actions } = useStore();
-  const [d, setD] = useState(() => ({
-    name: item?.name || '',
-    due: toLocalInput(item?.due) || '',
-    weight: item?.weight != null ? String(item.weight) : '',
-    minGrade: item?.minGrade != null ? String(item.minGrade) : '',
-    grade: item?.grade != null ? String(item.grade) : '',
-    delivered: item?.status === 'delivered',
-    track: !!item?.track,
-  }));
-  const set = (p) => setD((x) => ({ ...x, ...p }));
-  const w = parseNum(d.weight);
-  const m = parseNum(d.minGrade);
-  const g = parseNum(d.grade);
-  const valid = d.name.trim() && d.due && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
-  const save = () => {
-    if (!valid) return;
-    const id = item?.id || uid();
-    actions.saveAssignment({
-      id,
-      subjectId: subject.id,
-      name: d.name.trim(),
-      due: fromLocalInput(d.due),
-      weight: w,
-      minGrade: m,
-      grade: g,
-      track: false,
-    });
-    const was = item?.status === 'delivered';
-    if (d.delivered && !was) actions.deliverAssignment(id);
-    if (!d.delivered && was) actions.undeliverAssignment(id);
-    onClose();
-  };
-  return (
-    <Modal open onClose={onClose} title={item ? 'Editar entrega' : 'Nueva entrega'}>
-      <div className="space-y-4">
-        <Field label="Nombre">
-          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 2" className={inputCls} />
-        </Field>
-        <Field label="Fecha y hora límite">
-          <input type="datetime-local" value={d.due} onChange={(e) => set({ due: e.target.value })} className={inputCls} />
-        </Field>
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Peso % (opcional)">
-            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
-          </Field>
-          <Field label="Mínima (opcional)">
-            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
-          </Field>
-        </div>
-        <Field label="Nota obtenida (0–10, opcional)">
-          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
-        </Field>
-        <Switch checked={d.delivered} onChange={(v) => set({ delivered: v })} label="Entregada" desc="Marca la entrega como hecha." />
-      </div>
-      <div className="flex items-center gap-2 mt-6">
-        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
-          Guardar
-        </button>
-        {item && (
-          <ConfirmButton
-            icon={<Trash2 size={16} />}
-            onConfirm={() => {
-              actions.deleteAssignment(item.id);
-              onClose();
-            }}
-          >
-            Borrar
-          </ConfirmButton>
-        )}
-      </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha límite. Peso 0–100 y notas 0–10.</p>}
-    </Modal>
-  );
-}
-
+// ---------- Entregas ----------
 function AssignmentsTab({ subject }) {
   const { assignments, actions } = useStore();
   const now = useNow(60000);
   const [editor, setEditor] = useState(null);
-  const list = useMemo(
-    () =>
-      assignments
-        .filter((a) => a.subjectId === subject.id)
-        .sort((a, b) => (a.status === 'delivered') - (b.status === 'delivered') || new Date(a.due) - new Date(b.due)),
-    [assignments, subject.id],
-  );
+  const list = useMemo(() => assignments.filter((a) => a.subjectId === subject.id).sort(byDate((a) => a.due)), [assignments, subject.id]);
   return (
     <div className="space-y-3">
-      <button
-        onClick={() => setEditor({ item: null, key: Date.now() })}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
-      >
+      <button onClick={() => setEditor({ item: null, key: Date.now() })} className={addBtn}>
         <Plus size={15} /> Entrega
       </button>
       {list.length ? (
@@ -261,7 +85,6 @@ function AssignmentsTab({ subject }) {
           {list.map((a) => {
             const done = a.status === 'delivered';
             const overdue = !done && new Date(a.due) <= now;
-            const low = a.grade != null && a.minGrade != null && a.grade < a.minGrade;
             return (
               <li key={a.id} className="flex items-center gap-3 px-4 py-3">
                 <button
@@ -278,7 +101,7 @@ function AssignmentsTab({ subject }) {
                   <div className="text-xs text-muted flex flex-wrap items-center gap-x-2">
                     <span>{when(a.due)}</span>
                     {a.weight != null && <span>{fmtNum(a.weight)}%</span>}
-                    {a.minGrade != null && <span>mín. {fmtNum(a.minGrade)}</span>}
+                    {a.minGrade != null && <span>mín. {fmtGrade(a.minGrade)}</span>}
                     {a.track && (
                       <span className="inline-flex items-center gap-0.5 text-red-500">
                         <ShieldAlert size={12} /> vigilada
@@ -287,7 +110,7 @@ function AssignmentsTab({ subject }) {
                   </div>
                 </button>
                 {a.grade != null ? (
-                  <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>{fmtNum(a.grade)}</span>
+                  <Grade value={a.grade} />
                 ) : done ? null : (
                   <span className={`text-xs rounded-full border px-2 py-1 whitespace-nowrap ${overdue ? 'border-red-500 text-red-500' : 'border-line text-muted'}`}>
                     {overdue ? 'Vencida' : countdown(a.due, now)}
@@ -300,142 +123,55 @@ function AssignmentsTab({ subject }) {
       ) : (
         <p className="text-sm text-muted">Sin entregas. Añade la primera.</p>
       )}
-      {editor && <AssignmentEditor key={editor.key} subject={subject} item={editor.item} onClose={() => setEditor(null)} />}
+      {editor && <EvalEditor key={editor.key} kind="assignment" subject={subject} item={editor.item} onClose={() => setEditor(null)} />}
     </div>
   );
 }
 
 // ---------- Lab ----------
-function LabEditor({ subject, lab, onClose }) {
-  const { actions } = useStore();
-  const [d, setD] = useState(() => ({
-    name: lab?.name || '',
-    date: toLocalInput(lab?.date) || '',
-    end: lab?.endMin != null ? minToHHMM(lab.endMin) : '',
-    endTouched: lab?.endMin != null,
-    weight: lab?.weight != null ? String(lab.weight) : '',
-    minGrade: lab?.minGrade != null ? String(lab.minGrade) : '',
-    grade: lab?.grade != null ? String(lab.grade) : '',
-    done: !!lab?.done,
-  }));
-  const set = (p) => setD((x) => ({ ...x, ...p }));
-  const w = parseNum(d.weight);
-  const m = parseNum(d.minGrade);
-  const g = parseNum(d.grade);
-  const valid = d.name.trim() && d.date && endOk(d.date, d.end) && inRange(w, 0, 100) && inRange(m, 0, 10) && inRange(g, 0, 10);
-  const save = () => {
-    if (!valid) return;
-    actions.saveLab({
-      id: lab?.id,
-      subjectId: subject.id,
-      name: d.name.trim(),
-      date: fromLocalInput(d.date),
-      endMin: d.end ? hhmmToMin(d.end) : null,
-      weight: w,
-      minGrade: m,
-      grade: g,
-      done: d.done,
-    });
-    onClose();
-  };
-  return (
-    <Modal open onClose={onClose} title={lab ? 'Editar lab' : 'Nuevo lab'}>
-      <div className="space-y-4">
-        <Field label="Nombre">
-          <input value={d.name} onChange={(e) => set({ name: e.target.value })} placeholder="Práctica 3 · Circuitos" className={inputCls} />
-        </Field>
-        <TimeFields d={d} set={set} />
-        <div className="grid grid-cols-2 gap-3">
-          <Field label="Peso % (opcional)">
-            <input inputMode="decimal" value={d.weight} onChange={(e) => set({ weight: e.target.value })} placeholder="10" className={inputCls} />
-          </Field>
-          <Field label="Mínima (opcional)">
-            <input inputMode="decimal" value={d.minGrade} onChange={(e) => set({ minGrade: e.target.value })} placeholder="4" className={inputCls} />
-          </Field>
-        </div>
-        <Field label="Nota obtenida (0–10, opcional)">
-          <input inputMode="decimal" value={d.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="—" className={inputCls} />
-        </Field>
-        <Switch checked={d.done} onChange={(v) => set({ done: v })} label="Realizado" desc="Marca la sesión de laboratorio como hecha." />
-      </div>
-      <div className="flex items-center gap-2 mt-6">
-        <button onClick={save} disabled={!valid} className="flex-1 rounded-xl bg-red-600 text-white font-medium py-2.5 disabled:opacity-40">
-          Guardar
-        </button>
-        {lab && (
-          <ConfirmButton
-            icon={<Trash2 size={16} />}
-            onConfirm={() => {
-              actions.deleteLab(lab.id);
-              onClose();
-            }}
-          >
-            Borrar
-          </ConfirmButton>
-        )}
-      </div>
-      {!valid && <p className="text-xs text-muted mt-3">Necesita nombre y fecha; la hora de fin, posterior a la de inicio. Peso 0–100 y notas 0–10.</p>}
-    </Modal>
-  );
-}
-
 function LabsTab({ subject }) {
   const { labs, actions } = useStore();
   const now = useNow(60000);
   const [editor, setEditor] = useState(null);
-  const list = useMemo(
-    () =>
-      labs
-        .filter((l) => l.subjectId === subject.id)
-        .sort((a, b) => !!a.done - !!b.done || new Date(a.date) - new Date(b.date)),
-    [labs, subject.id],
-  );
+  const list = useMemo(() => labs.filter((l) => l.subjectId === subject.id).sort(byDate((l) => l.date)), [labs, subject.id]);
   return (
     <div className="space-y-3">
-      <button
-        onClick={() => setEditor({ lab: null, key: Date.now() })}
-        className="inline-flex items-center gap-1.5 rounded-xl border border-line bg-raised px-3 py-2 text-sm"
-      >
+      <button onClick={() => setEditor({ item: null, key: Date.now() })} className={addBtn}>
         <Plus size={15} /> Lab
       </button>
       {list.length ? (
         <ul className="rounded-2xl border border-line bg-surface divide-y divide-line">
-          {list.map((l) => {
-            const low = l.grade != null && l.minGrade != null && l.grade < l.minGrade;
-            return (
-              <li key={l.id} className="flex items-center gap-3 px-4 py-3">
-                <button
-                  onClick={() => actions.saveLab({ ...l, done: !l.done })}
-                  aria-label={l.done ? 'Marcar pendiente' : 'Marcar realizado'}
-                  className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
-                    l.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
-                  }`}
-                >
-                  {l.done && <Check size={14} />}
-                </button>
-                <button onClick={() => setEditor({ lab: l, key: l.id })} className="flex-1 min-w-0 text-left">
-                  <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
-                  <div className="text-xs text-muted">
-                    {when(l.date)}{l.endMin != null ? `–${minToHHMM(l.endMin)}` : ''}
-                    {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
-                    {l.minGrade != null ? ` · mín. ${fmtNum(l.minGrade)}` : ''}
-                  </div>
-                </button>
-                {l.grade != null ? (
-                  <span className={`text-lg font-bold tabular-nums ${low ? 'text-red-500' : 'text-emerald-500'}`}>{fmtNum(l.grade)}</span>
-                ) : l.done ? null : (
-                  <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">
-                    {countdown(l.date, now)}
-                  </span>
-                )}
-              </li>
-            );
-          })}
+          {list.map((l) => (
+            <li key={l.id} className="flex items-center gap-3 px-4 py-3">
+              <button
+                onClick={() => actions.saveLab({ ...l, done: !l.done })}
+                aria-label={l.done ? 'Marcar pendiente' : 'Marcar realizado'}
+                className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center ${
+                  l.done ? 'bg-emerald-600 border-emerald-600 text-white' : 'border-line hover:border-emerald-500'
+                }`}
+              >
+                {l.done && <Check size={14} />}
+              </button>
+              <button onClick={() => setEditor({ item: l, key: l.id })} className="flex-1 min-w-0 text-left">
+                <div className={`text-sm font-medium truncate ${l.done ? 'line-through text-muted' : ''}`}>{l.name}</div>
+                <div className="text-xs text-muted">
+                  {when(l.date)}{l.endMin != null ? `–${minToHHMM(l.endMin)}` : ''}
+                  {l.weight != null ? ` · ${fmtNum(l.weight)}%` : ''}
+                  {l.minGrade != null ? ` · mín. ${fmtGrade(l.minGrade)}` : ''}
+                </div>
+              </button>
+              {l.grade != null ? (
+                <Grade value={l.grade} />
+              ) : l.done ? null : (
+                <span className="text-xs rounded-full border border-line px-2 py-1 text-muted whitespace-nowrap">{countdown(l.date, now)}</span>
+              )}
+            </li>
+          ))}
         </ul>
       ) : (
         <p className="text-sm text-muted">Sin sesiones de lab. Añade la primera.</p>
       )}
-      {editor && <LabEditor key={editor.key} subject={subject} lab={editor.lab} onClose={() => setEditor(null)} />}
+      {editor && <EvalEditor key={editor.key} kind="lab" subject={subject} item={editor.item} onClose={() => setEditor(null)} />}
     </div>
   );
 }
@@ -527,9 +263,149 @@ function TopicsTab({ subject }) {
   );
 }
 
+// ---------- Calendario de la asignatura ----------
+const KIND_DOT = { exam: 'bg-rose-500', lab: 'bg-sky-500', assignment: 'bg-amber-500' };
+const KIND_NAME = { exam: 'Examen', lab: 'Lab', assignment: 'Entrega' };
+const WD = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+
+function SubjectCalendar({ subject }) {
+  const { exams, labs, assignments } = useStore();
+  const now = useNow(60000);
+  const [cursor, setCursor] = useState(() => new Date(now.getFullYear(), now.getMonth(), 1));
+  const [sel, setSel] = useState(() => new Date(now));
+  const events = useMemo(() => {
+    const e = [];
+    exams.filter((x) => x.subjectId === subject.id).forEach((x) => e.push({ kind: 'exam', name: x.name, at: x.date, done: x.grade != null }));
+    labs.filter((x) => x.subjectId === subject.id).forEach((x) => e.push({ kind: 'lab', name: x.name, at: x.date, done: !!x.done }));
+    assignments.filter((x) => x.subjectId === subject.id).forEach((x) => e.push({ kind: 'assignment', name: x.name, at: x.due, done: x.status === 'delivered' }));
+    return e.sort(byDate((x) => x.at));
+  }, [exams, labs, assignments, subject.id]);
+  const byDay = useMemo(() => {
+    const m = new Map();
+    events.forEach((x) => {
+      const k = dayKey(new Date(x.at));
+      m.set(k, [...(m.get(k) || []), x]);
+    });
+    return m;
+  }, [events]);
+
+  const daysIn = new Date(cursor.getFullYear(), cursor.getMonth() + 1, 0).getDate();
+  const offset = (cursor.getDay() + 6) % 7;
+  const weeks = Math.ceil((offset + daysIn) / 7);
+  const gridStart = startOfWeek(cursor);
+  const cells = Array.from({ length: weeks * 7 }, (_, i) => addDays(gridStart, i));
+  const shift = (n) => setCursor(new Date(cursor.getFullYear(), cursor.getMonth() + n, 1));
+  const dayEvents = byDay.get(dayKey(sel)) || [];
+  const next = events.filter((x) => new Date(x.at) >= now && !x.done).slice(0, 3);
+
+  return (
+    <div className="rounded-2xl border border-line bg-surface p-4 space-y-3">
+      <div className="flex items-center justify-between">
+        <h2 className="text-[11px] uppercase tracking-wider text-muted">Calendario</h2>
+        <div className="flex items-center gap-1">
+          <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-1.5 rounded-lg text-muted hover:text-ink">
+            <ChevronLeft size={16} />
+          </button>
+          <button
+            onClick={() => {
+              setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+              setSel(new Date(now));
+            }}
+            className="text-sm font-semibold capitalize min-w-[120px] text-center"
+          >
+            {fmtDay(cursor, { month: 'long', year: 'numeric' })}
+          </button>
+          <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg text-muted hover:text-ink">
+            <ChevronRight size={16} />
+          </button>
+        </div>
+      </div>
+      <div>
+        <div className="grid grid-cols-7 text-center text-[10px] text-muted mb-0.5">
+          {WD.map((w) => (
+            <span key={w}>{w}</span>
+          ))}
+        </div>
+        <div className="grid grid-cols-7 gap-y-1">
+          {cells.map((d) => {
+            const inMonth = d.getMonth() === cursor.getMonth();
+            const isSel = isSameDay(d, sel);
+            const today = isSameDay(d, now);
+            const ev = byDay.get(dayKey(d)) || [];
+            return (
+              <button
+                key={d.getTime()}
+                onClick={() => setSel(d)}
+                className={`relative mx-auto h-10 w-10 rounded-xl text-xs tabular-nums transition-colors ${
+                  isSel ? 'bg-red-600 text-white font-bold' : today ? 'border border-red-500 text-red-500 font-semibold' : inMonth ? 'hover:bg-raised' : 'text-muted/40'
+                }`}
+              >
+                {d.getDate()}
+                {ev.length > 0 && (
+                  <span className="absolute bottom-1 left-1/2 -translate-x-1/2 flex gap-0.5">
+                    {ev.slice(0, 3).map((x, i) => (
+                      <span key={i} className={`h-1.5 w-1.5 rounded-full ${KIND_DOT[x.kind]} ${x.done ? 'opacity-40' : ''}`} />
+                    ))}
+                  </span>
+                )}
+              </button>
+            );
+          })}
+        </div>
+        <p className="mt-2 flex items-center gap-3 text-[10px] text-muted">
+          {Object.keys(KIND_DOT).map((k) => (
+            <span key={k} className="inline-flex items-center gap-1">
+              <span className={`h-2 w-2 rounded-full ${KIND_DOT[k]}`} /> {KIND_NAME[k]}
+            </span>
+          ))}
+        </p>
+      </div>
+      <div className="border-t border-line pt-3 space-y-1.5">
+        <p className="text-xs text-muted capitalize">{fmtDay(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        {dayEvents.length ? (
+          dayEvents.map((x, i) => (
+            <p key={i} className="flex items-center gap-2 text-sm">
+              <span className={`h-2 w-2 rounded-full ${KIND_DOT[x.kind]}`} />
+              <span className={`flex-1 min-w-0 truncate ${x.done ? 'line-through text-muted' : ''}`}>
+                <span className="text-muted">{KIND_NAME[x.kind]} · </span>
+                {x.name}
+              </span>
+              <span className="text-xs text-muted tabular-nums">{fmtTime(x.at)}</span>
+            </p>
+          ))
+        ) : (
+          <p className="text-sm text-muted">Nada este día.</p>
+        )}
+        {next.length > 0 && (
+          <div className="pt-2 space-y-1">
+            <p className="text-[11px] uppercase tracking-wider text-muted">Lo próximo</p>
+            {next.map((x, i) => (
+              <p key={i} className="flex items-center gap-2 text-xs">
+                <span className={`h-1.5 w-1.5 rounded-full ${KIND_DOT[x.kind]}`} />
+                <span className="flex-1 min-w-0 truncate">{x.name}</span>
+                <span className="text-muted">{countdown(x.at, now)}</span>
+              </p>
+            ))}
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function Panel({ title, children }) {
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-4 space-y-3">
+      <h2 className="text-[11px] uppercase tracking-wider text-muted">{title}</h2>
+      {children}
+    </section>
+  );
+}
+
 // ---------- Vista de asignatura ----------
 export default function SubjectView({ subject, onBack }) {
   const { exams, assignments, labs } = useStore();
+  const wide = useMedia('(min-width: 1280px)');
   const [tab, setTab] = useState('exams');
   const [editing, setEditing] = useState(false);
   const p = subjectPalette(subject);
@@ -538,7 +414,7 @@ export default function SubjectView({ subject, onBack }) {
   const lb = labs.filter((x) => x.subjectId === subject.id);
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl mx-auto space-y-4">
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
       <div className="flex items-center gap-2">
         <button onClick={onBack} aria-label="Volver a Uni" className="p-1.5 -ml-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={22} />
@@ -550,25 +426,51 @@ export default function SubjectView({ subject, onBack }) {
         </button>
       </div>
 
-      <div className="rounded-2xl border border-line bg-surface p-4">
-        <GradeSummary exams={ex} assignments={as} labs={lb} />
-      </div>
-
-      <Segmented
-        value={tab}
-        onChange={setTab}
-        options={[
-          { v: 'exams', l: 'Exámenes' },
-          { v: 'assignments', l: 'Entregas' },
-          { v: 'labs', l: 'Lab' },
-          { v: 'topics', l: 'Temario' },
-        ]}
-      />
-
-      {tab === 'exams' && <ExamsTab subject={subject} />}
-      {tab === 'assignments' && <AssignmentsTab subject={subject} />}
-      {tab === 'labs' && <LabsTab subject={subject} />}
-      {tab === 'topics' && <TopicsTab subject={subject} />}
+      {wide ? (
+        <div className="grid grid-cols-3 gap-4 items-start">
+          <div className="col-span-1 space-y-4">
+            <div className="rounded-2xl border border-line bg-surface p-4">
+              <GradeSummary exams={ex} assignments={as} labs={lb} />
+            </div>
+            <SubjectCalendar subject={subject} />
+          </div>
+          <div className="col-span-2 grid grid-cols-2 gap-4 items-start">
+            <Panel title="Exámenes">
+              <ExamsTab subject={subject} />
+            </Panel>
+            <Panel title="Entregas">
+              <AssignmentsTab subject={subject} />
+            </Panel>
+            <Panel title="Laboratorio">
+              <LabsTab subject={subject} />
+            </Panel>
+            <Panel title="Temario">
+              <TopicsTab subject={subject} />
+            </Panel>
+          </div>
+        </div>
+      ) : (
+        <>
+          <div className="rounded-2xl border border-line bg-surface p-4">
+            <GradeSummary exams={ex} assignments={as} labs={lb} />
+          </div>
+          <SubjectCalendar subject={subject} />
+          <Segmented
+            value={tab}
+            onChange={setTab}
+            options={[
+              { v: 'exams', l: 'Exámenes' },
+              { v: 'assignments', l: 'Entregas' },
+              { v: 'labs', l: 'Lab' },
+              { v: 'topics', l: 'Temario' },
+            ]}
+          />
+          {tab === 'exams' && <ExamsTab subject={subject} />}
+          {tab === 'assignments' && <AssignmentsTab subject={subject} />}
+          {tab === 'labs' && <LabsTab subject={subject} />}
+          {tab === 'topics' && <TopicsTab subject={subject} />}
+        </>
+      )}
 
       {editing && <SubjectEditor subject={subject} onClose={() => setEditing(false)} onSaved={(k) => k === 'deleted' && onBack()} />}
     </div>
