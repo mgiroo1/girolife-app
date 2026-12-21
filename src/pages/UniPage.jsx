@@ -5,6 +5,7 @@ import { useNow } from '../hooks/useNow.js';
 import { COURSES, TERMS, countdown, courseLabel, courseOf, filterLabel, fmtGrade, matchesFilter, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
 import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
+import RankingModal from '../components/Ranking.jsx';
 import ReorderList from '../components/ReorderList.jsx';
 import { SubjectEditor, subjectPalette } from '../components/SubjectEditor.jsx';
 import { Card, ConfirmButton, Modal, inputCls } from '../components/ui.jsx';
@@ -222,6 +223,7 @@ export default function UniPage() {
   const [sorting, setSorting] = useState(false);
   const [filter, setFilter] = useState({ course: 'all', term: 'all' });
   const [assigning, setAssigning] = useState(false);
+  const [ranking, setRanking] = useState(false);
 
   const current = subjects.find((s) => s.id === openId);
   if (current) {
@@ -262,6 +264,14 @@ export default function UniPage() {
               className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
             >
               <CalendarRange size={15} /> Curso y semestre
+            </button>
+          )}
+          {subjects.length > 0 && (
+            <button
+              onClick={() => setRanking(true)}
+              className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
+            >
+              <span aria-hidden>🏆</span> Ranking
             </button>
           )}
           {canFinish && visible.length > 0 && (
@@ -375,6 +385,7 @@ export default function UniPage() {
       )}
       {visible.length === 0 && subjects.length > 0 && <p className="text-sm text-muted">No hay asignaturas en esta selección.</p>}
 
+      {ranking && <RankingModal subjects={subjects} exams={exams} assignments={assignments} labs={labs} initial={activeFilter} onClose={() => setRanking(false)} />}
       {assigning && <TermAssigner subjects={subjects} onClose={() => setAssigning(false)} />}
       {editor && (
         <SubjectEditor key={editor.key} subject={editor.subject} onClose={() => setEditor(null)} />
