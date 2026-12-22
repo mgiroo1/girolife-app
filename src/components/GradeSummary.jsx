@@ -12,8 +12,32 @@ const NEED_TONE = {
 };
 
 // Nota media ponderada, % evaluado, alerta de mínima y nota necesaria para el 5.
-export default function GradeSummary({ exams, assignments, labs = [], compact = false }) {
+export default function GradeSummary({ exams, assignments, labs = [], compact = false, closed = false }) {
   const s = subjectSummary(exams, assignments, labs);
+  // Finalizada: solo la nota y el veredicto
+  if (closed) {
+    const verdict = !s.hasData ? null : s.need.state === 'passed' ? 'passed' : 'failed';
+    return (
+      <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <div>
+            <span className={`${compact ? 'text-xl' : 'text-3xl'} font-bold tabular-nums`}>{s.hasData ? fmtGrade(s.points) : '—'}</span>
+            <span className="text-xs text-muted ml-1">nota final</span>
+          </div>
+          {verdict && (
+            <span
+              className={`rounded-full border px-2.5 py-0.5 text-xs font-bold ${
+                verdict === 'passed' ? 'border-emerald-500/50 bg-emerald-500/10 text-emerald-500' : 'border-red-500/60 bg-red-500/10 text-red-500'
+              }`}
+            >
+              {verdict === 'passed' ? 'Aprobada' : 'Suspendida'}
+            </span>
+          )}
+        </div>
+        <GradeBar value={s.hasData ? s.points : 0} compact={compact} labels={!compact} />
+      </div>
+    );
+  }
   return (
     <div className={compact ? 'space-y-1.5' : 'space-y-2.5'}>
       <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1">

@@ -432,7 +432,7 @@ export default function SubjectView({ subject, onBack }) {
         <div className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)_minmax(0,1fr)] gap-4 items-start">
           <div className="space-y-4">
             <div className="fade-up rounded-2xl border border-line bg-surface p-4">
-              <GradeSummary exams={ex} assignments={as} labs={lb} />
+              <GradeSummary exams={ex} assignments={as} labs={lb} closed={!!closed} />
             </div>
             {!closed && <SubjectCalendar subject={subject} />}
           </div>
@@ -456,7 +456,7 @@ export default function SubjectView({ subject, onBack }) {
       ) : (
         <>
           <div className="fade-up rounded-2xl border border-line bg-surface p-4">
-            <GradeSummary exams={ex} assignments={as} labs={lb} />
+            <GradeSummary exams={ex} assignments={as} labs={lb} closed={!!closed} />
           </div>
           {!closed && <SubjectCalendar subject={subject} />}
           <Segmented

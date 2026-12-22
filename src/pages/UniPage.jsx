@@ -2,7 +2,8 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, CalendarRange, ChevronDown, ChevronRight, Flag, GraduationCap, Plus, RotateCcw } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { COURSES, TERMS, countdown, courseLabel, courseOf, filterLabel, fmtGrade, matchesFilter, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
+import { COURSES, TERMS, countdown, courseLabel, courseOf, filterLabel, fmtGrade, isFailed, matchesFilter, nextCourse, repeatCopy, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
+import { uid } from '../services/storage.js';
 import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
 import RankingModal from '../components/Ranking.jsx';
@@ -34,9 +35,6 @@ function UniOverview({ subjects, exams, assignments, labs, now }) {
             </div>
           ))}
         </div>
-        <p className="text-xs text-muted">
-          {subjects.length} {subjects.length === 1 ? 'asignatura' : 'asignaturas'} · exámenes sin nota, entregas sin entregar y labs sin hacer.
-        </p>
       </Card>
       <Card className="xl:col-span-2">
         <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Calendario de avisos</h2>
@@ -238,10 +236,47 @@ export default function UniPage() {
   const vEx = exams.filter((x) => ids.has(x.subjectId));
   const vAs = assignments.filter((x) => ids.has(x.subjectId));
   const vLb = labs.filter((x) => ids.has(x.subjectId));
-  const canFinish = activeFilter.course !== 'all' && activeFilter.course !== 'none' && activeFilter.term !== 'all';
+  const canFinish = activeFilter.course !== 'all' && activeFilter.course !== 'none';
+  const unit = activeFilter.term === 'all' ? 'curso' : 'semestre';
   const filterKey = `${activeFilter.course}-${activeFilter.term}`;
   const finished = visible.length > 0 && visible.every((s) => s.closed);
-  const setClosed = (v) => visible.forEach((s) => actions.saveSubject({ ...s, closed: v }));
+  const summaryOf = (s) =>
+    subjectSummary(exams.filter((x) => x.subjectId === s.id), assignments.filter((x) => x.subjectId === s.id), labs.filter((x) => x.subjectId === s.id));
+  // Suspendidas sin repetir: pasan al curso siguiente (mismo semestre) con las mismas tareas y exámenes, sin notas
+  const toRepeat = (list) => list.filter((s) => nextCourse(s) && isFailed(summaryOf(s)) && !(s.repeatedTo && subjects.some((x) => x.id === s.repeatedTo)));
+  const repeatSubjects = (list) => {
+    const done = new Map();
+    list.forEach((s) => {
+      const newId = uid();
+      const c = repeatCopy(
+        s,
+        {
+          exams: exams.filter((x) => x.subjectId === s.id),
+          labs: labs.filter((x) => x.subjectId === s.id),
+          assignments: assignments.filter((x) => x.subjectId === s.id),
+          topics: topics.filter((x) => x.subjectId === s.id),
+        },
+        newId,
+        uid,
+      );
+      actions.saveSubject(c.subject);
+      c.exams.forEach(actions.saveExam);
+      c.labs.forEach(actions.saveLab);
+      c.assignments.forEach(actions.saveAssignment);
+      if (c.topicNames.length) actions.addTopics(newId, c.topicNames);
+      done.set(s.id, newId);
+    });
+    return done;
+  };
+  const setClosed = (v) => {
+    const moved = v ? repeatSubjects(toRepeat(visible)) : new Map();
+    visible.forEach((s) => actions.saveSubject({ ...s, closed: v, ...(moved.has(s.id) ? { repeatedTo: moved.get(s.id) } : {}) }));
+  };
+  const pendingRepeat = finished ? toRepeat(visible) : [];
+  const repeatNow = () => {
+    const moved = repeatSubjects(pendingRepeat);
+    pendingRepeat.forEach((s) => actions.saveSubject({ ...s, repeatedTo: moved.get(s.id) }));
+  };
   const semAvg = (() => {
     const pts = visible
       .map((s) => subjectSummary(exams.filter((x) => x.subjectId === s.id), assignments.filter((x) => x.subjectId === s.id), labs.filter((x) => x.subjectId === s.id)))
@@ -256,6 +291,17 @@ export default function UniPage() {
         <div className="flex items-center gap-3">
           <h1 className="text-xl font-semibold">Uni</h1>
           {subjects.length > 0 && <TermFilter value={activeFilter} onChange={setFilter} subjects={subjects} />}
+          {subjects.length > 0 && (
+            <button
+              type="button"
+              onClick={() => setRanking(true)}
+              aria-label="Ranking de notas"
+              title="Ranking de notas"
+              className="inline-flex h-[34px] w-[34px] items-center justify-center rounded-full border border-ink/25 bg-ink/10 text-base transition-colors duration-200 hover:bg-ink/15 hover:border-ink/40"
+            >
+              <span aria-hidden>🏆</span>
+            </button>
+          )}
         </div>
         <div className="flex flex-wrap items-center gap-2">
           {subjects.length > 0 && (
@@ -266,25 +312,17 @@ export default function UniPage() {
               <CalendarRange size={15} /> Curso y semestre
             </button>
           )}
-          {subjects.length > 0 && (
-            <button
-              onClick={() => setRanking(true)}
-              className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
-            >
-              <span aria-hidden>🏆</span> Ranking
-            </button>
-          )}
           {canFinish && visible.length > 0 && (
             finished ? (
               <button
                 onClick={() => setClosed(false)}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted transition-colors hover:text-ink"
               >
-                <RotateCcw size={15} /> Reabrir semestre
+                <RotateCcw size={15} /> Reabrir {unit}
               </button>
             ) : (
               <ConfirmButton icon={<Flag size={15} />} confirmLabel="¿Finalizar?" onConfirm={() => setClosed(true)}>
-                Finalizar semestre
+                Finalizar {unit}
               </ConfirmButton>
             )
           )}
@@ -343,13 +381,16 @@ export default function UniPage() {
                     {s.closed && <span className="rounded-full border border-line px-2 py-0.5 text-[10px] text-muted">Finalizada</span>}
                     <ChevronRight size={18} className="text-muted shrink-0" />
                   </div>
-                  <GradeSummary exams={ex} assignments={as} labs={lb} compact />
+                  <GradeSummary exams={ex} assignments={as} labs={lb} compact closed={!!s.closed} />
                   <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-muted">
-                    {prog !== null && <span>Temario {prog}%</span>}
                     {next && (
                       <span className={next.overdue ? 'text-red-500' : ''}>
                         {next.kind === 'exam' ? 'Examen' : next.kind === 'lab' ? 'Lab' : 'Entrega'} {next.name} · {countdown(next.at, now)}
                       </span>
+                    )}
+                    {prog !== null && <span>Temario {prog}%</span>}
+                    {s.repeatedTo && subjects.some((x) => x.id === s.repeatedTo) && (
+                      <span className="text-amber-500">Repetida en {courseLabel(nextCourse(s))}</span>
                     )}
                   </div>
                 </button>
@@ -367,10 +408,15 @@ export default function UniPage() {
       ) : null}
 
       {!sorting && finished && (
-        <div className="fade-up rounded-2xl border border-line bg-surface p-4 flex items-center justify-between gap-3">
+        <div className="fade-up rounded-2xl border border-line bg-surface p-4 flex flex-wrap items-center justify-between gap-3">
           <div>
-            <p className="text-sm font-semibold">Semestre finalizado</p>
+            <p className="text-sm font-semibold">{unit === 'curso' ? 'Curso' : 'Semestre'} finalizado</p>
             <p className="text-xs text-muted">Solo se muestran las notas; sin calendario ni avisos.</p>
+            {pendingRepeat.length > 0 && (
+              <button onClick={repeatNow} className="mt-2 rounded-lg border border-amber-500/50 bg-amber-500/10 px-2.5 py-1 text-xs font-medium text-amber-500">
+                Pasar {pendingRepeat.length} {pendingRepeat.length === 1 ? 'suspendida' : 'suspendidas'} a {courseLabel(nextCourse(pendingRepeat[0]))} ({pendingRepeat.map((x) => x.code).join(', ')})
+              </button>
+            )}
           </div>
           {semAvg != null && (
             <div className="text-right">

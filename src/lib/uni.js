@@ -111,7 +111,7 @@ export function subjectSummary(exams, assignments, labs = []) {
   let need = null; // { state, value? }
   if (failedMins.length) {
     need = { state: 'minFail' };
-  } else if (points >= 5) {
+  } else if (points >= 5 - 1e-9) {
     need = { state: 'passed' };
   } else if (remaining <= 0) {
     need = { state: 'failed' };
@@ -122,6 +122,44 @@ export function subjectSummary(exams, assignments, labs = []) {
   if (!items.some((x) => x.weight > 0) && !failedMins.length) need = { state: 'nodata' };
 
   return { average, points, evaluated, remaining, failedMins, need, hasData: graded.length > 0 };
+}
+
+// ¿Suspendida al cerrar? (con notas y sin llegar al 5, o con una mínima suspensa)
+export const isFailed = (sm) => sm.hasData && sm.need.state !== 'passed';
+export const nextCourse = (s) => {
+  const c = Number(courseOf(s));
+  return c >= 1 && c <= 4 ? String(c + 1) : '';
+};
+export const addYear = (iso) => {
+  if (!iso) return iso;
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return iso;
+  d.setFullYear(d.getFullYear() + 1);
+  return d.toISOString();
+};
+// Copia de una asignatura suspendida para el curso siguiente (mismo semestre): mismos exámenes, labs, entregas y temario,
+// sin notas, sin hacer y con las fechas un año después.
+export function repeatCopy(subject, items, newId, uidFn) {
+  const { repeatedTo, ...base } = subject;
+  const copy = { ...base, id: newId, course: nextCourse(subject), closed: false, repeatOf: subject.id };
+  return {
+    subject: copy,
+    exams: items.exams.map((e) => ({ ...e, id: uidFn(), subjectId: newId, date: addYear(e.date), grade: null })),
+    labs: items.labs.map((l) => ({ ...l, id: uidFn(), subjectId: newId, date: addYear(l.date), grade: null, done: false })),
+    assignments: items.assignments.map((a) => ({
+      ...a,
+      id: uidFn(),
+      subjectId: newId,
+      due: addYear(a.due),
+      grade: null,
+      status: 'pending',
+      track: false,
+      trackedSince: null,
+      dictator: null,
+      logId: null,
+    })),
+    topicNames: items.topics.map((t) => t.name),
+  };
 }
 
 export function needText(s) {
