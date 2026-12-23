@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, StickyNote, CalendarDays } from 'lucide-react';
+import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
@@ -15,8 +15,16 @@ import { todayItems } from './today.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
 function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
+  // Clic en cualquier parte de la tarjeta que no sea un botón/casilla/campo → abre la sección
+  const open = (e) => {
+    if (e.target.closest('button, a, input, select, textarea, label')) return;
+    onOpen();
+  };
   return (
-    <section className={`rounded-2xl border border-line bg-surface p-4 flex flex-col min-h-0 ${className}`}>
+    <section
+      onClick={open}
+      className={`group/tile rounded-2xl border border-line bg-surface p-4 flex flex-col min-h-0 cursor-pointer transition-all duration-200 ease-out hover:border-red-500/50 hover:bg-raised/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 ${className}`}
+    >
       <button onClick={onOpen} className="group flex items-center gap-2 mb-2 text-left">
         <Icon size={14} className="text-red-500" />
         <span className="text-[11px] uppercase tracking-widest text-muted flex-1 group-hover:text-ink transition-colors">{title}</span>
@@ -34,9 +42,15 @@ const Big = ({ children, sub }) => (
   </div>
 );
 
+// Día asignado de una tarea (si lo tiene): fecha de inicio o «para el día»
+const when = (t) => {
+  const d = t.start ? new Date(t.start) : t.due ? new Date(`${t.due}T12:00:00`) : null;
+  return d && !Number.isNaN(d.getTime()) ? fmtDay(d, { weekday: 'short', day: 'numeric' }) : '';
+};
+
 export default function HomePage({ go, onEditTask }) {
   const s = useStore();
-  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, notes, balanceLog, balanceAreas, categories } = s;
+  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, balanceLog, balanceAreas, categories } = s;
   const now = useNow(30000);
   const day = startOfDay(now);
 
@@ -166,7 +180,7 @@ export default function HomePage({ go, onEditTask }) {
           <div className="mt-2 max-h-[150px] overflow-y-auto">
             <HabitChecks now={now} compact />
           </div>
-          <div className="mt-3">
+          <div className="mt-3 max-w-[250px] mx-auto">
             <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
           </div>
         </Tile>
@@ -179,7 +193,8 @@ export default function HomePage({ go, onEditTask }) {
               return (
                 <li key={t.id} className="flex items-center gap-2 text-sm text-muted">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cat ? cat.dot : 'bg-muted/50'}`} title={cat ? cat.full : 'Sin categoría'} />
-                  <span className="truncate">{t.title}</span>
+                  <span className="truncate flex-1 min-w-0">{t.title}</span>
+                  {when(t) && <span className="shrink-0 text-xs text-red-500 capitalize tabular-nums">{when(t)}</span>}
                 </li>
               );
             })}
@@ -191,10 +206,10 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="xl:row-span-2">
+        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} >
           {lastBalance && balanceAreas.length >= 3 ? (
             <>
-              <Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} />
+              <div className="max-w-[170px] mx-auto"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
               <p className="text-center text-xs text-muted -mt-2">
                 {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
               </p>
@@ -217,21 +232,6 @@ export default function HomePage({ go, onEditTask }) {
             <p className="text-sm text-muted">Aún sin sesiones.</p>
           )}
           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
-        </Tile>
-
-        <Tile title="Notas" icon={StickyNote} onOpen={() => go('notes')}>
-          {notes.length ? (
-            <ul className="space-y-1.5">
-              {notes.slice(0, 6).map((n) => (
-                <li key={n.id} className="text-sm text-muted truncate">
-                  · {n.text}
-                </li>
-              ))}
-              {notes.length > 6 && <li className="text-xs text-muted/70">+ {notes.length - 6} más</li>}
-            </ul>
-          ) : (
-            <p className="text-sm text-muted">Sin notas.</p>
-          )}
         </Tile>
       </div>
     </div>

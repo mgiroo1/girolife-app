@@ -21,13 +21,10 @@ export default function App() {
   const [tab, setTab] = useState(LITE ? LITE_TABS[0] : 'today');
   const [closeOpen, setCloseOpen] = useState(false);
 
-  // Tema
+  // Tema: siempre oscuro
   useEffect(() => {
-    document.documentElement.classList.toggle('light', settings.theme === 'light');
-    document
-      .querySelector('meta[name="theme-color"]')
-      ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#060608');
-  }, [settings.theme]);
+    document.documentElement.classList.remove('light');
+  }, []);
 
   // Las notificaciones del antiguo Modo Dictador ya no existen: se cancelan las que quedaran programadas
   useEffect(() => {

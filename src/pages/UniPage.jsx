@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowUpDown, CalendarRange, ChevronDown, ChevronRight, Flag, GraduationCap, Plus, RotateCcw } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { COURSES, TERMS, countdown, courseLabel, courseOf, filterLabel, fmtGrade, isFailed, matchesFilter, nextCourse, repeatCopy, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
+import { COURSES, TERMS, countdown, currentFilter, courseLabel, courseOf, filterLabel, fmtGrade, isFailed, matchesFilter, nextCourse, repeatCopy, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
 import { uid } from '../services/storage.js';
 import GradeSummary from '../components/GradeSummary.jsx';
 import SubjectView from '../components/SubjectView.jsx';
@@ -219,7 +219,7 @@ export default function UniPage() {
   const [openId, setOpenId] = useState(null);
   const [editor, setEditor] = useState(null); // { subject, key }
   const [sorting, setSorting] = useState(false);
-  const [filter, setFilter] = useState({ course: 'all', term: 'all' });
+  const [filter, setFilter] = useState(() => currentFilter(subjects));
   const [assigning, setAssigning] = useState(false);
   const [ranking, setRanking] = useState(false);
 

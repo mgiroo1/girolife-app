@@ -1,0 +1,1085 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index f23c509..d81c1f0 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.9.0",
++  "version": "0.10.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/App.jsx b/src/App.jsx
+index a3bdc5a..67dedcc 100644
+--- a/src/App.jsx
++++ b/src/App.jsx
+@@ -21,13 +21,10 @@ export default function App() {
+   const [tab, setTab] = useState(LITE ? LITE_TABS[0] : 'today');
+   const [closeOpen, setCloseOpen] = useState(false);
+ 
+-  // Tema
++  // Tema: siempre oscuro
+   useEffect(() => {
+-    document.documentElement.classList.toggle('light', settings.theme === 'light');
+-    document
+-      .querySelector('meta[name="theme-color"]')
+-      ?.setAttribute('content', settings.theme === 'light' ? '#f4f4f5' : '#060608');
+-  }, [settings.theme]);
++    document.documentElement.classList.remove('light');
++  }, []);
+ 
+   // Las notificaciones del antiguo Modo Dictador ya no existen: se cancelan las que quedaran programadas
+   useEffect(() => {
+diff --git a/src/components/CalendarView.jsx b/src/components/CalendarView.jsx
+index d8e739a..101fe34 100644
+--- a/src/components/CalendarView.jsx
++++ b/src/components/CalendarView.jsx
+@@ -1,4 +1,4 @@
+-import { useEffect, useRef } from 'react';
++import { useEffect, useRef, useState } from 'react';
+ import { Check, Flag, GraduationCap, Repeat } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { PALETTE, resolveCat } from '../lib/categories.js';
+@@ -42,8 +42,59 @@ function layoutDay(items) {
+   return out;
+ }
+ 
+-function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed }) {
++const SNAP = 15; // minutos
++const snap = (v) => Math.round(v / SNAP) * SNAP;
++
++function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed, onMove }) {
+   const { categories } = useStore();
++  // Arrastre con el ratón: mover (cuerpo del bloque) o cambiar duración (borde inferior)
++  const [drag, setDrag] = useState(null); // { id, mode, dMin, dDur }
++  const session = useRef(null);
++  const justDragged = useRef(false);
++
++  const begin = (ev, t, s, e, mode) => {
++    if (!onMove || ev.button !== 0) return;
++    ev.stopPropagation();
++    ev.currentTarget.setPointerCapture?.(ev.pointerId);
++    session.current = { id: t.id, mode, x0: ev.clientX, y0: ev.clientY, s, e, moved: false, dMin: 0, dDur: 0 };
++  };
++  const track = (ev) => {
++    const ss = session.current;
++    if (!ss) return;
++    const dy = ev.clientY - ss.y0;
++    if (!ss.moved && Math.abs(dy) < 4 && Math.abs(ev.clientX - ss.x0) < 4) return;
++    ss.moved = true;
++    const dMinRaw = (dy / HOUR_H) * 60;
++    if (ss.mode === 'resize') {
++      ss.dDur = Math.max(snap(ss.e - ss.s + dMinRaw), SNAP) - (ss.e - ss.s);
++      ss.dDur = Math.min(ss.dDur, 1440 - ss.e);
++    } else {
++      ss.dMin = Math.min(Math.max(snap(ss.s + dMinRaw), 0), 1440 - (ss.e - ss.s)) - ss.s;
++    }
++    setDrag({ id: ss.id, mode: ss.mode, dMin: ss.dMin, dDur: ss.dDur });
++  };
++  const finish = (ev, t) => {
++    const ss = session.current;
++    session.current = null;
++    setDrag(null);
++    if (!ss) return;
++    ev.currentTarget.releasePointerCapture?.(ev.pointerId);
++    if (!ss.moved) return; // fue un clic: lo gestiona onClick
++    justDragged.current = true;
++    setTimeout(() => (justDragged.current = false), 0);
++    let day = date;
++    if (ss.mode === 'move') {
++      const col = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.day);
++      if (col) day = new Date(col.dataset.day);
++    }
++    const startMin = ss.s + ss.dMin;
++    const when = startOfDay(day);
++    when.setMinutes(startMin);
++    const duration = ss.e - ss.s + ss.dDur;
++    if (when.toISOString() !== new Date(t.start).toISOString() || duration !== (t.duration || DEFAULT_BLOCK_MIN)) {
++      onMove(t, { start: when.toISOString(), duration });
++    }
++  };
+   const isToday = isSameDay(date, now);
+   const fx = fixedOnDay(fixed, date);
+   const items = layoutDay(
+@@ -64,7 +115,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+   };
+ 
+   return (
+-    <div className="flex-1 relative border-l border-line" onClick={click}>
++    <div className="flex-1 relative border-l border-line" data-day={startOfDay(date).toISOString()} onClick={click}>
+       {HOURS.map((h) => (
+         <div key={h} className="absolute inset-x-0 border-t border-line/60" style={{ top: h * HOUR_H }} />
+       ))}
+@@ -138,19 +189,35 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+         const cat = resolveCat(categories, t.category, t.subcategory);
+         const done = t.status === 'done';
+         const overdue = !done && endOf(t) <= now;
++        const dr = drag && drag.id === t.id ? drag : null;
++        const top = ((s + (dr?.dMin || 0)) / 60) * HOUR_H + 1;
++        const height = Math.max((((e - s) + (dr?.dDur || 0)) / 60) * HOUR_H - 2, 20);
+         return (
+-          <button
++          <div
+             key={t.id}
++            role="button"
++            tabIndex={0}
++            onPointerDown={(ev) => begin(ev, t, s, e, 'move')}
++            onPointerMove={track}
++            onPointerUp={(ev) => finish(ev, t)}
++            onPointerCancel={() => {
++              session.current = null;
++              setDrag(null);
++            }}
+             onClick={(ev) => {
+               ev.stopPropagation();
+-              onTask(t);
++              if (!justDragged.current) onTask(t);
+             }}
+-            className={`absolute rounded-md border-l-4 px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight ${
+-              cat ? cat.block : 'bg-raised border-line'
+-            } ${done ? 'opacity-50' : ''} ${overdue ? 'ring-1 ring-red-500' : ''}`}
++            onKeyDown={(ev) => ev.key === 'Enter' && onTask(t)}
++            className={`absolute rounded-md border-l-4 px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight select-none touch-none ${
++              onMove ? 'cursor-grab' : 'cursor-pointer'
++            } ${cat ? cat.block : 'bg-raised border-line'} ${done ? 'opacity-50' : ''} ${overdue ? 'ring-1 ring-red-500' : ''} ${
++              dr ? 'z-30 shadow-xl shadow-black/50 !cursor-grabbing ring-2 ring-red-500/70 scale-[1.02]' : 'transition-[box-shadow,transform] duration-150 hover:shadow-lg hover:shadow-black/30'
++            }`}
+             style={{
+-              top: (s / 60) * HOUR_H + 1,
+-              height: Math.max(((e - s) / 60) * HOUR_H - 2, 20),
++              position: 'absolute',
++              top,
++              height,
+               left: `calc(${(lane / lanes) * 100}% + 1px)`,
+               width: `calc(${100 / lanes}% - 2px)`,
+             }}
+@@ -159,15 +226,27 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+               {done && <Check size={10} className="inline mr-0.5" />}
+               {t.title}
+             </span>
+-            <span className="text-muted">{fmtTime(t.start)}</span>
+-          </button>
++            <span className="text-muted">
++              {dr ? `${minToHHMM(s + dr.dMin)}–${minToHHMM(e + dr.dMin + dr.dDur)}` : fmtTime(t.start)}
++            </span>
++            {onMove && (
++              <span
++                onPointerDown={(ev) => begin(ev, t, s, e, 'resize')}
++                onPointerMove={track}
++                onPointerUp={(ev) => finish(ev, t)}
++                className="cursor-ns-resize"
++                style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 8 }}
++                aria-label="Cambiar duración"
++              />
++            )}
++          </div>
+         );
+       })}
+     </div>
+   );
+ }
+ 
+-export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
++export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay, onMove }) {
+   const days =
+     mode === 'week'
+       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
+@@ -231,6 +310,7 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
+                 onSlot={onSlot}
+                 onTask={onTask}
+                 onFixed={onFixed}
++                onMove={onMove}
+               />
+             ))}
+           </div>
+diff --git a/src/components/CategoriesManager.jsx b/src/components/CategoriesManager.jsx
+index 76cdacf..5e6167b 100644
+--- a/src/components/CategoriesManager.jsx
++++ b/src/components/CategoriesManager.jsx
+@@ -108,7 +108,6 @@ export default function CategoriesManager() {
+                 <div className="flex items-center gap-2">
+                   <span className={`h-3 w-3 rounded-full shrink-0 ${(PALETTE[c.color] || PALETTE.slate).dot}`} />
+                   <span className="flex-1 min-w-0 truncate font-medium text-sm">{c.label}</span>
+-                  <span className="text-xs text-muted">{n} en uso</span>
+                   <button
+                     onClick={() => setEditing({ kind: 'cat', id: c.id })}
+                     aria-label={`Editar ${c.label}`}
+@@ -147,7 +146,6 @@ export default function CategoriesManager() {
+                         <div className="flex items-center gap-2">
+                           <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${p.dot}`} />
+                           <span className="flex-1 min-w-0 truncate text-sm">{s.label}</span>
+-                          <span className="text-xs text-muted">{sn} en uso</span>
+                           <button
+                             onClick={() => setEditing({ kind: 'sub', catId: c.id, id: s.id })}
+                             aria-label={`Editar ${s.label}`}
+diff --git a/src/components/SubjectView.jsx b/src/components/SubjectView.jsx
+index 60b056c..2fa308a 100644
+--- a/src/components/SubjectView.jsx
++++ b/src/components/SubjectView.jsx
+@@ -206,7 +206,7 @@ function TopicsTab({ subject }) {
+           <span className="text-2xl font-bold tabular-nums">{pct}%</span>
+         </div>
+         <div className="h-2.5 rounded-full bg-raised overflow-hidden">
+-          <div className="h-full rounded-full bg-red-500" style={{ width: `${pct}%` }} />
++          <div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
+         </div>
+         <p className="text-xs text-muted mt-2">
+           {list.filter((t) => t.level === 2).length} dominados · {list.filter((t) => t.level === 1).length} estudiados ·{' '}
+@@ -247,7 +247,7 @@ function TopicsTab({ subject }) {
+                   <button
+                     key={l.v}
+                     onClick={() => actions.setTopic(t.id, { level: l.v })}
+-                    className={`rounded-lg border py-1.5 text-xs ${t.level === l.v ? l.on : 'border-line text-muted'}`}
++                    className={`rounded-lg border py-1.5 text-xs transition-all duration-200 ease-out active:scale-95 ${t.level === l.v ? `${l.on} font-semibold scale-[1.03]` : 'border-line text-muted hover:border-muted/60'}`}
+                   >
+                     {l.l}
+                   </button>
+diff --git a/src/desktop/CalendarPage.jsx b/src/desktop/CalendarPage.jsx
+index fe9e79b..4fed5d4 100644
+--- a/src/desktop/CalendarPage.jsx
++++ b/src/desktop/CalendarPage.jsx
+@@ -13,7 +13,7 @@ import TodayPanel from './TodayPanel.jsx';
+ 
+ // Pantalla principal: calendario semanal enorme + panel de hoy a la derecha.
+ export default function CalendarPage({ onOpenUni }) {
+-  const { tasks, fixed, subjects, exams, assignments, labs } = useStore();
++  const { tasks, fixed, subjects, exams, assignments, labs, actions } = useStore();
+   const now = useNow(30000);
+   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
+   const [hidden, setHidden] = useState([]);
+@@ -83,6 +83,7 @@ export default function CalendarPage({ onOpenUni }) {
+             onTask={openEdit}
+             onFixed={(f) => setOccModal({ occ: f, key: `${f.id}-${f.occKey}` })}
+             onPickDay={() => {}}
++            onMove={(t, patch) => actions.updateTask(t.id, patch)}
+           />
+         </div>
+       </section>
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+index 74ee5a0..27bd106 100644
+--- a/src/desktop/HomePage.jsx
++++ b/src/desktop/HomePage.jsx
+@@ -1,5 +1,5 @@
+ import { useMemo } from 'react';
+-import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, StickyNote, CalendarDays } from 'lucide-react';
++import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
+@@ -15,8 +15,16 @@ import { todayItems } from './today.js';
+ 
+ // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
+ function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
++  // Clic en cualquier parte de la tarjeta que no sea un botón/casilla/campo → abre la sección
++  const open = (e) => {
++    if (e.target.closest('button, a, input, select, textarea, label')) return;
++    onOpen();
++  };
+   return (
+-    <section className={`rounded-2xl border border-line bg-surface p-4 flex flex-col min-h-0 ${className}`}>
++    <section
++      onClick={open}
++      className={`group/tile rounded-2xl border border-line bg-surface p-4 flex flex-col min-h-0 cursor-pointer transition-all duration-200 ease-out hover:border-red-500/50 hover:bg-raised/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 ${className}`}
++    >
+       <button onClick={onOpen} className="group flex items-center gap-2 mb-2 text-left">
+         <Icon size={14} className="text-red-500" />
+         <span className="text-[11px] uppercase tracking-widest text-muted flex-1 group-hover:text-ink transition-colors">{title}</span>
+@@ -34,9 +42,15 @@ const Big = ({ children, sub }) => (
+   </div>
+ );
+ 
++// Día asignado de una tarea (si lo tiene): fecha de inicio o «para el día»
++const when = (t) => {
++  const d = t.start ? new Date(t.start) : t.due ? new Date(`${t.due}T12:00:00`) : null;
++  return d && !Number.isNaN(d.getTime()) ? fmtDay(d, { weekday: 'short', day: 'numeric' }) : '';
++};
++
+ export default function HomePage({ go, onEditTask }) {
+   const s = useStore();
+-  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, notes, balanceLog, balanceAreas, categories } = s;
++  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, balanceLog, balanceAreas, categories } = s;
+   const now = useNow(30000);
+   const day = startOfDay(now);
+ 
+@@ -166,7 +180,7 @@ export default function HomePage({ go, onEditTask }) {
+           <div className="mt-2 max-h-[150px] overflow-y-auto">
+             <HabitChecks now={now} compact />
+           </div>
+-          <div className="mt-3">
++          <div className="mt-3 max-w-[250px] mx-auto">
+             <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
+           </div>
+         </Tile>
+@@ -179,7 +193,8 @@ export default function HomePage({ go, onEditTask }) {
+               return (
+                 <li key={t.id} className="flex items-center gap-2 text-sm text-muted">
+                   <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cat ? cat.dot : 'bg-muted/50'}`} title={cat ? cat.full : 'Sin categoría'} />
+-                  <span className="truncate">{t.title}</span>
++                  <span className="truncate flex-1 min-w-0">{t.title}</span>
++                  {when(t) && <span className="shrink-0 text-xs text-red-500 capitalize tabular-nums">{when(t)}</span>}
+                 </li>
+               );
+             })}
+@@ -191,10 +206,10 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+         </Tile>
+ 
+-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="xl:row-span-2">
++        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} >
+           {lastBalance && balanceAreas.length >= 3 ? (
+             <>
+-              <Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} />
++              <div className="max-w-[170px] mx-auto"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+               <p className="text-center text-xs text-muted -mt-2">
+                 {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+               </p>
+@@ -218,21 +233,6 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
+         </Tile>
+-
+-        <Tile title="Notas" icon={StickyNote} onOpen={() => go('notes')}>
+-          {notes.length ? (
+-            <ul className="space-y-1.5">
+-              {notes.slice(0, 6).map((n) => (
+-                <li key={n.id} className="text-sm text-muted truncate">
+-                  · {n.text}
+-                </li>
+-              ))}
+-              {notes.length > 6 && <li className="text-xs text-muted/70">+ {notes.length - 6} más</li>}
+-            </ul>
+-          ) : (
+-            <p className="text-sm text-muted">Sin notas.</p>
+-          )}
+-        </Tile>
+       </div>
+     </div>
+   );
+diff --git a/src/desktop/Parts.jsx b/src/desktop/Parts.jsx
+index cee9510..d2ef39a 100644
+--- a/src/desktop/Parts.jsx
++++ b/src/desktop/Parts.jsx
+@@ -1,39 +1,63 @@
++import { useState } from 'react';
+ import { Check } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { isDone, isDue } from '../lib/habits.js';
+ import { localDateStamp } from '../lib/dates.js';
+ import { minToHHMM } from '../lib/fixed.js';
+ 
+-// Hábitos que tocan hoy, con casilla.
++// Hábitos de hoy con casilla: los que tocan + los ya marcados; cualquier otro se puede marcar desde «otro».
+ export function HabitChecks({ now, compact = false }) {
+   const { habits, habitLog, actions } = useStore();
++  const [more, setMore] = useState(false);
+   const today = localDateStamp(now);
+-  const list = habits.filter((h) => isDue(h, now));
+-  if (!list.length) return <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>;
++  const list = habits.filter((h) => isDue(h, now) || isDone(habitLog, h.id, today));
++  const others = habits.filter((h) => !list.includes(h));
++  const row = (h) => {
++    const done = isDone(habitLog, h.id, today);
++    return (
++      <li key={h.id}>
++        <button
++          onClick={(e) => {
++            e.stopPropagation();
++            actions.toggleHabit(h.id, today);
++          }}
++          className="w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-raised transition-colors"
++        >
++          <span
++            className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
++              done ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-muted/60'
++            }`}
++          >
++            <Check size={12} strokeWidth={3} className={`transition-all duration-200 ${done ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}`} />
++          </span>
++          {h.emoji && <span className="text-base w-5 text-center shrink-0">{h.emoji}</span>}
++          <span className={`flex-1 min-w-0 truncate text-sm transition-colors ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
++        </button>
++      </li>
++    );
++  };
+   return (
+-    <ul className={compact ? 'space-y-1' : 'space-y-1.5'}>
+-      {list.map((h) => {
+-        const done = isDone(habitLog, h.id, today);
+-        return (
+-          <li key={h.id}>
+-            <button
+-              onClick={() => actions.toggleHabit(h.id, today)}
+-              className="w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-raised transition-colors"
+-            >
+-              <span
+-                className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors ${
+-                  done ? 'bg-red-600 border-red-600 text-black' : 'border-muted/60'
+-                }`}
+-              >
+-                {done && <Check size={12} strokeWidth={3} />}
+-              </span>
+-              {h.emoji && <span className="text-base w-5 text-center shrink-0">{h.emoji}</span>}
+-              <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+-            </button>
+-          </li>
+-        );
+-      })}
+-    </ul>
++    <div>
++      {list.length ? (
++        <ul className={compact ? 'space-y-1' : 'space-y-1.5'}>{list.map(row)}</ul>
++      ) : (
++        <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>
++      )}
++      {others.length > 0 && (
++        <div className="mt-1">
++          <button
++            onClick={(e) => {
++              e.stopPropagation();
++              setMore((v) => !v);
++            }}
++            className="text-xs text-muted hover:text-ink transition-colors px-2"
++          >
++            {more ? '− ocultar otros' : '+ marcar otro hábito'}
++          </button>
++          {more && <ul className="space-y-1 fade-up">{others.map(row)}</ul>}
++        </div>
++      )}
++    </div>
+   );
+ }
+ 
+diff --git a/src/desktop/Widget.jsx b/src/desktop/Widget.jsx
+index 67d3ea6..7d1b289 100644
+--- a/src/desktop/Widget.jsx
++++ b/src/desktop/Widget.jsx
+@@ -23,13 +23,16 @@ function WidgetShell({ id, children }) {
+   const { title, icon: Icon } = META[id];
+   return (
+     <div className="widget-card text-ink pop-in">
+-      <div className="drag flex items-center gap-2 px-4 pt-3 pb-1.5 shrink-0">
+-        <Icon size={14} className="text-red-500" />
+-        <span className="text-[11px] uppercase tracking-widest text-muted flex-1">{title}</span>
++      {/* La zona de arrastre y los botones son hermanos (no anidados): un botón dentro de la zona
++          de arrastre deja de recibir clics en Electron tras pasar el ratón por encima */}
++      <div className="relative flex items-center gap-2 px-4 pt-3 pb-1.5 shrink-0">
++        <div className="drag absolute inset-y-0 left-0 right-12" />
++        <Icon size={14} className="text-red-500 pointer-events-none" />
++        <span className="text-[11px] uppercase tracking-widest text-muted flex-1 pointer-events-none">{title}</span>
+         <button
+           onClick={() => api() && api().widgetHide(id)}
+           title="Ocultar widget"
+-          className="no-drag p-1 rounded-md text-muted hover:text-red-500"
++          className="relative p-1 rounded-md text-muted hover:text-red-500 transition-colors"
+         >
+           <X size={14} />
+         </button>
+@@ -139,17 +142,18 @@ export function Panel({ id }) {
+   }, []);
+   return (
+     <div className="widget-card text-ink pop-in">
+-      <div className="drag flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
+-        <Icon size={15} className="text-red-500" />
+-        <span className="text-[11px] uppercase tracking-widest text-muted flex-1">{title}</span>
+-        <div className="no-drag flex items-center gap-0.5">
++      <div className="relative flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
++        <div className="drag absolute inset-y-0 left-0 right-20" />
++        <Icon size={15} className="text-red-500 pointer-events-none" />
++        <span className="text-[11px] uppercase tracking-widest text-muted flex-1 pointer-events-none">{title}</span>
++        <div className="relative flex items-center gap-0.5">
+           <button
+             onClick={() => {
+               api() && api().openMain(app);
+               close();
+             }}
+             title="Abrir en GiroLife"
+-            className="p-1 rounded-md text-muted hover:text-red-500"
++            className="p-1 rounded-md text-muted hover:text-red-500 transition-colors"
+           >
+             <ExternalLink size={15} />
+           </button>
+diff --git a/src/desktop/desktop.css b/src/desktop/desktop.css
+index d3a0440..cb9331b 100644
+--- a/src/desktop/desktop.css
++++ b/src/desktop/desktop.css
+@@ -44,7 +44,7 @@ input, textarea { user-select: text; }
+ .pulse-dot { animation: pulse-dot 2.4s ease-out infinite; }
+ .side-item { transition: background-color 0.15s, color 0.15s, transform 0.15s; }
+ .side-item:hover { transform: translateX(2px); }
+-.stagger > * { animation: view-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) both; }
++.stagger > * { animation: view-in 0.35s cubic-bezier(0.2, 0.8, 0.2, 1) backwards; } /* backwards: al acabar no fija el transform y el hover de las tarjetas funciona */
+ .stagger > *:nth-child(2) { animation-delay: 0.04s; }
+ .stagger > *:nth-child(3) { animation-delay: 0.08s; }
+ .stagger > *:nth-child(4) { animation-delay: 0.12s; }
+diff --git a/src/index.css b/src/index.css
+index 66218c5..d1e7e8f 100644
+--- a/src/index.css
++++ b/src/index.css
+@@ -148,3 +148,13 @@ button {
+ @media (prefers-reduced-motion: reduce) {
+   .fade-up, .modal-in, .backdrop-in { animation: none; }
+ }
++
++/* Transiciones suaves por defecto en controles (las clases transition-* de Tailwind tienen prioridad) */
++button, [role='button'], select, input, summary {
++  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, opacity 0.18s ease,
++    box-shadow 0.18s ease, transform 0.18s ease;
++}
++button:active:not(:disabled) { transform: scale(0.97); }
++@media (prefers-reduced-motion: reduce) {
++  button, [role='button'], select, input, summary { transition: none; }
++}
+diff --git a/src/lib/uni.js b/src/lib/uni.js
+index f450a39..d65bb3f 100644
+--- a/src/lib/uni.js
++++ b/src/lib/uni.js
+@@ -284,3 +284,20 @@ export function upcomingAssignments(assignments, now) {
+     .filter((a) => a.track && a.status !== 'delivered' && !a.dictator && new Date(a.due) > now)
+     .map((a) => ({ key: `as-${a.id}`, title: a.name, at: new Date(a.due) }));
+ }
++
++// Filtro por defecto: el semestre actual = curso más alto con asignaturas abiertas en el cuatrimestre de hoy
++// (ago–ene → 1S, feb–jul → 2S); si no hay, el curso/semestre abierto más alto; si no, todo.
++export function currentFilter(subjects, now = new Date()) {
++  const m = now.getMonth(); // 0 = enero
++  const term = m >= 7 || m === 0 ? '1S' : '2S';
++  const open = subjects.filter((s) => !s.closed && courseOf(s) && termOf(s));
++  const best = (list) => list.map((s) => courseOf(s)).sort().pop();
++  const same = open.filter((s) => termOf(s) === term);
++  if (same.length) return { course: best(same), term };
++  if (open.length) {
++    const c = best(open);
++    const t = open.find((s) => courseOf(s) === c);
++    return { course: c, term: termOf(t) };
++  }
++  return { course: 'all', term: 'all' };
++}
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index e095bf4..fcb8c22 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -2,23 +2,14 @@ import { useMemo, useState } from 'react';
+ import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { PALETTE, PALETTE_KEYS } from '../lib/categories.js';
+ import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
+ import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
+ import ReorderList from '../components/ReorderList.jsx';
+-import { Card, Chip, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
++import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
+ 
+-const pal = (h) => PALETTE[h.color] || PALETTE.slate;
+-// Color sólido para las casillas del calendario (mismas claves que la paleta)
+-const SOLID = {
+-  sky: 'bg-sky-500', violet: 'bg-violet-500', emerald: 'bg-emerald-500', amber: 'bg-amber-500',
+-  rose: 'bg-rose-500', orange: 'bg-orange-500', teal: 'bg-teal-500', pink: 'bg-pink-500',
+-  lime: 'bg-lime-500', indigo: 'bg-indigo-500', slate: 'bg-slate-500',
+-  yellow: 'bg-yellow-400 !text-zinc-900', navy: 'bg-blue-800', maroon: 'bg-red-800',
+-  white: 'bg-white !text-zinc-900', black: 'bg-black !border-zinc-500',
+-};
+-const solid = (h) => SOLID[h.color] || SOLID.slate;
++// Todos los hábitos son verdes (sin opción de color)
++const solid = () => 'bg-emerald-500';
+ 
+ // Icono opcional: el emoji si lo hay; si no, un punto del color del hábito
+ function Mark({ h }) {
+@@ -36,7 +27,7 @@ function HabitEditor({ habit, onClose }) {
+   const [d, setD] = useState(() => ({
+     name: habit?.name || '',
+     emoji: habit?.emoji || '',
+-    color: habit?.color || 'emerald',
++    color: 'emerald',
+     days: habit?.days || ALL_DAYS,
+   }));
+   const set = (p) => setD((x) => ({ ...x, ...p }));
+@@ -73,23 +64,6 @@ function HabitEditor({ habit, onClose }) {
+             <span className="text-xs text-muted">Escribe un emoji si quieres; si no, se usa un punto de color.</span>
+           </div>
+         </Field>
+-        <Field label="Color">
+-          <div className="flex flex-wrap gap-2">
+-            {PALETTE_KEYS.map((k) => (
+-              <button
+-                key={k}
+-                type="button"
+-                onClick={() => set({ color: k })}
+-                aria-label={PALETTE[k].name}
+-                className={`h-8 w-8 rounded-full border border-line ${SOLID[k]} flex items-center justify-center ${
+-                  d.color === k ? 'ring-2 ring-offset-2 ring-offset-surface ring-ink' : ''
+-                }`}
+-              >
+-                {d.color === k && <Check size={15} className="text-white mix-blend-difference" />}
+-              </button>
+-            ))}
+-          </div>
+-        </Field>
+         <Field label="Frecuencia">
+           <div className="flex gap-1.5">
+             {WEEKDAY_LABELS.map((l, i) => (
+@@ -129,17 +103,17 @@ function HabitEditor({ habit, onClose }) {
+   );
+ }
+ 
+-// Cuadrícula mensual de un hábito: color = cumplido, borde rojo = tocaba y se falló, tenue = no toca
+-function MonthGrid({ habit, month, now }) {
++// Cuadrícula mensual de un hábito: círculo verde = cumplido; cualquier día pasado u hoy se puede marcar,
++// toque o no ese día (p. ej. ir al gym un finde). Sin marcar = sin más.
++export function MonthGrid({ habit, month, now, mini = false }) {
+   const { habitLog, actions } = useStore();
+   const today = startOfDay(now);
+   const first = new Date(month.getFullYear(), month.getMonth(), 1);
+   const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+   const lead = dayIndex(first);
+-  const created = startOfDay(habit.createdAt);
+   const cells = [...Array(lead).fill(null), ...Array.from({ length: dim }, (_, i) => new Date(month.getFullYear(), month.getMonth(), i + 1))];
+   return (
+-    <div className="grid grid-cols-7 gap-1 w-full max-w-md mx-auto">
++    <div className={`grid grid-cols-7 ${mini ? 'gap-0.5' : 'gap-1 max-w-md'} w-full mx-auto`}>
+       {WEEKDAY_LABELS.map((l) => (
+         <div key={l} className="text-center text-[10px] text-muted">{l}</div>
+       ))}
+@@ -148,7 +122,6 @@ function MonthGrid({ habit, month, now }) {
+         const done = isDone(habitLog, habit.id, d);
+         const due = isDue(habit, d);
+         const future = d > today;
+-        const missed = !done && due && d < today && d >= created;
+         const isToday = d.getTime() === today.getTime();
+         return (
+           <button
+@@ -156,15 +129,15 @@ function MonthGrid({ habit, month, now }) {
+             disabled={future}
+             onClick={() => actions.toggleHabit(habit.id, localDateStamp(d))}
+             aria-label={`${d.getDate()}: ${done ? 'cumplido' : 'sin marcar'}`}
+-            className={`aspect-square rounded-md text-[10px] flex items-center justify-center border ${
++            className={`aspect-square rounded-full text-[10px] flex items-center justify-center border transition-all duration-200 ease-out ${
++              future ? '' : 'hover:scale-110 active:scale-95'
++            } ${
+               done
+                 ? `${solid(habit)} border-transparent text-white font-semibold`
+-                : missed
+-                  ? 'border-red-500/60 text-muted'
+-                  : due
+-                    ? 'border-line text-muted'
+-                    : 'border-transparent text-muted/40'
+-            } ${isToday ? 'ring-1 ring-ink' : ''} ${future ? 'opacity-40' : ''}`}
++                : due
++                  ? 'border-line text-muted hover:border-emerald-500/60'
++                  : 'border-transparent text-muted/50 hover:border-line'
++            } ${isToday ? 'ring-1 ring-ink' : ''} ${future ? 'opacity-30' : ''}`}
+           >
+             {d.getDate()}
+           </button>
+@@ -174,9 +147,43 @@ function MonthGrid({ habit, month, now }) {
+   );
+ }
+ 
++// Mini calendario de un hábito con su propio mes y selector del hábito (se guarda como predeterminado)
++function MiniCal({ habits, habitId, onPick, now }) {
++  const habit = habits.find((h) => h.id === habitId) || null;
++  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
++  const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
++  const label = month.toLocaleDateString('es-ES', { month: 'short', year: 'numeric' });
++  return (
++    <Card className="space-y-2 min-w-0 transition-colors hover:border-emerald-500/40">
++      <select
++        value={habit?.id || ''}
++        onChange={(e) => onPick(e.target.value)}
++        aria-label="Hábito de este calendario"
++        className="w-full rounded-lg bg-raised border border-line px-2 py-1 text-sm truncate"
++      >
++        {habits.map((h) => (
++          <option key={h.id} value={h.id}>{h.emoji ? `${h.emoji} ` : ''}{h.name}</option>
++        ))}
++      </select>
++      <div className="flex items-center justify-between">
++        <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-1 rounded-lg hover:bg-raised transition-colors">
++          <ChevronLeft size={15} />
++        </button>
++        <span className="text-xs font-semibold capitalize">{label}</span>
++        <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1 rounded-lg hover:bg-raised transition-colors">
++          <ChevronRight size={15} />
++        </button>
++      </div>
++      {habit && <MonthGrid habit={habit} month={month} now={now} mini />}
++    </Card>
++  );
++}
++
+ // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
+-export function MonthChart({ habits, habitLog, month, now, bare = false }) {
++export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false }) {
+   const [sel, setSel] = useState(null);
++  const [off, setOff] = useState(0); // desplazamiento de mes propio del gráfico (solo con nav)
++  const month = nav ? new Date(monthProp.getFullYear(), monthProp.getMonth() + off, 1) : monthProp;
+   const y = month.getFullYear();
+   const m = month.getMonth();
+   const dim = new Date(y, m + 1, 0).getDate();
+@@ -206,6 +213,7 @@ export function MonthChart({ habits, habitLog, month, now, bare = false }) {
+   const py = (v) => T + (H - T - B) * (1 - v / max);
+   const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
+ 
++  const line = pts.length ? `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L')}` : '';
+   const Wrap = bare ? 'div' : Card;
+   return (
+     <Wrap className="space-y-3">
+@@ -213,6 +221,17 @@ export function MonthChart({ habits, habitLog, month, now, bare = false }) {
+         <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
+         <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
+       </div>
++      {nav && (
++        <div className="flex items-center justify-between">
++          <button onClick={() => { setOff((v) => v - 1); setSel(null); }} aria-label="Mes anterior del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
++            <ChevronLeft size={17} />
++          </button>
++          <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
++          <button onClick={() => { setOff((v) => v + 1); setSel(null); }} aria-label="Mes siguiente del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
++            <ChevronRight size={17} />
++          </button>
++        </div>
++      )}
+       <svg viewBox={`0 0 ${W} ${H}`} className="w-full text-muted" role="img" aria-label="Hábitos completados por día del mes">
+         {ticks.map((v) => (
+           <g key={v}>
+@@ -220,26 +239,32 @@ export function MonthChart({ habits, habitLog, month, now, bare = false }) {
+             <text x={L - 5} y={py(v) + 3} textAnchor="end" fontSize="9" fill="currentColor">{v}</text>
+           </g>
+         ))}
++        {shown.map((c, i) => (
++          <rect
++            key={`b${i}`}
++            x={px(i) - cw * 0.3}
++            width={cw * 0.6}
++            rx="2"
++            fill="rgb(239 68 68)"
++            fillOpacity={sel === i ? 0.55 : 0.25}
++            style={{ y: py(c ?? 0), height: Math.max(py(0) - py(c ?? 0), 0), transition: 'y .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), fill-opacity .2s' }}
++          />
++        ))}
++        {pts.length > 1 && (
++          <path
++            d={line}
++            fill="none"
++            stroke="rgb(239 68 68)"
++            strokeWidth="2"
++            strokeLinejoin="round"
++            style={{ d: `path("${line}")`, transition: 'd .45s cubic-bezier(.2,.8,.2,1)' }}
++          />
++        )}
+         {shown.map((c, i) =>
+           c === null ? null : (
+-            <rect
+-              key={`b${i}`}
+-              x={px(i) - cw * 0.3}
+-              y={py(c)}
+-              width={cw * 0.6}
+-              height={Math.max(py(0) - py(c), 0)}
+-              rx="2"
+-              fill="rgb(239 68 68)"
+-              fillOpacity={sel === i ? 0.55 : 0.25}
+-            />
++            <circle key={`p${i}`} r="2.6" fill="rgb(239 68 68)" style={{ cx: px(i), cy: py(c), transition: 'cx .45s, cy .45s cubic-bezier(.2,.8,.2,1)' }} />
+           ),
+         )}
+-        {pts.length > 1 && (
+-          <polyline points={pts.map((p) => p.join(',')).join(' ')} fill="none" stroke="rgb(239 68 68)" strokeWidth="2" strokeLinejoin="round" />
+-        )}
+-        {pts.map((p, i) => (
+-          <circle key={`p${i}`} cx={p[0]} cy={p[1]} r="2.6" fill="rgb(239 68 68)" />
+-        ))}
+         {Array.from({ length: dim }, (_, i) => i + 1)
+           .filter((d) => d === 1 || d % 5 === 0 || d === dim)
+           .map((d) => (
+@@ -312,7 +337,7 @@ function HabitDetail({ habit, onBack }) {
+         </p>
+         <MonthGrid habit={habit} month={month} now={now} />
+       </Card>
+-      <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
++      <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Puedes marcar cualquier día, aunque no tocara.</p>
+ 
+       {editing && <HabitEditor habit={habit} onClose={() => setEditing(false)} />}
+     </div>
+@@ -320,26 +345,61 @@ function HabitDetail({ habit, onBack }) {
+ }
+ 
+ export default function HabitsPage() {
+-  const { habits, habitLog, actions } = useStore();
++  const { habits, habitLog, settings, actions } = useStore();
+   const now = useNow(60000);
+-  const [month, setMonth] = useState(() => new Date(new Date().getFullYear(), new Date().getMonth(), 1));
+   const [editor, setEditor] = useState(null); // { habit, key }
+-  const [view, setView] = useState('calendar');
+   const [sorting, setSorting] = useState(false);
+-  const [selectedId, setSelectedId] = useState(null);
+   const [openId, setOpenId] = useState(null); // hábito abierto en su propia vista
++  const [showOthers, setShowOthers] = useState(false);
+   const today = startOfDay(now);
+   const todayKey = localDateStamp(today);
+ 
+-  const dueToday = useMemo(() => habits.filter((h) => isDue(h, today)), [habits, today]);
+-  const monthLabel = month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' });
+-  const selected = habits.find((h) => h.id === selectedId) || habits[0] || null;
+-  const monthPrefix = `${month.getFullYear()}-${String(month.getMonth() + 1).padStart(2, '0')}`;
+-  const shift = (n) => setMonth((m) => new Date(m.getFullYear(), m.getMonth() + n, 1));
++  // Hoy: los que tocan + los ya marcados aunque no tocaran; el resto, en «Otros hábitos»
++  const todayList = useMemo(() => habits.filter((h) => isDue(h, today) || isDone(habitLog, h.id, todayKey)), [habits, habitLog, todayKey]);
++  const others = useMemo(() => habits.filter((h) => !todayList.includes(h)), [habits, todayList]);
++
++  // 3 hábitos de los mini calendarios (predeterminados guardados en ajustes)
++  const cals = useMemo(() => {
++    const ids = Array.isArray(settings.habitCals) ? settings.habitCals.filter((id) => habits.some((h) => h.id === id)) : [];
++    const out = [];
++    for (let i = 0; i < 3; i++) out.push(ids[i] || habits.find((h) => !out.includes(h.id) && !ids.includes(h.id))?.id || habits[i % Math.max(habits.length, 1)]?.id);
++    return out;
++  }, [settings.habitCals, habits]);
++  const pickCal = (slot, id) => {
++    const next = [...cals];
++    next[slot] = id;
++    actions.setSettings({ habitCals: next });
++  };
+ 
+   const openHabit = habits.find((h) => h.id === openId);
+   if (openHabit) return <HabitDetail habit={openHabit} onBack={() => setOpenId(null)} />;
+ 
++  const row = (h, extra = false) => {
++    const done = isDone(habitLog, h.id, todayKey);
++    const streak = currentStreak(h, habitLog, now);
++    return (
++      <li key={h.id} className="flex items-center gap-3 py-1.5">
++        <button
++          onClick={() => actions.toggleHabit(h.id, todayKey)}
++          aria-label={done ? 'Quitar la marca' : 'Marcar cumplido'}
++          className={`h-8 w-8 shrink-0 rounded-full border flex items-center justify-center transition-all duration-200 active:scale-90 ${
++            done ? `${solid(h)} border-transparent text-white` : 'border-line hover:border-emerald-500'
++          }`}
++        >
++          <Check size={16} className={`transition-all duration-200 ${done ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}`} />
++        </button>
++        <button onClick={() => setOpenId(h.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`Abrir ${h.name}`}>
++          <Mark h={h} />
++          <span className={`flex-1 min-w-0 truncate text-sm transition-colors ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
++          <ChevronRight size={14} className="text-muted shrink-0" />
++        </button>
++        <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
++          <Flame size={14} /> {streak}
++        </span>
++      </li>
++    );
++  };
++
+   return (
+     <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+       <div className="flex items-center justify-between">
+@@ -348,7 +408,7 @@ export default function HabitsPage() {
+           {habits.length > 1 && (
+             <button
+               onClick={() => setSorting((v) => !v)}
+-              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm ${
++              className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1.5 text-sm transition-colors ${
+                 sorting ? 'border-red-500 text-red-500' : 'border-line text-muted'
+               }`}
+             >
+@@ -388,108 +448,31 @@ export default function HabitsPage() {
+       ) : sorting ? null : (
+         <>
+           <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(340px,1fr)_minmax(0,1.5fr)] xl:gap-4 xl:items-start">
+-          <Card>
+-            <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
+-            {dueToday.length ? (
+-              <ul className="space-y-1">
+-                {dueToday.map((h) => {
+-                  const done = isDone(habitLog, h.id, todayKey);
+-                  const streak = currentStreak(h, habitLog, now);
+-                  return (
+-                    <li key={h.id} className="flex items-center gap-3 py-1.5">
+-                      <button
+-                        onClick={() => actions.toggleHabit(h.id, todayKey)}
+-                        aria-label={done ? 'Quitar la marca' : 'Marcar cumplido'}
+-                        className={`h-8 w-8 shrink-0 rounded-full border flex items-center justify-center ${
+-                          done ? `${solid(h)} border-transparent text-white` : 'border-line hover:border-emerald-500'
+-                        }`}
+-                      >
+-                        {done && <Check size={16} />}
+-                      </button>
+-                      <button onClick={() => setOpenId(h.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left" aria-label={`Abrir ${h.name}`}>
+-                        <Mark h={h} />
+-                        <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+-                        <ChevronRight size={14} className="text-muted shrink-0" />
+-                      </button>
+-                      <span className={`inline-flex items-center gap-0.5 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}>
+-                        <Flame size={14} /> {streak}
+-                      </span>
+-                    </li>
+-                  );
+-                })}
+-              </ul>
+-            ) : (
+-              <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>
+-            )}
+-          </Card>
+-
+-            <div className="space-y-4">
+-              <div className="xl:hidden">
+-          <Segmented
+-            value={view}
+-            onChange={setView}
+-            options={[
+-              { v: 'calendar', l: 'Calendario' },
+-              { v: 'chart', l: 'Gráfico' },
+-            ]}
+-          />
+-
+-              </div>
+-              <div className={view === 'chart' ? '' : 'hidden xl:block'}>
+-                <MonthChart habits={habits} habitLog={habitLog} month={month} now={now} />
+-              </div>
+-          <div className="flex items-center justify-between">
+-            <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
+-              <ChevronLeft size={18} />
+-            </button>
+-            <span className="text-sm font-semibold capitalize">{monthLabel}</span>
+-            <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
+-              <ChevronRight size={18} />
+-            </button>
+-          </div>
+-
+-          {selected && (
+-            <div className={view === 'calendar' ? 'space-y-4' : 'hidden xl:block space-y-4'}>
+-              <div className="flex gap-2 overflow-x-auto snap-x -mx-4 px-4 md:mx-0 md:px-0 pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+-                {habits.map((h) => (
+-                  <Chip
+-                    key={h.id}
+-                    active={h.id === selected.id}
+-                    onClick={() => setSelectedId(h.id)}
+-                    className="shrink-0 snap-start whitespace-nowrap"
+-                  >
+-                    {h.emoji ? `${h.emoji} ` : ''}
+-                    {h.name}
+-                  </Chip>
+-                ))}
+-              </div>
+-              <Card className="space-y-3">
+-                <div className="flex items-center gap-2">
+-                  <Mark h={selected} />
+-                  <div className="flex-1 min-w-0">
+-                    <p className="text-sm font-semibold truncate">{selected.name}</p>
+-                    <p className="text-xs text-muted">
+-                      {selected.days.length === 7 ? 'Todos los días' : selected.days.map((i) => WEEKDAY_LABELS[i]).join('-')} · racha{' '}
+-                      {currentStreak(selected, habitLog, now)} · mejor {bestStreak(selected, habitLog, now)} ·{' '}
+-                      {habitLog.filter((r) => r.habitId === selected.id && r.date.startsWith(monthPrefix)).length} este mes
+-                    </p>
+-                  </div>
++            <Card>
++              <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
++              {todayList.length ? <ul className="space-y-1">{todayList.map((h) => row(h))}</ul> : <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>}
++              {others.length > 0 && (
++                <div className="mt-2 border-t border-line pt-2">
+                   <button
+-                    onClick={() => setEditor({ habit: selected, key: selected.id })}
+-                    aria-label={`Editar ${selected.name}`}
+-                    className="p-1.5 rounded-lg text-muted hover:text-ink"
++                    onClick={() => setShowOthers((v) => !v)}
++                    className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink transition-colors"
+                   >
+-                    <Pencil size={15} />
++                    <ChevronRight size={13} className={`transition-transform duration-200 ${showOthers ? 'rotate-90' : ''}`} />
++                    Marcar otro hábito (no previsto hoy)
+                   </button>
++                  {showOthers && <ul className="mt-1 space-y-1 fade-up">{others.map((h) => row(h, true))}</ul>}
+                 </div>
+-                <MonthGrid habit={selected} month={month} now={now} />
+-              </Card>
+-              <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Borde rojo = tocaba y no lo hiciste.</p>
+-            </div>
+-          )}
++              )}
++            </Card>
++            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} nav />
++          </div>
+ 
+-            </div>
++          <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
++            {cals.map((id, i) => (
++              <MiniCal key={i} habits={habits} habitId={id} onPick={(v) => pickCal(i, v)} now={now} />
++            ))}
+           </div>
++          <p className="text-xs text-muted">Cada calendario tiene su propio mes. Elige arriba qué hábito ves en cada uno (se guarda). Toca un día para marcarlo, toque o no.</p>
+         </>
+       )}
+ 
+diff --git a/src/pages/SettingsPage.jsx b/src/pages/SettingsPage.jsx
+index e98e8b0..352b3f5 100644
+--- a/src/pages/SettingsPage.jsx
++++ b/src/pages/SettingsPage.jsx
+@@ -1,5 +1,5 @@
+ import { useRef, useState } from 'react';
+-import { Download, Sparkles, Trash2, Upload } from 'lucide-react';
++import { Download, Trash2, Upload } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { exportBackup, readBackupFile } from '../services/backup.js';
+ import { Card, ConfirmButton } from '../components/ui.jsx';
+@@ -54,27 +54,6 @@ export default function SettingsPage() {
+     <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-4">
+       <h1 className="text-xl font-semibold">Ajustes</h1>
+ 
+-      <Card className="divide-y divide-line !py-1">
+-        <Row title="Tema" desc="Oscuro por defecto.">
+-          <div className="inline-flex rounded-xl border border-line bg-raised p-0.5">
+-            {[
+-              { v: 'dark', l: 'Oscuro' },
+-              { v: 'light', l: 'Claro' },
+-            ].map((o) => (
+-              <button
+-                key={o.v}
+-                onClick={() => actions.setSettings({ theme: o.v })}
+-                className={`px-3 py-1 text-sm rounded-[10px] ${
+-                  settings.theme === o.v ? 'bg-red-600 text-white' : 'text-muted'
+-                }`}
+-              >
+-                {o.l}
+-              </button>
+-            ))}
+-          </div>
+-        </Row>
+-      </Card>
+-
+       {(!LITE || window.giroDesktop) && <CategoriesManager />}
+ 
+       <Card className="divide-y divide-line !py-1">
+@@ -97,11 +76,6 @@ export default function SettingsPage() {
+       </Card>
+ 
+       <Card className="divide-y divide-line !py-1">
+-        <Row title="Cargar datos de ejemplo" desc="Reemplaza todo por los datos de prueba iniciales.">
+-          <ConfirmButton onConfirm={actions.loadDemo} icon={<Sparkles size={15} />} confirmLabel="¿Reemplazar?">
+-            Cargar ejemplo
+-          </ConfirmButton>
+-        </Row>
+         <Row title="Borrar datos / Reset" desc="Elimina TODO y empieza de cero. Exporta antes una copia.">
+           <ConfirmButton
+             onConfirm={() => {
+diff --git a/src/pages/UniPage.jsx b/src/pages/UniPage.jsx
+index 2c11e43..25e19ca 100644
+--- a/src/pages/UniPage.jsx
++++ b/src/pages/UniPage.jsx
+@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
+ import { ArrowUpDown, CalendarRange, ChevronDown, ChevronRight, Flag, GraduationCap, Plus, RotateCcw } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { COURSES, TERMS, countdown, courseLabel, courseOf, filterLabel, fmtGrade, isFailed, matchesFilter, nextCourse, repeatCopy, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
++import { COURSES, TERMS, countdown, currentFilter, courseLabel, courseOf, filterLabel, fmtGrade, isFailed, matchesFilter, nextCourse, repeatCopy, subjectSummary, termOf, upcomingUni } from '../lib/uni.js';
+ import { uid } from '../services/storage.js';
+ import GradeSummary from '../components/GradeSummary.jsx';
+ import SubjectView from '../components/SubjectView.jsx';
+@@ -219,7 +219,7 @@ export default function UniPage() {
+   const [openId, setOpenId] = useState(null);
+   const [editor, setEditor] = useState(null); // { subject, key }
+   const [sorting, setSorting] = useState(false);
+-  const [filter, setFilter] = useState({ course: 'all', term: 'all' });
++  const [filter, setFilter] = useState(() => currentFilter(subjects));
+   const [assigning, setAssigning] = useState(false);
+   const [ranking, setRanking] = useState(false);
+ 

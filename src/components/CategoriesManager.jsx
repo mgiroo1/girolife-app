@@ -108,7 +108,6 @@ export default function CategoriesManager() {
                 <div className="flex items-center gap-2">
                   <span className={`h-3 w-3 rounded-full shrink-0 ${(PALETTE[c.color] || PALETTE.slate).dot}`} />
                   <span className="flex-1 min-w-0 truncate font-medium text-sm">{c.label}</span>
-                  <span className="text-xs text-muted">{n} en uso</span>
                   <button
                     onClick={() => setEditing({ kind: 'cat', id: c.id })}
                     aria-label={`Editar ${c.label}`}
@@ -147,7 +146,6 @@ export default function CategoriesManager() {
                         <div className="flex items-center gap-2">
                           <span className={`h-2.5 w-2.5 rounded-full shrink-0 ${p.dot}`} />
                           <span className="flex-1 min-w-0 truncate text-sm">{s.label}</span>
-                          <span className="text-xs text-muted">{sn} en uso</span>
                           <button
                             onClick={() => setEditing({ kind: 'sub', catId: c.id, id: s.id })}
                             aria-label={`Editar ${s.label}`}

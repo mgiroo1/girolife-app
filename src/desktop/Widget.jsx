@@ -23,13 +23,16 @@ function WidgetShell({ id, children }) {
   const { title, icon: Icon } = META[id];
   return (
     <div className="widget-card text-ink pop-in">
-      <div className="drag flex items-center gap-2 px-4 pt-3 pb-1.5 shrink-0">
-        <Icon size={14} className="text-red-500" />
-        <span className="text-[11px] uppercase tracking-widest text-muted flex-1">{title}</span>
+      {/* La zona de arrastre y los botones son hermanos (no anidados): un botón dentro de la zona
+          de arrastre deja de recibir clics en Electron tras pasar el ratón por encima */}
+      <div className="relative flex items-center gap-2 px-4 pt-3 pb-1.5 shrink-0">
+        <div className="drag absolute inset-y-0 left-0 right-12" />
+        <Icon size={14} className="text-red-500 pointer-events-none" />
+        <span className="text-[11px] uppercase tracking-widest text-muted flex-1 pointer-events-none">{title}</span>
         <button
           onClick={() => api() && api().widgetHide(id)}
           title="Ocultar widget"
-          className="no-drag p-1 rounded-md text-muted hover:text-red-500"
+          className="relative p-1 rounded-md text-muted hover:text-red-500 transition-colors"
         >
           <X size={14} />
         </button>
@@ -139,17 +142,18 @@ export function Panel({ id }) {
   }, []);
   return (
     <div className="widget-card text-ink pop-in">
-      <div className="drag flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
-        <Icon size={15} className="text-red-500" />
-        <span className="text-[11px] uppercase tracking-widest text-muted flex-1">{title}</span>
-        <div className="no-drag flex items-center gap-0.5">
+      <div className="relative flex items-center gap-2 px-4 pt-3 pb-2 shrink-0">
+        <div className="drag absolute inset-y-0 left-0 right-20" />
+        <Icon size={15} className="text-red-500 pointer-events-none" />
+        <span className="text-[11px] uppercase tracking-widest text-muted flex-1 pointer-events-none">{title}</span>
+        <div className="relative flex items-center gap-0.5">
           <button
             onClick={() => {
               api() && api().openMain(app);
               close();
             }}
             title="Abrir en GiroLife"
-            className="p-1 rounded-md text-muted hover:text-red-500"
+            className="p-1 rounded-md text-muted hover:text-red-500 transition-colors"
           >
             <ExternalLink size={15} />
           </button>

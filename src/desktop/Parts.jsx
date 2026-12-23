@@ -1,39 +1,63 @@
+import { useState } from 'react';
 import { Check } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { isDone, isDue } from '../lib/habits.js';
 import { localDateStamp } from '../lib/dates.js';
 import { minToHHMM } from '../lib/fixed.js';
 
-// Hábitos que tocan hoy, con casilla.
+// Hábitos de hoy con casilla: los que tocan + los ya marcados; cualquier otro se puede marcar desde «otro».
 export function HabitChecks({ now, compact = false }) {
   const { habits, habitLog, actions } = useStore();
+  const [more, setMore] = useState(false);
   const today = localDateStamp(now);
-  const list = habits.filter((h) => isDue(h, now));
-  if (!list.length) return <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>;
+  const list = habits.filter((h) => isDue(h, now) || isDone(habitLog, h.id, today));
+  const others = habits.filter((h) => !list.includes(h));
+  const row = (h) => {
+    const done = isDone(habitLog, h.id, today);
+    return (
+      <li key={h.id}>
+        <button
+          onClick={(e) => {
+            e.stopPropagation();
+            actions.toggleHabit(h.id, today);
+          }}
+          className="w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-raised transition-colors"
+        >
+          <span
+            className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-all duration-200 ${
+              done ? 'bg-emerald-500 border-emerald-500 text-black' : 'border-muted/60'
+            }`}
+          >
+            <Check size={12} strokeWidth={3} className={`transition-all duration-200 ${done ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}`} />
+          </span>
+          {h.emoji && <span className="text-base w-5 text-center shrink-0">{h.emoji}</span>}
+          <span className={`flex-1 min-w-0 truncate text-sm transition-colors ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
+        </button>
+      </li>
+    );
+  };
   return (
-    <ul className={compact ? 'space-y-1' : 'space-y-1.5'}>
-      {list.map((h) => {
-        const done = isDone(habitLog, h.id, today);
-        return (
-          <li key={h.id}>
-            <button
-              onClick={() => actions.toggleHabit(h.id, today)}
-              className="w-full flex items-center gap-2.5 rounded-xl px-2 py-1.5 text-left hover:bg-raised transition-colors"
-            >
-              <span
-                className={`h-5 w-5 shrink-0 rounded-full border-2 flex items-center justify-center transition-colors ${
-                  done ? 'bg-red-600 border-red-600 text-black' : 'border-muted/60'
-                }`}
-              >
-                {done && <Check size={12} strokeWidth={3} />}
-              </span>
-              {h.emoji && <span className="text-base w-5 text-center shrink-0">{h.emoji}</span>}
-              <span className={`flex-1 min-w-0 truncate text-sm ${done ? 'line-through text-muted' : ''}`}>{h.name}</span>
-            </button>
-          </li>
-        );
-      })}
-    </ul>
+    <div>
+      {list.length ? (
+        <ul className={compact ? 'space-y-1' : 'space-y-1.5'}>{list.map(row)}</ul>
+      ) : (
+        <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>
+      )}
+      {others.length > 0 && (
+        <div className="mt-1">
+          <button
+            onClick={(e) => {
+              e.stopPropagation();
+              setMore((v) => !v);
+            }}
+            className="text-xs text-muted hover:text-ink transition-colors px-2"
+          >
+            {more ? '− ocultar otros' : '+ marcar otro hábito'}
+          </button>
+          {more && <ul className="space-y-1 fade-up">{others.map(row)}</ul>}
+        </div>
+      )}
+    </div>
   );
 }
 

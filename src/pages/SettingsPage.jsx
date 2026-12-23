@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { Download, Sparkles, Trash2, Upload } from 'lucide-react';
+import { Download, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { exportBackup, readBackupFile } from '../services/backup.js';
 import { Card, ConfirmButton } from '../components/ui.jsx';
@@ -54,27 +54,6 @@ export default function SettingsPage() {
     <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-4">
       <h1 className="text-xl font-semibold">Ajustes</h1>
 
-      <Card className="divide-y divide-line !py-1">
-        <Row title="Tema" desc="Oscuro por defecto.">
-          <div className="inline-flex rounded-xl border border-line bg-raised p-0.5">
-            {[
-              { v: 'dark', l: 'Oscuro' },
-              { v: 'light', l: 'Claro' },
-            ].map((o) => (
-              <button
-                key={o.v}
-                onClick={() => actions.setSettings({ theme: o.v })}
-                className={`px-3 py-1 text-sm rounded-[10px] ${
-                  settings.theme === o.v ? 'bg-red-600 text-white' : 'text-muted'
-                }`}
-              >
-                {o.l}
-              </button>
-            ))}
-          </div>
-        </Row>
-      </Card>
-
       {(!LITE || window.giroDesktop) && <CategoriesManager />}
 
       <Card className="divide-y divide-line !py-1">
@@ -97,11 +76,6 @@ export default function SettingsPage() {
       </Card>
 
       <Card className="divide-y divide-line !py-1">
-        <Row title="Cargar datos de ejemplo" desc="Reemplaza todo por los datos de prueba iniciales.">
-          <ConfirmButton onConfirm={actions.loadDemo} icon={<Sparkles size={15} />} confirmLabel="¿Reemplazar?">
-            Cargar ejemplo
-          </ConfirmButton>
-        </Row>
         <Row title="Borrar datos / Reset" desc="Elimina TODO y empieza de cero. Exporta antes una copia.">
           <ConfirmButton
             onConfirm={() => {

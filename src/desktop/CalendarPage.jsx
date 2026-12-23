@@ -13,7 +13,7 @@ import TodayPanel from './TodayPanel.jsx';
 
 // Pantalla principal: calendario semanal enorme + panel de hoy a la derecha.
 export default function CalendarPage({ onOpenUni }) {
-  const { tasks, fixed, subjects, exams, assignments, labs } = useStore();
+  const { tasks, fixed, subjects, exams, assignments, labs, actions } = useStore();
   const now = useNow(30000);
   const [anchor, setAnchor] = useState(() => startOfDay(new Date()));
   const [hidden, setHidden] = useState([]);
@@ -83,6 +83,7 @@ export default function CalendarPage({ onOpenUni }) {
             onTask={openEdit}
             onFixed={(f) => setOccModal({ occ: f, key: `${f.id}-${f.occKey}` })}
             onPickDay={() => {}}
+            onMove={(t, patch) => actions.updateTask(t.id, patch)}
           />
         </div>
       </section>

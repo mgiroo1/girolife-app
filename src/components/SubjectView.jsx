@@ -206,7 +206,7 @@ function TopicsTab({ subject }) {
           <span className="text-2xl font-bold tabular-nums">{pct}%</span>
         </div>
         <div className="h-2.5 rounded-full bg-raised overflow-hidden">
-          <div className="h-full rounded-full bg-red-500" style={{ width: `${pct}%` }} />
+          <div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
         </div>
         <p className="text-xs text-muted mt-2">
           {list.filter((t) => t.level === 2).length} dominados · {list.filter((t) => t.level === 1).length} estudiados ·{' '}
@@ -247,7 +247,7 @@ function TopicsTab({ subject }) {
                   <button
                     key={l.v}
                     onClick={() => actions.setTopic(t.id, { level: l.v })}
-                    className={`rounded-lg border py-1.5 text-xs ${t.level === l.v ? l.on : 'border-line text-muted'}`}
+                    className={`rounded-lg border py-1.5 text-xs transition-all duration-200 ease-out active:scale-95 ${t.level === l.v ? `${l.on} font-semibold scale-[1.03]` : 'border-line text-muted hover:border-muted/60'}`}
                   >
                     {l.l}
                   </button>

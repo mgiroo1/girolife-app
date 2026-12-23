@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Check, Flag, GraduationCap, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, resolveCat } from '../lib/categories.js';
@@ -42,8 +42,59 @@ function layoutDay(items) {
   return out;
 }
 
-function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed }) {
+const SNAP = 15; // minutos
+const snap = (v) => Math.round(v / SNAP) * SNAP;
+
+function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed, onMove }) {
   const { categories } = useStore();
+  // Arrastre con el ratón: mover (cuerpo del bloque) o cambiar duración (borde inferior)
+  const [drag, setDrag] = useState(null); // { id, mode, dMin, dDur }
+  const session = useRef(null);
+  const justDragged = useRef(false);
+
+  const begin = (ev, t, s, e, mode) => {
+    if (!onMove || ev.button !== 0) return;
+    ev.stopPropagation();
+    ev.currentTarget.setPointerCapture?.(ev.pointerId);
+    session.current = { id: t.id, mode, x0: ev.clientX, y0: ev.clientY, s, e, moved: false, dMin: 0, dDur: 0 };
+  };
+  const track = (ev) => {
+    const ss = session.current;
+    if (!ss) return;
+    const dy = ev.clientY - ss.y0;
+    if (!ss.moved && Math.abs(dy) < 4 && Math.abs(ev.clientX - ss.x0) < 4) return;
+    ss.moved = true;
+    const dMinRaw = (dy / HOUR_H) * 60;
+    if (ss.mode === 'resize') {
+      ss.dDur = Math.max(snap(ss.e - ss.s + dMinRaw), SNAP) - (ss.e - ss.s);
+      ss.dDur = Math.min(ss.dDur, 1440 - ss.e);
+    } else {
+      ss.dMin = Math.min(Math.max(snap(ss.s + dMinRaw), 0), 1440 - (ss.e - ss.s)) - ss.s;
+    }
+    setDrag({ id: ss.id, mode: ss.mode, dMin: ss.dMin, dDur: ss.dDur });
+  };
+  const finish = (ev, t) => {
+    const ss = session.current;
+    session.current = null;
+    setDrag(null);
+    if (!ss) return;
+    ev.currentTarget.releasePointerCapture?.(ev.pointerId);
+    if (!ss.moved) return; // fue un clic: lo gestiona onClick
+    justDragged.current = true;
+    setTimeout(() => (justDragged.current = false), 0);
+    let day = date;
+    if (ss.mode === 'move') {
+      const col = document.elementsFromPoint(ev.clientX, ev.clientY).find((el) => el.dataset?.day);
+      if (col) day = new Date(col.dataset.day);
+    }
+    const startMin = ss.s + ss.dMin;
+    const when = startOfDay(day);
+    when.setMinutes(startMin);
+    const duration = ss.e - ss.s + ss.dDur;
+    if (when.toISOString() !== new Date(t.start).toISOString() || duration !== (t.duration || DEFAULT_BLOCK_MIN)) {
+      onMove(t, { start: when.toISOString(), duration });
+    }
+  };
   const isToday = isSameDay(date, now);
   const fx = fixedOnDay(fixed, date);
   const items = layoutDay(
@@ -64,7 +115,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
   };
 
   return (
-    <div className="flex-1 relative border-l border-line" onClick={click}>
+    <div className="flex-1 relative border-l border-line" data-day={startOfDay(date).toISOString()} onClick={click}>
       {HOURS.map((h) => (
         <div key={h} className="absolute inset-x-0 border-t border-line/60" style={{ top: h * HOUR_H }} />
       ))}
@@ -138,19 +189,35 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
         const cat = resolveCat(categories, t.category, t.subcategory);
         const done = t.status === 'done';
         const overdue = !done && endOf(t) <= now;
+        const dr = drag && drag.id === t.id ? drag : null;
+        const top = ((s + (dr?.dMin || 0)) / 60) * HOUR_H + 1;
+        const height = Math.max((((e - s) + (dr?.dDur || 0)) / 60) * HOUR_H - 2, 20);
         return (
-          <button
+          <div
             key={t.id}
+            role="button"
+            tabIndex={0}
+            onPointerDown={(ev) => begin(ev, t, s, e, 'move')}
+            onPointerMove={track}
+            onPointerUp={(ev) => finish(ev, t)}
+            onPointerCancel={() => {
+              session.current = null;
+              setDrag(null);
+            }}
             onClick={(ev) => {
               ev.stopPropagation();
-              onTask(t);
+              if (!justDragged.current) onTask(t);
             }}
-            className={`absolute rounded-md border-l-4 px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight ${
-              cat ? cat.block : 'bg-raised border-line'
-            } ${done ? 'opacity-50' : ''} ${overdue ? 'ring-1 ring-red-500' : ''}`}
+            onKeyDown={(ev) => ev.key === 'Enter' && onTask(t)}
+            className={`absolute rounded-md border-l-4 px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight select-none touch-none ${
+              onMove ? 'cursor-grab' : 'cursor-pointer'
+            } ${cat ? cat.block : 'bg-raised border-line'} ${done ? 'opacity-50' : ''} ${overdue ? 'ring-1 ring-red-500' : ''} ${
+              dr ? 'z-30 shadow-xl shadow-black/50 !cursor-grabbing ring-2 ring-red-500/70 scale-[1.02]' : 'transition-[box-shadow,transform] duration-150 hover:shadow-lg hover:shadow-black/30'
+            }`}
             style={{
-              top: (s / 60) * HOUR_H + 1,
-              height: Math.max(((e - s) / 60) * HOUR_H - 2, 20),
+              position: 'absolute',
+              top,
+              height,
               left: `calc(${(lane / lanes) * 100}% + 1px)`,
               width: `calc(${100 / lanes}% - 2px)`,
             }}
@@ -159,15 +226,27 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
               {done && <Check size={10} className="inline mr-0.5" />}
               {t.title}
             </span>
-            <span className="text-muted">{fmtTime(t.start)}</span>
-          </button>
+            <span className="text-muted">
+              {dr ? `${minToHHMM(s + dr.dMin)}–${minToHHMM(e + dr.dMin + dr.dDur)}` : fmtTime(t.start)}
+            </span>
+            {onMove && (
+              <span
+                onPointerDown={(ev) => begin(ev, t, s, e, 'resize')}
+                onPointerMove={track}
+                onPointerUp={(ev) => finish(ev, t)}
+                className="cursor-ns-resize"
+                style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 8 }}
+                aria-label="Cambiar duración"
+              />
+            )}
+          </div>
         );
       })}
     </div>
   );
 }
 
-export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay }) {
+export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay, onMove }) {
   const days =
     mode === 'week'
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
@@ -231,6 +310,7 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
                 onSlot={onSlot}
                 onTask={onTask}
                 onFixed={onFixed}
+                onMove={onMove}
               />
             ))}
           </div>

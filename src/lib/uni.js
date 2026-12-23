@@ -284,3 +284,20 @@ export function upcomingAssignments(assignments, now) {
     .filter((a) => a.track && a.status !== 'delivered' && !a.dictator && new Date(a.due) > now)
     .map((a) => ({ key: `as-${a.id}`, title: a.name, at: new Date(a.due) }));
 }
+
+// Filtro por defecto: el semestre actual = curso más alto con asignaturas abiertas en el cuatrimestre de hoy
+// (ago–ene → 1S, feb–jul → 2S); si no hay, el curso/semestre abierto más alto; si no, todo.
+export function currentFilter(subjects, now = new Date()) {
+  const m = now.getMonth(); // 0 = enero
+  const term = m >= 7 || m === 0 ? '1S' : '2S';
+  const open = subjects.filter((s) => !s.closed && courseOf(s) && termOf(s));
+  const best = (list) => list.map((s) => courseOf(s)).sort().pop();
+  const same = open.filter((s) => termOf(s) === term);
+  if (same.length) return { course: best(same), term };
+  if (open.length) {
+    const c = best(open);
+    const t = open.find((s) => courseOf(s) === c);
+    return { course: c, term: termOf(t) };
+  }
+  return { course: 'all', term: 'all' };
+}
