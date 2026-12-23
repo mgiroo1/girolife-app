@@ -42,7 +42,7 @@ const ITEMS = [
   { id: 'gym', label: 'Gym', icon: Dumbbell },
   { id: 'budget', label: 'Budget', icon: Wallet },
   { id: 'english', label: 'English', icon: Languages },
-  { id: 'reading', label: 'Lectura', icon: BookOpen },
+  { id: 'reading', label: 'Reading', icon: BookOpen },
   { id: 'notes', label: 'Notas', icon: StickyNote },
 ];
 const IDS = [...ITEMS.map((i) => i.id), 'settings'];

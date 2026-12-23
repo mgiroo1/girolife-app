@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, Check, Smile, Zap } from 'lucide-react';
+import { CalendarClock, Check, Smile, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { resolveCat } from '../lib/categories.js';
@@ -62,6 +62,36 @@ function Row({ task, right }) {
   );
 }
 
+// Pendientes sin excusas: Mañana · Otra fecha · Borrar
+function PendingActions({ task }) {
+  const { actions } = useStore();
+  const [picking, setPicking] = useState(false);
+  const btn = 'shrink-0 inline-flex items-center gap-1 text-xs rounded-lg border border-line px-2 py-1 text-muted hover:text-ink transition-colors';
+  const setDate = (v) => {
+    if (!v) return;
+    const old = new Date(task.start);
+    const d = new Date(`${v}T00:00:00`);
+    d.setHours(old.getHours(), old.getMinutes(), 0, 0);
+    actions.updateTask(task.id, { start: d.toISOString(), postponedCount: (task.postponedCount || 0) + 1 });
+    setPicking(false);
+  };
+  return (
+    <span className="flex items-center gap-1">
+      <button onClick={() => actions.rescheduleTask(task.id)} className={btn}>
+        <CalendarClock size={13} /> Mañana
+      </button>
+      {picking ? (
+        <input type="date" autoFocus onBlur={() => setPicking(false)} onChange={(e) => setDate(e.target.value)} className="rounded-lg bg-raised border border-line px-1.5 py-0.5 text-xs" />
+      ) : (
+        <button onClick={() => setPicking(true)} className={btn}>Otra fecha</button>
+      )}
+      <button onClick={() => actions.deleteTask(task.id)} className={`${btn} hover:!text-red-500`} aria-label="Borrar tarea">
+        <Trash2 size={13} /> Borrar
+      </button>
+    </span>
+  );
+}
+
 export default function DayCloseModal({ open, onClose }) {
   const { tasks, moodLog, actions } = useStore();
   const now = useNow(60000);
@@ -111,7 +141,7 @@ export default function DayCloseModal({ open, onClose }) {
             ))}
           </ul>
         ) : (
-          <Empty>Nada. Un día en blanco no es un día neutro: es un día perdido.</Empty>
+          <Empty>Aún no has completado nada hoy.</Empty>
         )}
       </Section>
 
@@ -123,14 +153,7 @@ export default function DayCloseModal({ open, onClose }) {
                 <Row
                   key={t.id}
                   task={t}
-                  right={
-                    <button
-                      onClick={() => actions.rescheduleTask(t.id)}
-                      className="shrink-0 inline-flex items-center gap-1 text-xs rounded-lg border border-line px-2 py-1 text-muted hover:text-ink"
-                    >
-                      <CalendarClock size={13} /> Mañana
-                    </button>
-                  }
+                  right={<PendingActions task={t} />}
                 />
               ))}
             </ul>
@@ -144,7 +167,7 @@ export default function DayCloseModal({ open, onClose }) {
             )}
           </>
         ) : (
-          <Empty>Todo cerrado. Bien.</Empty>
+          <Empty>Sin pendientes.</Empty>
         )}
       </Section>
 
@@ -171,7 +194,7 @@ export default function DayCloseModal({ open, onClose }) {
             ))}
           </ul>
         ) : (
-          <Empty>Mañana no tienes nada planificado. Eso también es una forma de fallar.</Empty>
+          <Empty>Mañana no tienes nada planificado.</Empty>
         )}
       </Section>
 

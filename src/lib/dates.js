@@ -54,3 +54,17 @@ export const ageLabel = (ms) => {
 
 // Momento en que "vence" una tarea: inicio + duración
 export const endOf = (t) => new Date(new Date(t.start).getTime() + (t.duration || 0) * 60000);
+
+// Títulos de fecha de escritorio: «Martes, 22 de diciembre» · «Diciembre de 2026» (el «de» siempre en minúscula)
+const cap = (x) => x.charAt(0).toUpperCase() + x.slice(1);
+const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+const DAYS = ['domingo', 'lunes', 'martes', 'miércoles', 'jueves', 'viernes', 'sábado'];
+export const fmtLongDay = (d, year = false) => {
+  const x = new Date(d);
+  return cap(`${DAYS[x.getDay()]}, ${x.getDate()} de ${MONTHS[x.getMonth()]}${year ? ` de ${x.getFullYear()}` : ''}`);
+};
+export const fmtMonthYear = (d) => {
+  const x = new Date(d);
+  return cap(`${MONTHS[x.getMonth()]} de ${x.getFullYear()}`);
+};
+export const fmtMonthName = (d) => cap(MONTHS[new Date(d).getMonth()]);

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { CalendarDays, ExternalLink, Repeat, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { fmtDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { fmtDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
 import { calendarEvents } from '../lib/uni.js';
 import { isDone, isDue } from '../lib/habits.js';
 import CalendarView from '../components/CalendarView.jsx';
@@ -104,7 +104,7 @@ function CalendarPanel() {
   return (
     <div className="h-full flex flex-col gap-2">
       <div className="flex items-center justify-between">
-        <span className="text-sm text-red-500 capitalize">{fmtDay(now, { weekday: 'long', day: 'numeric', month: 'long' })}</span>
+        <span className="text-sm text-red-500">{fmtLongDay(now)}</span>
         <Segmented
           value={mode}
           onChange={setMode}

@@ -1,7 +1,7 @@
 import { useMemo } from 'react';
 import { GraduationCap, Moon, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { fmtDay, startOfDay } from '../lib/dates.js';
+import { fmtDay, fmtLongDay, startOfDay } from '../lib/dates.js';
 import { dueOnDay } from '../lib/selectors.js';
 import UpcomingUni from '../components/UpcomingUni.jsx';
 import { Card } from '../components/ui.jsx';
@@ -22,9 +22,7 @@ export default function TodayPanel({ now, onOpenUni, onCloseDay, onEditTask }) {
         <div className="text-4xl font-semibold tabular-nums tracking-tight">
           {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
         </div>
-        <div className="text-sm text-red-500 capitalize">
-          {fmtDay(now, { weekday: 'long', day: 'numeric', month: 'long' })}
-        </div>
+        <div className="text-sm text-red-500">{fmtLongDay(now)}</div>
       </div>
 
       <div className="stagger space-y-3">

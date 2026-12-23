@@ -33,6 +33,7 @@ export const emptyState = () => ({
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
   transactions: [], // Budget: { id, type 'expense'|'income', amount, category, note, date 'YYYY-MM-DD' }
+  budgetRecurring: [], // Budget: movimientos mensuales { id, type, amount, category, note, day 1-31, from 'YYYY-MM', generated ['YYYY-MM'] }
   englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
   englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
   books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
@@ -82,6 +83,7 @@ export function normalize(raw) {
       : defaultBalanceAreas(),
     balanceLog: arr(raw.balanceLog).filter((r) => r && r.id && r.date && r.scores && typeof r.scores === 'object'),
     transactions: arr(raw.transactions).filter((x) => x && x.id && typeof x.date === 'string' && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense' })),
+    budgetRecurring: arr(raw.budgetRecurring).filter((x) => x && x.id && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense', generated: arr(x.generated) })),
     englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
     englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
     books: arr(raw.books).filter((x) => x && x.id && typeof x.title === 'string'),

@@ -2,7 +2,7 @@ import { useMemo } from 'react';
 import { BookOpen, ChevronRight, Compass, Languages, Wallet, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
+import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek, fmtLongDay } from '../lib/dates.js';
 import { dueOnDay } from '../lib/selectors.js';
 import { isDone, isDue } from '../lib/habits.js';
 import { countdown, upcomingUni } from '../lib/uni.js';
@@ -12,7 +12,7 @@ import { AgendaList, HabitChecks } from './Parts.jsx';
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
-import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur } from '../lib/sections.js';
+import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur0 } from '../lib/sections.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
 function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
@@ -95,8 +95,7 @@ export default function HomePage({ go, onEditTask }) {
   ];
 
   // Widgets de las secciones nuevas
-  const bud = budgetSummary(s.transactions, now);
-  const budLimit = Number(s.settings.budgetLimit) || 0;
+  const bud = budgetSummary(s.transactions, now, s.settings.budgetCats || []);
   const enGoal = Number(s.settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
   const enWeek = englishWeek(s.englishSessions, now, enGoal);
   const enStreak = englishStreak(s.englishSessions, now);
@@ -110,7 +109,7 @@ export default function HomePage({ go, onEditTask }) {
       <div className="flex items-end justify-between mb-4 pop-in">
         <div>
           <h1 className="text-2xl font-semibold">{greet}</h1>
-          <p className="text-sm text-red-500 capitalize">{fmtDay(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
         </div>
         <div className="text-5xl font-semibold tabular-nums tracking-tight">
           {now.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}
@@ -189,7 +188,7 @@ export default function HomePage({ go, onEditTask }) {
           <div className="mt-2 max-h-[150px] overflow-y-auto">
             <HabitChecks now={now} compact />
           </div>
-          <div className="mt-3 max-w-[250px] mx-auto">
+          <div className="mt-3 max-w-[340px] mx-auto">
             <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
           </div>
         </Tile>
@@ -218,7 +217,7 @@ export default function HomePage({ go, onEditTask }) {
         <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} >
           {lastBalance && balanceAreas.length >= 3 ? (
             <>
-              <div className="max-w-[170px] mx-auto"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+              <div className="max-w-[240px] mx-auto"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
               <p className="text-center text-xs text-muted -mt-2">
                 {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
               </p>
@@ -243,18 +242,22 @@ export default function HomePage({ go, onEditTask }) {
           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
         </Tile>
         <Tile title="Budget" icon={Wallet} onOpen={() => go('budget')}>
-          <Big sub="este mes">{eur(bud.balance)}</Big>
-          <p className="mt-1 text-sm text-muted tabular-nums">
-            <span className="text-emerald-500">+{eur(bud.income)}</span> · −{eur(bud.expense)}
+          <Big sub="balance">{eur0(bud.balance)}</Big>
+          <p className="mt-1.5 text-sm tabular-nums">
+            <span className="text-emerald-400">+{eur0(bud.income)}</span>
+            <span className="text-muted"> ingresos · </span>
+            <span className="text-red-400">−{eur0(bud.expense)}</span>
+            <span className="text-muted"> gastos</span>
           </p>
-          {budLimit > 0 && (
-            <div className="mt-3">
-              <div className="h-1.5 rounded-full bg-raised overflow-hidden">
-                <div className={`h-full rounded-full transition-[width] duration-700 ${bud.expense > budLimit ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(bud.expense / budLimit, 1) * 100}%` }} />
-              </div>
-              <p className="mt-1 text-xs text-muted">{eur(bud.expense)} de {eur(budLimit)}</p>
+          <div className="mt-3">
+            <div className="flex justify-between text-xs text-muted mb-1">
+              <span>Ahorro del mes</span>
+              <span className="tabular-nums">{bud.income > 0 ? `${bud.saved >= 0 ? '+' : '−'}${eur0(Math.abs(bud.saved))} (${Math.round(bud.savedPct * 100)}%)` : '—'}</span>
             </div>
-          )}
+            <div className="h-1.5 rounded-full bg-raised overflow-hidden">
+              <div className={`h-full rounded-full transition-[width] duration-700 ${bud.saved < 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(Math.max(bud.savedPct, 0), 1) * 100}%` }} />
+            </div>
+          </div>
         </Tile>
         <Tile title="English" icon={Languages} onOpen={() => go('english')}>
           <Big sub={`/ ${enGoal} min`}>{enWeek.minutes}</Big>
@@ -263,19 +266,18 @@ export default function HomePage({ go, onEditTask }) {
           </div>
           <p className="mt-2 text-xs text-muted">{enStreak ? `🔥 racha de ${enStreak} ${enStreak === 1 ? 'día' : 'días'}` : 'Sin racha todavía'}</p>
         </Tile>
-        <Tile title="Lectura" icon={BookOpen} onOpen={() => go('reading')}>
+        <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
           {reading.length ? (
-            <ul className="space-y-2">
-              {reading.slice(0, 2).map((b) => (
-                <li key={b.id}>
-                  <p className="text-sm truncate">{b.title}</p>
-                  <div className="mt-1 h-1.5 rounded-full bg-raised overflow-hidden">
-                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} />
-                  </div>
-                  <p className="text-xs text-muted mt-0.5 tabular-nums">{Math.round(bookPct(b) * 100)}%</p>
-                </li>
-              ))}
-            </ul>
+            <div>
+              <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
+              <p className="mt-1 font-medium truncate">{reading[0].title}</p>
+              {reading[0].author && <p className="text-xs text-muted truncate">{reading[0].author}</p>}
+              <p className="mt-2 text-sm tabular-nums">{reading[0].page || 0} / {reading[0].pages || '?'} págs · {Math.round(bookPct(reading[0]) * 100)}%</p>
+              <div className="mt-1.5 h-1.5 rounded-full bg-raised overflow-hidden">
+                <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
+              </div>
+              {reading.length > 1 && <p className="mt-2 text-xs text-muted">+{reading.length - 1} más en curso</p>}
+            </div>
           ) : (
             <p className="text-sm text-muted">Ningún libro en curso.</p>
           )}

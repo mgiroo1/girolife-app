@@ -3,38 +3,61 @@ import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
 
 // ---------- Budget ----------
 export const EXPENSE_CATS = [
-  { id: 'comida', label: 'Comida', emoji: '🍽️' },
-  { id: 'transporte', label: 'Transporte', emoji: '🚌' },
-  { id: 'ocio', label: 'Ocio', emoji: '🎬' },
-  { id: 'casa', label: 'Casa', emoji: '🏠' },
-  { id: 'compras', label: 'Compras', emoji: '🛍️' },
-  { id: 'salud', label: 'Salud', emoji: '💊' },
-  { id: 'estudios', label: 'Estudios', emoji: '📚' },
-  { id: 'otros', label: 'Otros', emoji: '📦' },
+  { id: 'ocio', label: 'Ocio', emoji: '🎬', color: '#f97316' },
+  { id: 'comida', label: 'Comida', emoji: '🍽️', color: '#f59e0b' },
+  { id: 'transporte', label: 'Transporte', emoji: '🚌', color: '#14b8a6' },
+  { id: 'deporte', label: 'Deporte', emoji: '🏋️', color: '#f43f5e' },
+  { id: 'casa', label: 'Casa', emoji: '🏠', color: '#3b82f6' },
+  { id: 'compras', label: 'Compras', emoji: '🛍️', color: '#ec4899' },
+  { id: 'salud', label: 'Salud', emoji: '💊', color: '#84cc16' },
+  { id: 'estudios', label: 'Estudios', emoji: '📚', color: '#06b6d4' },
+  { id: 'otros', label: 'Otros', emoji: '📦', color: '#a855f7' },
 ];
 export const INCOME_CATS = [
-  { id: 'sueldo', label: 'Sueldo / beca', emoji: '💼' },
-  { id: 'regalo', label: 'Regalo', emoji: '🎁' },
-  { id: 'extra', label: 'Extra', emoji: '✨' },
-  { id: 'otros', label: 'Otros', emoji: '📦' },
+  { id: 'sueldo', label: 'Sueldo / beca', emoji: '💼', color: '#22c55e' },
+  { id: 'educacion', label: 'Educación', emoji: '🎓', color: '#4ade80' },
+  { id: 'regalo', label: 'Regalo', emoji: '🎁', color: '#86efac' },
+  { id: 'extra', label: 'Extra', emoji: '✨', color: '#16a34a' },
+  { id: 'otros', label: 'Otros', emoji: '📦', color: '#a855f7' },
 ];
-export const catOf = (type, id) => (type === 'income' ? INCOME_CATS : EXPENSE_CATS).find((c) => c.id === id) || { id, label: id || 'Otros', emoji: '📦' };
+const CUSTOM_COLORS = ['#eab308', '#0ea5e9', '#d946ef', '#10b981', '#fb7185', '#6366f1'];
+// Categorías propias guardadas en ajustes: [{ id, label, type }]
+export const allCats = (type, custom = []) => [
+  ...(type === 'income' ? INCOME_CATS : EXPENSE_CATS),
+  ...custom.filter((c) => c.type === type).map((c, i) => ({ id: c.id, label: c.label, emoji: '🏷️', color: CUSTOM_COLORS[i % CUSTOM_COLORS.length] })),
+];
+export const catOf = (type, id, custom = []) =>
+  allCats(type, custom).find((c) => c.id === id) || { id, label: id || 'Otros', emoji: '📦', color: '#a855f7' };
 
 export const eur = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+export const eur0 = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 export const monthKey = (d) => localDateStamp(d).slice(0, 7);
 
-export function budgetSummary(transactions, month) {
+export function budgetSummary(transactions, month, custom = []) {
   const key = monthKey(month);
   const list = transactions.filter((t) => t.date.startsWith(key)).sort((a, b) => (a.date < b.date ? 1 : -1));
   const income = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
   const expense = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
   const byCat = {};
   for (const t of list) if (t.type === 'expense') byCat[t.category] = (byCat[t.category] || 0) + t.amount;
-  const cats = Object.entries(byCat).map(([id, v]) => ({ ...catOf('expense', id), value: v })).sort((a, b) => b.value - a.value);
-  const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
-  const daily = Array(dim).fill(0);
-  for (const t of list) if (t.type === 'expense') daily[Number(t.date.slice(8, 10)) - 1] += t.amount;
-  return { list, income, expense, balance: income - expense, cats, daily };
+  const cats = Object.entries(byCat).map(([id, v]) => ({ ...catOf('expense', id, custom), value: v })).sort((a, b) => b.value - a.value);
+  const total = transactions.reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
+  const saved = income - expense;
+  return { list, income, expense, balance: total, saved, savedPct: income > 0 ? saved / income : 0, cats };
+}
+
+// Ingresos y gastos de los últimos n meses (el último es `month`)
+export function monthlySeries(transactions, month, n = 6) {
+  return Array.from({ length: n }, (_, i) => {
+    const d = new Date(month.getFullYear(), month.getMonth() - (n - 1 - i), 1);
+    const key = monthKey(d);
+    const l = transactions.filter((t) => t.date.startsWith(key));
+    return {
+      d,
+      income: l.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0),
+      expense: l.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0),
+    };
+  });
 }
 
 // ---------- English ----------

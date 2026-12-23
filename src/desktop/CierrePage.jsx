@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Check, Moon, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { fmtDay, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { fmtDay, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
 import { isDone, isDue } from '../lib/habits.js';
 import { tasksOnDay } from '../lib/selectors.js';
 import DayCloseModal from '../components/DayCloseModal.jsx';
@@ -35,7 +35,7 @@ export default function CierrePage() {
       <div className="flex items-end justify-between gap-3">
         <div>
           <h1 className="text-xl font-semibold">Cierre del día</h1>
-          <p className="text-sm text-red-500 capitalize">{fmtDay(now, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+          <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
         </div>
         <button
           onClick={() => setOpen(true)}

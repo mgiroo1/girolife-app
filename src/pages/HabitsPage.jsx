@@ -266,18 +266,18 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
           ),
         )}
         {Array.from({ length: dim }, (_, i) => i + 1)
-          .filter((d) => d === 1 || d % 5 === 0 || d === dim)
+          .filter((d) => d === 1 || d === dim || (d % 5 === 0 && dim - d >= 3)) // sin solapar el último día (30/31)
           .map((d) => (
             <text key={d} x={px(d - 1)} y={H - 6} textAnchor="middle" fontSize="9" fill="currentColor">{d}</text>
           ))}
         {Array.from({ length: dim }, (_, i) => (
-          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onClick={() => setSel(sel === i ? null : i)} />
+          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => setSel(sel === i ? null : i)} />
         ))}
       </svg>
       <p className="text-xs text-muted">
         {sel !== null && shown[sel] !== null
           ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
-          : 'Toca un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
+          : 'Pasa el ratón por un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
       </p>
     </Wrap>
   );
@@ -337,7 +337,7 @@ function HabitDetail({ habit, onBack }) {
         </p>
         <MonthGrid habit={habit} month={month} now={now} />
       </Card>
-      <p className="text-xs text-muted">Toca un día para marcarlo o desmarcarlo. Puedes marcar cualquier día, aunque no tocara.</p>
+      <p className="text-xs text-muted">Haz clic en un día para marcarlo o desmarcarlo. Puedes marcar cualquier día, aunque no tocara.</p>
 
       {editing && <HabitEditor habit={habit} onClose={() => setEditing(false)} />}
     </div>
@@ -472,7 +472,7 @@ export default function HabitsPage() {
               <MiniCal key={i} habits={habits} habitId={id} onPick={(v) => pickCal(i, v)} now={now} />
             ))}
           </div>
-          <p className="text-xs text-muted">Cada calendario tiene su propio mes. Elige arriba qué hábito ves en cada uno (se guarda). Toca un día para marcarlo, toque o no.</p>
+          <p className="text-xs text-muted">Cada calendario tiene su propio mes. Elige arriba qué hábito ves en cada uno (se guarda). Haz clic en un día para marcarlo, toque o no.</p>
         </>
       )}
 

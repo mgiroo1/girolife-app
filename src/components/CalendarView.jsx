@@ -4,7 +4,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { DEFAULT_BLOCK_MIN } from '../lib/constants.js';
 import { blockKind, fixedOnDay, minToHHMM } from '../lib/fixed.js';
-import { addDays, endOf, fmtTime, isSameDay, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
+import { addDays, endOf, fmtTime, isSameDay, localDateStamp, minutesOfDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const HOUR_H = 56; // px por hora
 const GUTTER = 44; // ancho de la columna de horas
@@ -45,18 +45,20 @@ function layoutDay(items) {
 const SNAP = 15; // minutos
 const snap = (v) => Math.round(v / SNAP) * SNAP;
 
-function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed, onMove }) {
+function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFixed, onMove, onMoveFixed }) {
   const { categories } = useStore();
   // Arrastre con el ratón: mover (cuerpo del bloque) o cambiar duración (borde inferior)
   const [drag, setDrag] = useState(null); // { id, mode, dMin, dDur }
   const session = useRef(null);
   const justDragged = useRef(false);
 
-  const begin = (ev, t, s, e, mode) => {
-    if (!onMove || ev.button !== 0) return;
+  // kind 'task' → onMove(t, {start, duration}) · kind 'fixed' → onMoveFixed(f, {stamp, startMin, endMin})
+  const begin = (ev, t, s, e, mode, kind = 'task') => {
+    if (!(kind === 'fixed' ? onMoveFixed : onMove) || ev.button !== 0) return;
     ev.stopPropagation();
     ev.currentTarget.setPointerCapture?.(ev.pointerId);
-    session.current = { id: t.id, mode, x0: ev.clientX, y0: ev.clientY, s, e, moved: false, dMin: 0, dDur: 0 };
+    const id = kind === 'fixed' ? `fx-${t.id}-${t.occKey}` : t.id;
+    session.current = { id, kind, mode, x0: ev.clientX, y0: ev.clientY, s, e, moved: false, dMin: 0, dDur: 0 };
   };
   const track = (ev) => {
     const ss = session.current;
@@ -88,6 +90,12 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
       if (col) day = new Date(col.dataset.day);
     }
     const startMin = ss.s + ss.dMin;
+    if (ss.kind === 'fixed') {
+      const endMin = ss.e + ss.dMin + ss.dDur;
+      const stamp = localDateStamp(day);
+      if (stamp !== t.date || startMin !== t.startMin || endMin !== t.endMin) onMoveFixed(t, { stamp, startMin, endMin });
+      return;
+    }
     const when = startOfDay(day);
     when.setMinutes(startMin);
     const duration = ss.e - ss.s + ss.dDur;
@@ -131,19 +139,37 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
 
       {fx.map((f) => {
         const cat = resolveCat(categories, f.category, f.subcategory);
+        const key = `fx-${f.id}-${f.occKey}`;
+        const dr = drag && drag.id === key ? drag : null;
+        const canDrag = !!onMoveFixed && !f.cancelled;
+        const sMin = f.startMin;
+        const eMin = f.endMin;
         return (
-          <button
-            key={`fx-${f.id}-${f.occKey}`}
+          <div
+            key={key}
+            role="button"
+            tabIndex={0}
+            onPointerDown={(ev) => canDrag && begin(ev, f, sMin, eMin, 'move', 'fixed')}
+            onPointerMove={track}
+            onPointerUp={(ev) => finish(ev, f)}
+            onPointerCancel={() => {
+              session.current = null;
+              setDrag(null);
+            }}
             onClick={(ev) => {
               ev.stopPropagation();
-              onFixed?.(f);
+              if (!justDragged.current) onFixed?.(f);
             }}
-            className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight ${
-              cat ? cat.fixed : 'border-line'
-            } ${f.cancelled ? 'opacity-45' : ''}`}
+            onKeyDown={(ev) => ev.key === 'Enter' && onFixed?.(f)}
+            className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight select-none touch-none ${
+              canDrag ? 'cursor-grab' : 'cursor-pointer'
+            } ${cat ? cat.fixed : 'border-line'} ${f.cancelled ? 'opacity-45' : ''} ${
+              dr ? 'z-30 shadow-xl shadow-black/50 !cursor-grabbing ring-2 ring-red-500/70' : 'transition-shadow duration-150 hover:shadow-lg hover:shadow-black/30'
+            }`}
             style={{
-              top: (f.startMin / 60) * HOUR_H + 1,
-              height: Math.max(((f.endMin - f.startMin) / 60) * HOUR_H - 2, 20),
+              position: 'absolute',
+              top: ((sMin + (dr?.dMin || 0)) / 60) * HOUR_H + 1,
+              height: Math.max((((eMin - sMin) + (dr?.dDur || 0)) / 60) * HOUR_H - 2, 20),
               backgroundImage:
                 'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.06) 0 6px, transparent 6px 12px)',
             }}
@@ -153,9 +179,19 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
               {f.title}
             </span>
             <span className="text-muted">
-              {f.cancelled ? 'Cancelado' : `${minToHHMM(f.startMin)}–${minToHHMM(f.endMin)}`}
+              {f.cancelled ? 'Cancelado' : dr ? `${minToHHMM(sMin + dr.dMin)}–${minToHHMM(eMin + dr.dMin + dr.dDur)}` : `${minToHHMM(sMin)}–${minToHHMM(eMin)}`}
             </span>
-          </button>
+            {canDrag && (
+              <span
+                onPointerDown={(ev) => begin(ev, f, sMin, eMin, 'resize', 'fixed')}
+                onPointerMove={track}
+                onPointerUp={(ev) => finish(ev, f)}
+                className="cursor-ns-resize"
+                style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 8 }}
+                aria-label="Cambiar duración"
+              />
+            )}
+          </div>
         );
       })}
 
@@ -246,7 +282,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
   );
 }
 
-export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay, onMove }) {
+export default function CalendarView({ tasks, fixed = [], events = [], mode, anchor, now, onSlot, onTask, onFixed, onPickDay, onMove, onMoveFixed }) {
   const days =
     mode === 'week'
       ? Array.from({ length: 7 }, (_, i) => addDays(startOfWeek(anchor), i))
@@ -311,6 +347,7 @@ export default function CalendarView({ tasks, fixed = [], events = [], mode, anc
                 onTask={onTask}
                 onFixed={onFixed}
                 onMove={onMove}
+                onMoveFixed={onMoveFixed}
               />
             ))}
           </div>

@@ -10,7 +10,7 @@ import { seedData } from '../lib/seed.js';
 
 const Ctx = createContext(null);
 
-const SECTION_LISTS = ['transactions', 'englishSessions', 'englishTasks', 'books'];
+const SECTION_LISTS = ['transactions', 'budgetRecurring', 'englishSessions', 'englishTasks', 'books'];
 
 const newTask = (title) => ({
   id: uid(),
@@ -443,6 +443,32 @@ function reducer(s, a) {
     case 'LIST_DELETE':
       return SECTION_LISTS.includes(a.list) ? { ...s, [a.list]: s[a.list].filter((x) => x.id !== a.id) } : s;
 
+    // Movimientos mensuales: crea los que tocan (una sola vez por mes, aunque luego se borren)
+    case 'RECURRING_SYNC': {
+      const today = a.today; // 'YYYY-MM-DD'
+      const curM = today.slice(0, 7);
+      const added = [];
+      const recs = s.budgetRecurring.map((r) => {
+        const gen = new Set(r.generated || []);
+        let [y, m] = r.from.split('-').map(Number);
+        let changed = false;
+        while (`${y}-${String(m).padStart(2, '0')}` <= curM) {
+          const key = `${y}-${String(m).padStart(2, '0')}`;
+          const dim = new Date(y, m, 0).getDate();
+          const date = `${key}-${String(Math.min(r.day, dim)).padStart(2, '0')}`;
+          if (!gen.has(key) && date <= today) {
+            added.push({ id: uid(), type: r.type, amount: r.amount, category: r.category, note: r.note, date, recurringId: r.id });
+            gen.add(key);
+            changed = true;
+          }
+          m += 1;
+          if (m > 12) { m = 1; y += 1; }
+        }
+        return changed ? { ...r, generated: [...gen] } : r;
+      });
+      return added.length ? { ...s, transactions: [...added, ...s.transactions], budgetRecurring: recs } : s;
+    }
+
     case 'TOPIC_ADD':
       return { ...s, topics: [...s.topics, ...a.topics] };
     case 'TOPIC_SAVE':
@@ -481,7 +507,7 @@ function reducer(s, a) {
         : rest;
       const dc = s.habits.find(isDayCheck);
       const day = stampToDate(a.date);
-      const mark = dc && isDue(dc, day) && !isDone(s.habitLog, dc.id, a.date);
+      const mark = dc && !isDone(s.habitLog, dc.id, a.date);
       return {
         ...s,
         moodLog,
@@ -509,6 +535,13 @@ export function StoreProvider({ children }) {
   useEffect(() => {
     saveState(state);
   }, [state]);
+
+  // Movimientos mensuales de Budget: al abrir y cada vez que cambia la lista de recurrentes
+  const recurringKey = state.budgetRecurring.map((r) => r.id).join(',');
+  useEffect(() => {
+    if (state.budgetRecurring.length) dispatch({ type: 'RECURRING_SYNC', today: localDateStamp() });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [recurringKey]);
 
   // Varias ventanas (versión PC: ventana principal + widgets) comparten los datos:
   // cuando otra ventana guarda, esta recarga el estado.
@@ -564,6 +597,7 @@ export function StoreProvider({ children }) {
       deleteNote: (id) => dispatch({ type: 'NOTE_DELETE', id }),
       clearNotes: () => dispatch({ type: 'NOTES_CLEAR' }),
       saveItem: (list, item) => dispatch({ type: 'LIST_SAVE', list, item: { id: uid(), ...item } }),
+      syncRecurring: () => dispatch({ type: 'RECURRING_SYNC', today: localDateStamp() }),
       deleteItem: (list, id) => dispatch({ type: 'LIST_DELETE', list, id }),
       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
@@ -603,7 +637,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
