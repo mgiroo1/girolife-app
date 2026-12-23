@@ -91,3 +91,65 @@ export function progressSeries(sessions, name) {
 
 // Hábito de deporte/gym (p. ej. «Gym», «Ir al gym», «Gym/sport», «Deporte»)
 export const isGymHabit = (h) => /gym|sport|deporte/i.test(h.name || '');
+
+// ---------- Resumen (v0.14) ----------
+const ROUTINE_PALETTE = ['#a78bfa', '#f472b6', '#facc15', '#2dd4bf', '#fb7185', '#38bdf8'];
+// Empuje naranja, Tirón azul, Pierna verde; el resto, colores distintos y estables por orden alfabético
+export function routineColor(name, allNames = []) {
+  const n = exKey(name);
+  if (/empuj|push/.test(n)) return '#f97316';
+  if (/tir[oó]n|pull/.test(n)) return '#3b82f6';
+  if (/pierna|leg/.test(n)) return '#22c55e';
+  const others = [...new Set(allNames.filter((x) => !/empuj|push|tir[oó]n|pull|pierna|leg/.test(exKey(x))))].sort((a, b) =>
+    a.localeCompare(b, 'es'),
+  );
+  const i = Math.max(0, others.findIndex((x) => exKey(x) === n));
+  return ROUTINE_PALETTE[i % ROUTINE_PALETTE.length];
+}
+
+export const sessionSets = (s) => s.exercises.reduce((n, e) => n + e.sets.length, 0);
+
+// Lunes de la semana de un 'YYYY-MM-DD', como 'YYYY-MM-DD'
+function weekKey(stamp) {
+  const d = new Date(`${stamp}T12:00:00`);
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7));
+  const p = (x) => String(x).padStart(2, '0');
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
+}
+
+// Semanas seguidas con al menos un entreno, hasta la actual (o la anterior si esta aún está vacía)
+export function weekStreak(sessions, todayStamp) {
+  const weeks = new Set(sessions.map((s) => weekKey(s.date)));
+  let k = weekKey(todayStamp);
+  if (!weeks.has(k)) {
+    const d = new Date(`${k}T12:00:00`);
+    d.setDate(d.getDate() - 7);
+    k = weekKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  }
+  let n = 0;
+  while (weeks.has(k)) {
+    n += 1;
+    const d = new Date(`${k}T12:00:00`);
+    d.setDate(d.getDate() - 7);
+    k = weekKey(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`);
+  }
+  return n;
+}
+
+// Evolución de una rutina: por sesión, peso máximo (kg) o repeticiones totales
+export function routineSeries(sessions, routineName, metric) {
+  const k = exKey(routineName);
+  return sessions
+    .filter((s) => exKey(s.routineName) === k)
+    .sort((a, b) => a.date.localeCompare(b.date))
+    .map((s) => {
+      const sets = s.exercises.flatMap((e) => cleanSets(e.sets));
+      const value =
+        metric === 'kg'
+          ? Math.max(0, ...sets.map((x) => x.kg ?? 0))
+          : sets.reduce((n, x) => n + (x.reps ?? 0), 0);
+      return { date: s.date, value };
+    });
+}
+// ¿Hay algún peso > 0 registrado en la rutina?
+export const routineHasWeight = (sessions, routineName) => routineSeries(sessions, routineName, 'kg').some((p) => p.value > 0);

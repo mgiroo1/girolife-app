@@ -2,12 +2,14 @@ import { useMemo, useState } from 'react';
 import { Dumbbell, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { uid } from '../services/storage.js';
-import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, sessionFromActive } from '../lib/gym.js';
-import { Card, ConfirmButton, Segmented, inputCls } from '../components/ui.jsx';
+import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, routineColor, sessionFromActive } from '../lib/gym.js';
+import { Card, ConfirmButton, Modal, Segmented, inputCls } from '../components/ui.jsx';
 import SetsEditor from '../components/SetsEditor.jsx';
 import RoutineEditor from '../components/RoutineEditor.jsx';
 import SessionEditor from '../components/SessionEditor.jsx';
 import ProgressChart from '../components/ProgressChart.jsx';
+import GymSummary from '../components/GymSummary.jsx';
+
 
 const fmtDate = (stamp) =>
   new Date(`${stamp}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short', year: 'numeric' });
@@ -98,8 +100,11 @@ function Routines() {
       {gymRoutines.map((r) => (
         <Card key={r.id} className="space-y-3 flex flex-col">
           <div className="flex items-start gap-2">
-            <div className="flex-1 min-w-0">
-              <p className="font-semibold">{r.name}</p>
+            <div className="flex-1 min-w-0 min-h-[8.5rem]">
+              <p className="font-semibold flex items-center gap-2">
+                <span className="h-2.5 w-2.5 rounded-full shrink-0" style={{ background: routineColor(r.name, gymRoutines.map((x) => x.name)) }} />
+                {r.name}
+              </p>
               <p className="text-xs text-muted">{r.exercises.length} ejercicios</p>
               <ul className="mt-1.5 text-xs text-muted space-y-0.5">
                 {r.exercises.slice(0, 5).map((e) => (
@@ -116,7 +121,7 @@ function Routines() {
           </div>
           <button
             onClick={() => actions.startWorkout(r.id)}
-            className="w-full mt-auto rounded-xl bg-red-600 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
+            className="w-full mt-auto rounded-xl bg-orange-500 text-white font-medium py-2.5 inline-flex items-center justify-center gap-1.5"
           >
             <Play size={16} /> Empezar rutina
           </button>
@@ -235,29 +240,70 @@ function Progress() {
   );
 }
 
+// Elegir rutina para empezar un entreno
+function StartPicker({ onClose }) {
+  const { gymRoutines, actions } = useStore();
+  const names = gymRoutines.map((r) => r.name);
+  return (
+    <Modal open onClose={onClose} title="Empezar entreno">
+      {!gymRoutines.length && <p className="text-sm text-muted text-center py-4">Primero crea una rutina en la pestaña Rutinas.</p>}
+      <div className="space-y-2">
+        {gymRoutines.map((r) => (
+          <button
+            key={r.id}
+            onClick={() => {
+              actions.startWorkout(r.id);
+              onClose();
+            }}
+            className="w-full text-left flex items-center gap-3 rounded-xl border border-line bg-raised p-3 hover:border-muted"
+          >
+            <span className="h-3 w-3 rounded-full" style={{ background: routineColor(r.name, names) }} />
+            <span className="flex-1 min-w-0">
+              <span className="block font-medium truncate">{r.name}</span>
+              <span className="block text-xs text-muted">{r.exercises.length} ejercicios</span>
+            </span>
+            <Play size={15} className="text-muted" />
+          </button>
+        ))}
+      </div>
+    </Modal>
+  );
+}
+
 export default function GymPage() {
   const { gymActive } = useStore();
-  const [view, setView] = useState('routines');
+  const [view, setView] = useState('summary');
+  const [picker, setPicker] = useState(false);
   if (gymActive) return <WorkoutView />;
   return (
     <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
-      <div className="flex items-center justify-between gap-2">
+      <div className="flex flex-wrap items-center justify-between gap-2">
         <h1 className="text-xl font-semibold flex items-center gap-2">
-          <Dumbbell size={20} className="text-red-500" /> Gym
+          <Dumbbell size={20} className="text-orange-500" /> Gym
         </h1>
         <Segmented
-          value={view}
+          value={view === 'history' ? 'summary' : view}
           onChange={setView}
           options={[
+            { v: 'summary', l: 'Resumen' },
             { v: 'routines', l: 'Rutinas' },
-            { v: 'history', l: 'Historial' },
             { v: 'progress', l: 'Progreso' },
           ]}
         />
+        <button onClick={() => setPicker(true)} className="rounded-xl bg-orange-500 text-white font-medium px-3.5 py-2 text-sm inline-flex items-center gap-1.5">
+          <Plus size={15} /> Empezar entreno
+        </button>
       </div>
+      {view === 'summary' && <GymSummary onAll={() => setView('history')} />}
+      {view === 'history' && (
+        <div className="space-y-3">
+          <button onClick={() => setView('summary')} className="text-sm text-orange-500">← Volver al resumen</button>
+          <History />
+        </div>
+      )}
       {view === 'routines' && <Routines />}
-      {view === 'history' && <History />}
       {view === 'progress' && <Progress />}
+      {picker && <StartPicker onClose={() => setPicker(false)} />}
     </div>
   );
 }

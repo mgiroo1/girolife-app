@@ -3,9 +3,10 @@ import { ChevronLeft, ChevronRight, Plus, Settings2, Trash2 } from 'lucide-react
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { Card, ConfirmButton, Modal, inputCls } from '../components/ui.jsx';
-import MoodCard from '../components/MoodCard.jsx';
+import LifeWheel from '../components/LifeWheel.jsx';
+import MoodChart, { ENERGY, MOOD, avg, fmt1, moodSeries } from '../components/MoodChart.jsx';
 import { REVIEW_EVERY_DAYS, daysSince, deltas, polygonPoints, radarPoint } from '../lib/balance.js';
-import { localDateStamp } from '../lib/dates.js';
+import { addDays, fmtMonthName, fmtMonthYear, localDateStamp, startOfWeek } from '../lib/dates.js';
 
 const SIZE = 340;
 const C = SIZE / 2;
@@ -172,139 +173,98 @@ function AreasModal({ open, onClose, areas }) {
   );
 }
 
+const PERIODS = [{ v: 'week', l: 'Semana' }, { v: 'month', l: 'Mes' }, { v: 'year', l: 'Año' }];
+
+// Ventana [desde, hasta] (YYYY-MM-DD) del periodo desplazado `off` unidades respecto a hoy
+function windowOf(mode, off, now) {
+  if (mode === 'week') {
+    const s = addDays(startOfWeek(now), off * 7);
+    return { from: localDateStamp(s), to: localDateStamp(addDays(s, 6)), anchor: s, label: `${s.getDate()} – ${addDays(s, 6).getDate()} de ${fmtMonthName(addDays(s, 6)).toLowerCase()} de ${addDays(s, 6).getFullYear()}` };
+  }
+  if (mode === 'month') {
+    const d = new Date(now.getFullYear(), now.getMonth() + off, 1);
+    return { from: localDateStamp(d), to: localDateStamp(new Date(d.getFullYear(), d.getMonth() + 1, 0)), anchor: d, label: fmtMonthYear(d) };
+  }
+  const y = now.getFullYear() + off;
+  return { from: `${y}-01-01`, to: `${y}-12-31`, anchor: new Date(y, 0, 1), label: String(y) };
+}
+
 export default function BalancePage() {
-  const { balanceAreas: areas, balanceLog: reviews, actions } = useStore();
+  const { balanceAreas: areas, balanceLog: reviews, moodLog, actions } = useStore();
   const now = useNow(60000);
-  const [idx, setIdx] = useState(null); // evaluación mostrada (null = la más reciente)
+  const [mode, setMode] = useState('month');
+  const [off, setOff] = useState(0);
   const [reviewOpen, setReviewOpen] = useState(false);
   const [areasOpen, setAreasOpen] = useState(false);
 
-  const i = reviews.length ? Math.min(idx ?? reviews.length - 1, reviews.length - 1) : -1;
-  const current = i >= 0 ? reviews[i] : null;
-  const previous = i > 0 ? reviews[i - 1] : null;
-  const rows = useMemo(() => deltas(areas, current, previous), [areas, current, previous]);
+  const win = windowOf(mode, off, now);
+  // Evaluación del periodo = la última dentro de la ventana; si no hay, la última anterior a ella
+  const inWin = reviews.filter((r) => r.date >= win.from && r.date <= win.to);
+  const current = inWin.length ? inWin[inWin.length - 1] : [...reviews].reverse().find((r) => r.date < win.from) || null;
+  const ci = current ? reviews.indexOf(current) : -1;
+  const previous = ci > 0 ? reviews[ci - 1] : null;
   const since = reviews.length ? daysSince(reviews[reviews.length - 1].date, now) : null;
-  const due = since != null && since >= REVIEW_EVERY_DAYS;
   const enough = areas.length >= 3;
 
+  const series = useMemo(() => moodSeries(moodLog, mode, win.anchor), [moodLog, mode, off, now.getDate()]);
+  const m = avg(series.map((p) => p.mood).filter((v) => v != null));
+  const e = avg(series.map((p) => p.energy).filter((v) => v != null));
+
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-5 xl:space-y-0 xl:grid xl:grid-cols-2 xl:gap-5 xl:items-start">
-      <div className="flex items-center justify-between gap-2 xl:col-span-2">
-        <h1 className="text-xl font-semibold">Balance</h1>
-        <button
-          onClick={() => setAreasOpen(true)}
-          className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted hover:text-ink"
-        >
-          <Settings2 size={15} /> Áreas
+    <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
+      <div className="flex items-start gap-4 flex-wrap">
+        <div>
+          <h1 className="text-2xl font-semibold leading-tight">Balance</h1>
+          <p className="text-xs text-muted">{win.label}</p>
+        </div>
+        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5 mt-0.5">
+          {PERIODS.map((p) => (
+            <button key={p.v} onClick={() => { setMode(p.v); setOff(0); }} className={`px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${mode === p.v ? 'bg-red-600 text-white shadow shadow-red-600/30' : 'text-muted hover:text-ink'}`}>{p.l}</button>
+          ))}
+        </div>
+        <div className="inline-flex items-center mt-0.5">
+          <button onClick={() => setOff(off - 1)} aria-label="Periodo anterior" className="p-1.5 rounded-lg hover:bg-raised"><ChevronLeft size={16} /></button>
+          <button onClick={() => setOff(off + 1)} disabled={off >= 0} aria-label="Periodo siguiente" className="p-1.5 rounded-lg hover:bg-raised disabled:opacity-30"><ChevronRight size={16} /></button>
+        </div>
+        <span className="flex-1" />
+        <button onClick={() => setAreasOpen(true)} aria-label="Gestionar áreas" title="Gestionar áreas" className="p-2 rounded-xl border border-line text-muted hover:text-ink mt-0.5"><Settings2 size={16} /></button>
+        <button onClick={() => setReviewOpen(true)} disabled={!areas.length} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25 disabled:opacity-40">
+          <Plus size={15} /> Nueva evaluación
         </button>
       </div>
 
-      <Card className="space-y-4 xl:row-span-2">
-        {enough ? <Radar areas={areas} current={current} previous={previous} /> : (
-          <p className="text-sm text-muted py-10 text-center">Añade al menos 3 áreas para ver la telaraña.</p>
-        )}
-
-        {current ? (
-          <>
-            <div className="flex items-center justify-between">
-              <button
-                onClick={() => setIdx(i - 1)}
-                disabled={i <= 0}
-                aria-label="Evaluación anterior"
-                className="p-2 rounded-lg hover:bg-raised disabled:opacity-30"
-              >
-                <ChevronLeft size={18} />
-              </button>
-              <div className="text-center">
-                <p className="text-sm font-semibold">{fmtDate(current.date)}</p>
-                <p className="text-[11px] text-muted">
-                  {i + 1} de {reviews.length}
-                </p>
-              </div>
-              <button
-                onClick={() => setIdx(i + 1)}
-                disabled={i >= reviews.length - 1}
-                aria-label="Evaluación siguiente"
-                className="p-2 rounded-lg hover:bg-raised disabled:opacity-30"
-              >
-                <ChevronRight size={18} />
-              </button>
-            </div>
-            <div className="flex items-center justify-center gap-4 text-[11px] text-muted">
-              <span className="inline-flex items-center gap-1.5">
-                <span className="w-3 h-3 rounded-sm bg-red-500/60 border border-red-500" /> {fmtDate(current.date)}
-              </span>
-              {previous && (
-                <span className="inline-flex items-center gap-1.5">
-                  <span className="w-3 h-3 rounded-sm bg-slate-400/30 border border-slate-400/70" /> {fmtDate(previous.date)}
-                </span>
-              )}
-            </div>
-            {current.note && <p className="text-sm italic text-muted text-center">«{current.note}»</p>}
-          </>
+      <Card className="!p-5">
+        <h2 className="font-semibold mb-1">Rueda de la vida</h2>
+        {enough ? (
+          current ? <LifeWheel areas={areas} current={current} previous={previous} reviews={reviews} /> : <p className="text-sm text-muted py-14 text-center">Todavía no hay evaluaciones. Haz la primera con «Nueva evaluación».</p>
         ) : (
-          <p className="text-sm text-muted text-center">Todavía no hay evaluaciones. Haz la primera y repítela una vez al mes.</p>
+          <p className="text-sm text-muted py-14 text-center">Añade al menos 3 áreas (engranaje de arriba) para ver la rueda.</p>
         )}
-
-        {due && (
-          <p className="text-sm text-amber-500 text-center">Han pasado {since} días desde la última. Toca evaluarte.</p>
+        {since != null && since >= REVIEW_EVERY_DAYS && <p className="text-sm text-amber-500 text-center mt-2">Han pasado {since} días desde la última evaluación.</p>}
+        {current && (
+          <div className="mt-2 flex justify-end">
+            <ConfirmButton onConfirm={() => actions.deleteBalanceReview(current.id)} icon={<Trash2 size={14} />} confirmLabel="¿Borrar esta evaluación?" className="!text-xs">Borrar evaluación</ConfirmButton>
+          </div>
         )}
-
-        <button
-          onClick={() => setReviewOpen(true)}
-          disabled={!areas.length}
-          className="w-full rounded-xl bg-red-600 text-white font-medium py-3 disabled:opacity-40"
-        >
-          Nueva evaluación
-        </button>
       </Card>
 
-      {current && (
-        <Card>
-          <h2 className="text-sm font-semibold mb-3">
-            {previous ? 'Cambios respecto a la evaluación anterior' : 'Puntuaciones'}
-          </h2>
-          <ul className="space-y-2">
-            {rows.map((r) => (
-              <li key={r.id} className="flex items-center justify-between gap-2 text-sm">
-                <span className="truncate">{r.name || 'Área'}</span>
-                <span className="shrink-0 tabular-nums">
-                  <span className="font-semibold">{r.value ?? '—'}</span>
-                  {previous && r.delta != null && r.delta !== 0 && (
-                    <span className={`ml-2 ${r.delta > 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                      {r.delta > 0 ? '▲ +' : '▼ −'}
-                      {Math.abs(r.delta)}
-                    </span>
-                  )}
-                  {previous && r.delta === 0 && <span className="ml-2 text-muted">=</span>}
-                </span>
-              </li>
-            ))}
-          </ul>
-          <div className="mt-4 flex justify-end">
-            <ConfirmButton
-              onConfirm={() => {
-                actions.deleteBalanceReview(current.id);
-                setIdx(null);
-              }}
-              icon={<Trash2 size={15} />}
-              confirmLabel="¿Borrar esta evaluación?"
-            >
-              Borrar evaluación
-            </ConfirmButton>
+      <Card className="!p-5">
+        <div className="flex items-start justify-between gap-3 flex-wrap mb-2">
+          <div>
+            <h2 className="font-semibold">Ánimo y energía</h2>
+            <p className="text-xs text-muted">{win.label}</p>
           </div>
-        </Card>
-      )}
+          <div className="flex gap-2 text-xs">
+            <span className="rounded-full px-3 py-1" style={{ background: 'rgba(249,115,22,.14)', color: MOOD }}>Ánimo medio: {fmt1(m)}</span>
+            <span className="rounded-full px-3 py-1" style={{ background: 'rgba(45,212,191,.14)', color: ENERGY }}>Energía media: {fmt1(e)}</span>
+          </div>
+        </div>
+        {series.some((p) => p.mood != null || p.energy != null) ? <MoodChart series={series} mode={mode} /> : (
+          <p className="text-sm text-muted py-12 text-center">Sin datos en este periodo. Se rellenan en el «Cierre del día».</p>
+        )}
+      </Card>
 
-      <MoodCard />
-
-      <ReviewModal
-        open={reviewOpen}
-        onClose={() => setReviewOpen(false)}
-        areas={areas}
-        last={reviews[reviews.length - 1]}
-        onSaved={() => setIdx(null)}
-      />
+      <ReviewModal open={reviewOpen} onClose={() => setReviewOpen(false)} areas={areas} last={reviews[reviews.length - 1]} onSaved={() => { setOff(0); }} />
       <AreasModal open={areasOpen} onClose={() => setAreasOpen(false)} areas={areas} />
     </div>
   );
