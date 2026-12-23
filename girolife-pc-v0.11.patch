@@ -1,0 +1,774 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index d81c1f0..f76bfbb 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.10.0",
++  "version": "0.11.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/desktop/DesktopApp.jsx b/src/desktop/DesktopApp.jsx
+index 3ead4b1..1be9ac8 100644
+--- a/src/desktop/DesktopApp.jsx
++++ b/src/desktop/DesktopApp.jsx
+@@ -10,6 +10,9 @@ import {
+   Repeat,
+   Settings,
+   StickyNote,
++  BookOpen,
++  Languages,
++  Wallet,
+ } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import TasksPage from '../pages/TasksPage.jsx';
+@@ -17,6 +20,9 @@ import UniPage from '../pages/UniPage.jsx';
+ import HabitsPage from '../pages/HabitsPage.jsx';
+ import BalancePage from '../pages/BalancePage.jsx';
+ import GymPage from '../pages/GymPage.jsx';
++import BudgetPage from '../pages/BudgetPage.jsx';
++import EnglishPage from '../pages/EnglishPage.jsx';
++import ReadingPage from '../pages/ReadingPage.jsx';
+ import NotesPage from '../pages/NotesPage.jsx';
+ import SettingsPage from '../pages/SettingsPage.jsx';
+ import TaskEditor from '../components/TaskEditor.jsx';
+@@ -34,6 +40,9 @@ const ITEMS = [
+   { id: 'habits', label: 'Hábitos', icon: Repeat },
+   { id: 'balance', label: 'Balance', icon: Compass },
+   { id: 'gym', label: 'Gym', icon: Dumbbell },
++  { id: 'budget', label: 'Budget', icon: Wallet },
++  { id: 'english', label: 'English', icon: Languages },
++  { id: 'reading', label: 'Lectura', icon: BookOpen },
+   { id: 'notes', label: 'Notas', icon: StickyNote },
+ ];
+ const IDS = [...ITEMS.map((i) => i.id), 'settings'];
+@@ -62,6 +71,9 @@ export default function DesktopApp({ initialTab }) {
+   else if (tab === 'habits') page = <HabitsPage />;
+   else if (tab === 'balance') page = <BalancePage />;
+   else if (tab === 'gym') page = <GymPage />;
++  else if (tab === 'budget') page = <BudgetPage />;
++  else if (tab === 'english') page = <EnglishPage />;
++  else if (tab === 'reading') page = <ReadingPage />;
+   else if (tab === 'notes') page = <NotesPage />;
+   else
+     page = (
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+index 27bd106..4bd1a7c 100644
+--- a/src/desktop/HomePage.jsx
++++ b/src/desktop/HomePage.jsx
+@@ -1,5 +1,5 @@
+ import { useMemo } from 'react';
+-import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
++import { BookOpen, ChevronRight, Compass, Languages, Wallet, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
+@@ -12,6 +12,7 @@ import { AgendaList, HabitChecks } from './Parts.jsx';
+ import { MonthChart } from '../pages/HabitsPage.jsx';
+ import { Radar } from '../pages/BalancePage.jsx';
+ import { todayItems } from './today.js';
++import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur } from '../lib/sections.js';
+ 
+ // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
+ function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
+@@ -93,6 +94,14 @@ export default function HomePage({ go, onEditTask }) {
+     { l: 'Año', v: yearPct },
+   ];
+ 
++  // Widgets de las secciones nuevas
++  const bud = budgetSummary(s.transactions, now);
++  const budLimit = Number(s.settings.budgetLimit) || 0;
++  const enGoal = Number(s.settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
++  const enWeek = englishWeek(s.englishSessions, now, enGoal);
++  const enStreak = englishStreak(s.englishSessions, now);
++  const reading = s.books.filter((b) => b.status === 'reading');
++
+   const hour = now.getHours();
+   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
+ 
+@@ -233,6 +242,44 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
+         </Tile>
++        <Tile title="Budget" icon={Wallet} onOpen={() => go('budget')}>
++          <Big sub="este mes">{eur(bud.balance)}</Big>
++          <p className="mt-1 text-sm text-muted tabular-nums">
++            <span className="text-emerald-500">+{eur(bud.income)}</span> · −{eur(bud.expense)}
++          </p>
++          {budLimit > 0 && (
++            <div className="mt-3">
++              <div className="h-1.5 rounded-full bg-raised overflow-hidden">
++                <div className={`h-full rounded-full transition-[width] duration-700 ${bud.expense > budLimit ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(bud.expense / budLimit, 1) * 100}%` }} />
++              </div>
++              <p className="mt-1 text-xs text-muted">{eur(bud.expense)} de {eur(budLimit)}</p>
++            </div>
++          )}
++        </Tile>
++        <Tile title="English" icon={Languages} onOpen={() => go('english')}>
++          <Big sub={`/ ${enGoal} min`}>{enWeek.minutes}</Big>
++          <div className="mt-3 h-1.5 rounded-full bg-raised overflow-hidden">
++            <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${enWeek.pct * 100}%` }} />
++          </div>
++          <p className="mt-2 text-xs text-muted">{enStreak ? `🔥 racha de ${enStreak} ${enStreak === 1 ? 'día' : 'días'}` : 'Sin racha todavía'}</p>
++        </Tile>
++        <Tile title="Lectura" icon={BookOpen} onOpen={() => go('reading')}>
++          {reading.length ? (
++            <ul className="space-y-2">
++              {reading.slice(0, 2).map((b) => (
++                <li key={b.id}>
++                  <p className="text-sm truncate">{b.title}</p>
++                  <div className="mt-1 h-1.5 rounded-full bg-raised overflow-hidden">
++                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} />
++                  </div>
++                  <p className="text-xs text-muted mt-0.5 tabular-nums">{Math.round(bookPct(b) * 100)}%</p>
++                </li>
++              ))}
++            </ul>
++          ) : (
++            <p className="text-sm text-muted">Ningún libro en curso.</p>
++          )}
++        </Tile>
+       </div>
+     </div>
+   );
+diff --git a/src/lib/sections.js b/src/lib/sections.js
+new file mode 100644
+index 0000000..eca121e
+--- /dev/null
++++ b/src/lib/sections.js
+@@ -0,0 +1,93 @@
++// Lógica pura de Budget, English y Lectura
++import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
++
++// ---------- Budget ----------
++export const EXPENSE_CATS = [
++  { id: 'comida', label: 'Comida', emoji: '🍽️' },
++  { id: 'transporte', label: 'Transporte', emoji: '🚌' },
++  { id: 'ocio', label: 'Ocio', emoji: '🎬' },
++  { id: 'casa', label: 'Casa', emoji: '🏠' },
++  { id: 'compras', label: 'Compras', emoji: '🛍️' },
++  { id: 'salud', label: 'Salud', emoji: '💊' },
++  { id: 'estudios', label: 'Estudios', emoji: '📚' },
++  { id: 'otros', label: 'Otros', emoji: '📦' },
++];
++export const INCOME_CATS = [
++  { id: 'sueldo', label: 'Sueldo / beca', emoji: '💼' },
++  { id: 'regalo', label: 'Regalo', emoji: '🎁' },
++  { id: 'extra', label: 'Extra', emoji: '✨' },
++  { id: 'otros', label: 'Otros', emoji: '📦' },
++];
++export const catOf = (type, id) => (type === 'income' ? INCOME_CATS : EXPENSE_CATS).find((c) => c.id === id) || { id, label: id || 'Otros', emoji: '📦' };
++
++export const eur = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
++export const monthKey = (d) => localDateStamp(d).slice(0, 7);
++
++export function budgetSummary(transactions, month) {
++  const key = monthKey(month);
++  const list = transactions.filter((t) => t.date.startsWith(key)).sort((a, b) => (a.date < b.date ? 1 : -1));
++  const income = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
++  const expense = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
++  const byCat = {};
++  for (const t of list) if (t.type === 'expense') byCat[t.category] = (byCat[t.category] || 0) + t.amount;
++  const cats = Object.entries(byCat).map(([id, v]) => ({ ...catOf('expense', id), value: v })).sort((a, b) => b.value - a.value);
++  const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
++  const daily = Array(dim).fill(0);
++  for (const t of list) if (t.type === 'expense') daily[Number(t.date.slice(8, 10)) - 1] += t.amount;
++  return { list, income, expense, balance: income - expense, cats, daily };
++}
++
++// ---------- English ----------
++export const ENGLISH_KINDS = [
++  { id: 'vocab', label: 'Vocabulario', emoji: '🔤' },
++  { id: 'grammar', label: 'Gramática', emoji: '📐' },
++  { id: 'listening', label: 'Listening', emoji: '🎧' },
++  { id: 'speaking', label: 'Speaking', emoji: '🗣️' },
++  { id: 'reading', label: 'Reading', emoji: '📖' },
++  { id: 'writing', label: 'Writing', emoji: '✍️' },
++];
++export const kindOf = (id) => ENGLISH_KINDS.find((k) => k.id === id) || ENGLISH_KINDS[0];
++export const DEFAULT_ENGLISH_GOAL = 150; // minutos por semana
++
++export function englishWeek(sessions, now, goal = DEFAULT_ENGLISH_GOAL) {
++  const from = localDateStamp(startOfWeek(now));
++  const to = localDateStamp(addDays(startOfWeek(now), 6));
++  const week = sessions.filter((s) => s.date >= from && s.date <= to);
++  const minutes = week.reduce((a, s) => a + (Number(s.minutes) || 0), 0);
++  const byDay = Array.from({ length: 7 }, (_, i) => {
++    const k = localDateStamp(addDays(startOfWeek(now), i));
++    return sessions.filter((s) => s.date === k).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
++  });
++  const byKind = {};
++  for (const s of week) byKind[s.kind] = (byKind[s.kind] || 0) + (Number(s.minutes) || 0);
++  return { minutes, goal, pct: goal ? Math.min(minutes / goal, 1) : 0, byDay, byKind };
++}
++
++// Racha de días seguidos con práctica (si hoy aún no has practicado, cuenta desde ayer)
++export function englishStreak(sessions, now) {
++  const days = new Set(sessions.filter((s) => Number(s.minutes) > 0).map((s) => s.date));
++  let d = startOfDay(now);
++  if (!days.has(localDateStamp(d))) d = addDays(d, -1);
++  let n = 0;
++  while (days.has(localDateStamp(d))) {
++    n += 1;
++    d = addDays(d, -1);
++  }
++  return n;
++}
++
++// ---------- Lectura ----------
++export const BOOK_STATUS = [
++  { id: 'reading', label: 'Leyendo' },
++  { id: 'want', label: 'Por leer' },
++  { id: 'done', label: 'Leídos' },
++];
++export const bookPct = (b) => (b.status === 'done' ? 1 : b.pages > 0 ? Math.min((b.page || 0) / b.pages, 1) : 0);
++
++export function readingStats(books, now) {
++  const year = String(now.getFullYear());
++  const done = books.filter((b) => b.status === 'done');
++  const doneYear = done.filter((b) => (b.finishedAt || '').startsWith(year));
++  const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
++  return { done: done.length, doneYear: doneYear.length, pagesRead, reading: books.filter((b) => b.status === 'reading').length };
++}
+diff --git a/src/pages/BudgetPage.jsx b/src/pages/BudgetPage.jsx
+new file mode 100644
+index 0000000..53acfba
+--- /dev/null
++++ b/src/pages/BudgetPage.jsx
+@@ -0,0 +1,185 @@
++import { useMemo, useState } from 'react';
++import { ChevronLeft, ChevronRight, Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { localDateStamp } from '../lib/dates.js';
++import { EXPENSE_CATS, INCOME_CATS, budgetSummary, catOf, eur } from '../lib/sections.js';
++import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
++
++function TxEditor({ onClose }) {
++  const { actions } = useStore();
++  const [type, setType] = useState('expense');
++  const [amount, setAmount] = useState('');
++  const [category, setCategory] = useState('comida');
++  const [note, setNote] = useState('');
++  const [date, setDate] = useState(localDateStamp());
++  const cats = type === 'income' ? INCOME_CATS : EXPENSE_CATS;
++  const val = Number(String(amount).replace(',', '.'));
++  const ok = Number.isFinite(val) && val > 0;
++  const save = () => {
++    if (!ok) return;
++    actions.saveItem('transactions', { type, amount: Math.round(val * 100) / 100, category, note: note.trim(), date });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title="Nuevo movimiento">
++      <div className="space-y-3">
++        <Segmented
++          value={type}
++          onChange={(v) => {
++            setType(v);
++            setCategory(v === 'income' ? 'sueldo' : 'comida');
++          }}
++          options={[{ v: 'expense', l: 'Gasto' }, { v: 'income', l: 'Ingreso' }]}
++        />
++        <Field label="Importe (€)">
++          <input autoFocus inputMode="decimal" value={amount} onChange={(e) => setAmount(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="0,00" className={`${inputCls} text-lg tabular-nums`} />
++        </Field>
++        <Field label="Categoría">
++          <div className="flex flex-wrap gap-1.5">
++            {cats.map((c) => (
++              <button
++                key={c.id}
++                type="button"
++                onClick={() => setCategory(c.id)}
++                className={`px-3 py-1.5 rounded-full text-sm border transition-all duration-200 ${category === c.id ? 'bg-red-600 border-red-600 text-white scale-105' : 'bg-raised border-line text-muted hover:text-ink'}`}
++              >
++                {c.emoji} {c.label}
++              </button>
++            ))}
++          </div>
++        </Field>
++        <Field label="Nota (opcional)">
++          <input value={note} onChange={(e) => setNote(e.target.value)} className={inputCls} />
++        </Field>
++        <Field label="Fecha">
++          <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
++        </Field>
++        <button disabled={!ok} onClick={save} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">
++          Guardar
++        </button>
++      </div>
++    </Modal>
++  );
++}
++
++function DailyBars({ daily }) {
++  const max = Math.max(...daily, 1);
++  const W = 300, H = 90, cw = W / daily.length;
++  return (
++    <svg viewBox={`0 0 ${W} ${H + 14}`} className="w-full" role="img" aria-label="Gasto diario">
++      {daily.map((v, i) => (
++        <rect key={i} x={i * cw + cw * 0.15} width={cw * 0.7} rx="2" fill="rgb(239 68 68)" fillOpacity={v ? 0.7 : 0.12}
++          style={{ y: H - (v / max) * H - (v ? 0 : -2), height: v ? (v / max) * H : 2, transition: 'y .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1)' }}>
++          <title>{`Día ${i + 1}: ${eur(v)}`}</title>
++        </rect>
++      ))}
++      {[1, 8, 15, 22, daily.length].map((d) => (
++        <text key={d} x={(d - 1) * cw + cw / 2} y={H + 11} textAnchor="middle" fontSize="8" fill="currentColor" opacity="0.5">{d}</text>
++      ))}
++    </svg>
++  );
++}
++
++export default function BudgetPage() {
++  const { transactions, settings, actions } = useStore();
++  const now = useNow(60000);
++  const [off, setOff] = useState(0);
++  const [adding, setAdding] = useState(false);
++  const month = new Date(now.getFullYear(), now.getMonth() + off, 1);
++  const sum = useMemo(() => budgetSummary(transactions, month), [transactions, off, now.getMonth()]);
++  const limit = Number(settings.budgetLimit) || 0;
++  const pct = limit ? Math.min(sum.expense / limit, 1) : 0;
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
++      <div className="flex items-center justify-between gap-2">
++        <h1 className="text-xl font-semibold">Budget</h1>
++        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm">
++          <Plus size={15} /> Movimiento
++        </button>
++      </div>
++
++      <div className="flex items-center justify-between">
++        <button onClick={() => setOff((v) => v - 1)} aria-label="Mes anterior" className="p-1.5 rounded-lg hover:bg-raised"><ChevronLeft size={18} /></button>
++        <span className="font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
++        <button onClick={() => setOff((v) => v + 1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg hover:bg-raised"><ChevronRight size={18} /></button>
++      </div>
++
++      <div className="grid grid-cols-3 gap-3">
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Ingresos</p><p className="text-lg font-semibold text-emerald-500 tabular-nums">{eur(sum.income)}</p></Card>
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Gastos</p><p className="text-lg font-semibold tabular-nums">{eur(sum.expense)}</p></Card>
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Balance</p><p className={`text-lg font-semibold tabular-nums ${sum.balance < 0 ? 'text-red-500' : ''}`}>{eur(sum.balance)}</p></Card>
++      </div>
++
++      <Card className="space-y-2">
++        <div className="flex items-center justify-between gap-2">
++          <h2 className="text-sm font-semibold">Límite mensual de gasto</h2>
++          <input
++            inputMode="decimal"
++            value={settings.budgetLimit ?? ''}
++            onChange={(e) => actions.setSettings({ budgetLimit: e.target.value.replace(',', '.') })}
++            placeholder="sin límite"
++            aria-label="Límite mensual"
++            className="w-28 rounded-lg bg-raised border border-line px-2 py-1 text-sm text-right tabular-nums"
++          />
++        </div>
++        {limit > 0 && (
++          <>
++            <div className="h-2 rounded-full bg-raised overflow-hidden">
++              <div className={`h-full rounded-full transition-[width] duration-700 ease-out ${sum.expense > limit ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${pct * 100}%` }} />
++            </div>
++            <p className="text-xs text-muted tabular-nums">
++              {sum.expense > limit ? `Te has pasado ${eur(sum.expense - limit)}` : `Te quedan ${eur(limit - sum.expense)} de ${eur(limit)}`}
++            </p>
++          </>
++        )}
++      </Card>
++
++      <div className="grid gap-3 md:grid-cols-2">
++        <Card>
++          <h2 className="text-sm font-semibold mb-2">Gasto por día</h2>
++          <DailyBars daily={sum.daily} />
++        </Card>
++        <Card>
++          <h2 className="text-sm font-semibold mb-2">Por categoría</h2>
++          {sum.cats.length === 0 ? <p className="text-sm text-muted">Sin gastos este mes.</p> : (
++            <ul className="space-y-2">
++              {sum.cats.map((c) => (
++                <li key={c.id}>
++                  <div className="flex justify-between text-sm"><span>{c.emoji} {c.label}</span><span className="tabular-nums text-muted">{eur(c.value)}</span></div>
++                  <div className="h-1.5 rounded-full bg-raised overflow-hidden mt-1">
++                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${(c.value / sum.cats[0].value) * 100}%` }} />
++                  </div>
++                </li>
++              ))}
++            </ul>
++          )}
++        </Card>
++      </div>
++
++      <Card>
++        <h2 className="text-sm font-semibold mb-2">Movimientos</h2>
++        {sum.list.length === 0 ? <p className="text-sm text-muted">Nada este mes. Añade el primero con «Movimiento».</p> : (
++          <ul className="divide-y divide-line">
++            {sum.list.map((t) => {
++              const c = catOf(t.type, t.category);
++              return (
++                <li key={t.id} className="flex items-center gap-3 py-2 fade-up">
++                  <span className="text-lg w-7 text-center">{c.emoji}</span>
++                  <div className="flex-1 min-w-0">
++                    <p className="text-sm truncate">{t.note || c.label}</p>
++                    <p className="text-xs text-muted">{c.label} · {new Date(`${t.date}T12:00:00`).toLocaleDateString('es-ES', { weekday: 'short', day: 'numeric', month: 'short' })}</p>
++                  </div>
++                  <span className={`text-sm font-medium tabular-nums ${t.type === 'income' ? 'text-emerald-500' : ''}`}>{t.type === 'income' ? '+' : '−'}{eur(t.amount)}</span>
++                  <ConfirmButton onConfirm={() => actions.deleteItem('transactions', t.id)} confirmLabel="¿Borrar?" className="p-1.5 rounded-lg text-muted hover:text-red-500" icon={<Trash2 size={14} />} />
++                </li>
++              );
++            })}
++          </ul>
++        )}
++      </Card>
++      {adding && <TxEditor onClose={() => setAdding(false)} />}
++    </div>
++  );
++}
+diff --git a/src/pages/EnglishPage.jsx b/src/pages/EnglishPage.jsx
+new file mode 100644
+index 0000000..e46a4f6
+--- /dev/null
++++ b/src/pages/EnglishPage.jsx
+@@ -0,0 +1,163 @@
++import { useMemo, useState } from 'react';
++import { CalendarPlus, Check, Flame, Plus, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { addDays, fmtDay, localDateStamp, startOfWeek } from '../lib/dates.js';
++import { DEFAULT_ENGLISH_GOAL, ENGLISH_KINDS, englishStreak, englishWeek, kindOf } from '../lib/sections.js';
++import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
++
++// Pasa una tarea de English al calendario como bloque (categoría Personal · English si existe)
++function ScheduleModal({ task, onClose }) {
++  const { categories, tasks, actions } = useStore();
++  const [day, setDay] = useState(localDateStamp());
++  const [time, setTime] = useState('18:00');
++  const [dur, setDur] = useState(30);
++  const personal = categories.find((c) => c.id === 'personal') || categories[0];
++  const sub = personal?.subs?.find((s) => s.label.toLowerCase() === 'english');
++  const save = () => {
++    const id = `en${Date.now().toString(36)}`;
++    const start = new Date(`${day}T${time}:00`).toISOString();
++    actions.createTask({ id, title: task.title, category: personal?.id || null, subcategory: sub?.id || null, start, duration: Number(dur) || 30 });
++    actions.saveItem('englishTasks', { ...task, taskId: id });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title="Añadir al calendario">
++      <div className="space-y-3">
++        <p className="text-sm">{task.title}</p>
++        <div className="grid grid-cols-2 gap-3">
++          <Field label="Día"><input type="date" value={day} onChange={(e) => setDay(e.target.value)} className={inputCls} /></Field>
++          <Field label="Hora"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} className={inputCls} /></Field>
++        </div>
++        <Field label="Duración (min)"><input type="number" min="5" step="5" value={dur} onChange={(e) => setDur(e.target.value)} className={inputCls} /></Field>
++        <button onClick={save} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium">Crear bloque</button>
++      </div>
++    </Modal>
++  );
++}
++
++export default function EnglishPage() {
++  const { englishSessions, englishTasks, tasks, settings, actions } = useStore();
++  const now = useNow(60000);
++  const goal = Number(settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
++  const wk = useMemo(() => englishWeek(englishSessions, now, goal), [englishSessions, now.getDate(), goal]);
++  const streak = englishStreak(englishSessions, now);
++  const [kind, setKind] = useState('vocab');
++  const [minutes, setMinutes] = useState(20);
++  const [note, setNote] = useState('');
++  const [title, setTitle] = useState('');
++  const [sched, setSched] = useState(null);
++  const recent = [...englishSessions].sort((a, b) => (a.date < b.date ? 1 : -1)).slice(0, 8);
++  const maxDay = Math.max(...wk.byDay, 30);
++
++  const log = () => {
++    const m = Number(minutes);
++    if (!(m > 0)) return;
++    actions.saveItem('englishSessions', { date: localDateStamp(), minutes: m, kind, note: note.trim() });
++    setNote('');
++  };
++  const addTask = () => {
++    if (!title.trim()) return;
++    actions.saveItem('englishTasks', { title: title.trim(), done: false, taskId: null });
++    setTitle('');
++  };
++  const toggle = (t) => {
++    actions.saveItem('englishTasks', { ...t, done: !t.done });
++    const linked = tasks.find((x) => x.id === t.taskId);
++    if (!t.done && linked && linked.status !== 'done') actions.completeTask(linked.id);
++  };
++
++  return (
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
++      <h1 className="text-xl font-semibold">English</h1>
++
++      <div className="grid gap-3 md:grid-cols-2">
++        <Card className="space-y-3">
++          <div className="flex items-center justify-between">
++            <h2 className="text-sm font-semibold">Esta semana</h2>
++            <span className={`inline-flex items-center gap-1 text-sm tabular-nums ${streak ? 'text-amber-500' : 'text-muted'}`}><Flame size={14} /> {streak} {streak === 1 ? 'día' : 'días'}</span>
++          </div>
++          <div>
++            <div className="flex items-end justify-between mb-1">
++              <span className="text-2xl font-semibold tabular-nums">{wk.minutes}<span className="text-sm text-muted font-normal"> / {goal} min</span></span>
++              <label className="text-xs text-muted inline-flex items-center gap-1">objetivo
++                <input type="number" min="0" step="10" value={settings.englishGoal ?? goal} onChange={(e) => actions.setSettings({ englishGoal: Number(e.target.value) })} className="w-16 rounded-lg bg-raised border border-line px-1.5 py-0.5 text-right text-ink" />
++              </label>
++            </div>
++            <div className="h-2 rounded-full bg-raised overflow-hidden"><div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${wk.pct * 100}%` }} /></div>
++          </div>
++          <div className="flex items-end gap-1.5 h-16">
++            {wk.byDay.map((v, i) => (
++              <div key={i} className="flex-1 flex flex-col items-center gap-1">
++                <div className="w-full flex-1 flex items-end"><div className={`w-full rounded-t transition-[height] duration-500 ${v ? 'bg-red-500/70' : 'bg-raised'}`} style={{ height: `${Math.max((v / maxDay) * 100, 6)}%` }} title={`${v} min`} /></div>
++                <span className="text-[10px] text-muted">{fmtDay(addDays(startOfWeek(now), i), { weekday: 'narrow' })}</span>
++              </div>
++            ))}
++          </div>
++        </Card>
++
++        <Card className="space-y-3">
++          <h2 className="text-sm font-semibold">Registrar práctica</h2>
++          <div className="flex flex-wrap gap-1.5">
++            {ENGLISH_KINDS.map((k) => (
++              <button key={k.id} onClick={() => setKind(k.id)} className={`px-3 py-1.5 rounded-full text-sm border transition-all duration-200 ${kind === k.id ? 'bg-red-600 border-red-600 text-white scale-105' : 'bg-raised border-line text-muted hover:text-ink'}`}>{k.emoji} {k.label}</button>
++            ))}
++          </div>
++          <div className="flex gap-2">
++            <input type="number" min="1" value={minutes} onChange={(e) => setMinutes(e.target.value)} aria-label="Minutos" className={`${inputCls} w-24 tabular-nums`} />
++            <input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && log()} placeholder="Nota (opcional)" className={inputCls} />
++          </div>
++          <button onClick={log} className="w-full rounded-xl bg-red-600 text-white py-2 text-sm font-medium">Añadir {minutes || 0} min</button>
++        </Card>
++      </div>
++
++      <div className="grid gap-3 md:grid-cols-2">
++        <Card>
++          <h2 className="text-sm font-semibold mb-2">Tareas de inglés</h2>
++          <div className="flex gap-2 mb-2">
++            <input value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && addTask()} placeholder="Nueva tarea…" className={inputCls} />
++            <button onClick={addTask} aria-label="Añadir tarea" className="rounded-xl bg-red-600 text-white px-3"><Plus size={16} /></button>
++          </div>
++          {englishTasks.length === 0 ? <p className="text-sm text-muted">Sin tareas.</p> : (
++            <ul className="space-y-1">
++              {englishTasks.map((t) => {
++                const linked = tasks.find((x) => x.id === t.taskId);
++                return (
++                  <li key={t.id} className="flex items-center gap-2 py-1 fade-up">
++                    <button onClick={() => toggle(t)} aria-label="Completar" className={`h-6 w-6 shrink-0 rounded-full border flex items-center justify-center transition-all duration-200 ${t.done ? 'bg-emerald-500 border-transparent text-white' : 'border-line hover:border-emerald-500'}`}>
++                      <Check size={13} className={`transition-all duration-200 ${t.done ? 'opacity-100 scale-100' : 'opacity-0 scale-50'}`} />
++                    </button>
++                    <div className="flex-1 min-w-0">
++                      <p className={`text-sm truncate transition-colors ${t.done ? 'line-through text-muted' : ''}`}>{t.title}</p>
++                      {linked?.start && <p className="text-xs text-red-500 capitalize">📅 {fmtDay(linked.start, { weekday: 'short', day: 'numeric', month: 'short' })} · {new Date(linked.start).toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' })}</p>}
++                    </div>
++                    {!linked && !t.done && <button onClick={() => setSched(t)} aria-label="Añadir al calendario" title="Añadir al calendario" className="p-1.5 rounded-lg text-muted hover:text-red-500"><CalendarPlus size={15} /></button>}
++                    <ConfirmButton onConfirm={() => actions.deleteItem('englishTasks', t.id)} className="p-1.5 rounded-lg" icon={<Trash2 size={14} />} confirmLabel="¿Borrar?" />
++                  </li>
++                );
++              })}
++            </ul>
++          )}
++        </Card>
++
++        <Card>
++          <h2 className="text-sm font-semibold mb-2">Últimas sesiones</h2>
++          {recent.length === 0 ? <p className="text-sm text-muted">Aún no has registrado práctica.</p> : (
++            <ul className="divide-y divide-line">
++              {recent.map((s) => (
++                <li key={s.id} className="flex items-center gap-2 py-1.5 text-sm">
++                  <span className="w-6 text-center">{kindOf(s.kind).emoji}</span>
++                  <span className="flex-1 min-w-0 truncate">{s.note || kindOf(s.kind).label}</span>
++                  <span className="text-xs text-muted capitalize">{fmtDay(`${s.date}T12:00:00`, { weekday: 'short', day: 'numeric' })}</span>
++                  <span className="tabular-nums w-14 text-right">{s.minutes} min</span>
++                  <ConfirmButton onConfirm={() => actions.deleteItem('englishSessions', s.id)} className="p-1 rounded-lg" icon={<Trash2 size={13} />} confirmLabel="¿?" />
++                </li>
++              ))}
++            </ul>
++          )}
++        </Card>
++      </div>
++      {sched && <ScheduleModal task={sched} onClose={() => setSched(null)} />}
++    </div>
++  );
++}
+diff --git a/src/pages/ReadingPage.jsx b/src/pages/ReadingPage.jsx
+new file mode 100644
+index 0000000..aaadcad
+--- /dev/null
++++ b/src/pages/ReadingPage.jsx
+@@ -0,0 +1,99 @@
++import { useState } from 'react';
++import { BookOpen, Check, Plus, Star, Trash2 } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { BOOK_STATUS, bookPct, readingStats } from '../lib/sections.js';
++import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
++
++function BookEditor({ onClose }) {
++  const { actions } = useStore();
++  const [title, setTitle] = useState('');
++  const [author, setAuthor] = useState('');
++  const [pages, setPages] = useState('');
++  const [status, setStatus] = useState('want');
++  const save = () => {
++    if (!title.trim()) return;
++    actions.saveItem('books', { title: title.trim(), author: author.trim(), pages: Number(pages) || 0, page: 0, status, rating: 0, addedAt: new Date().toISOString(), finishedAt: null });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title="Nuevo libro">
++      <div className="space-y-3">
++        <Field label="Título"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} className={inputCls} /></Field>
++        <Field label="Autor"><input value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} /></Field>
++        <Field label="Páginas"><input type="number" min="0" value={pages} onChange={(e) => setPages(e.target.value)} className={inputCls} /></Field>
++        <Field label="Estado"><Segmented value={status} onChange={setStatus} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
++        <button onClick={save} disabled={!title.trim()} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">Guardar</button>
++      </div>
++    </Modal>
++  );
++}
++
++function BookCard({ b }) {
++  const { actions } = useStore();
++  const pct = bookPct(b);
++  const set = (patch) => actions.saveItem('books', { ...b, ...patch });
++  return (
++    <Card className="space-y-2 fade-up transition-colors hover:border-red-500/40">
++      <div className="flex items-start gap-2">
++        <BookOpen size={18} className="text-red-500 mt-0.5 shrink-0" />
++        <div className="flex-1 min-w-0">
++          <p className="font-medium truncate">{b.title}</p>
++          {b.author && <p className="text-xs text-muted truncate">{b.author}</p>}
++        </div>
++        <ConfirmButton onConfirm={() => actions.deleteItem('books', b.id)} className="p-1.5 rounded-lg" icon={<Trash2 size={14} />} confirmLabel="¿Borrar?" />
++      </div>
++      {b.status !== 'want' && b.pages > 0 && (
++        <div>
++          <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct * 100}%` }} /></div>
++          <p className="text-xs text-muted mt-1 tabular-nums">{b.status === 'done' ? b.pages : b.page || 0} / {b.pages} págs · {Math.round(pct * 100)}%</p>
++        </div>
++      )}
++      {b.status === 'reading' && (
++        <div className="flex items-center gap-2">
++          <input type="number" min="0" max={b.pages || undefined} value={b.page || 0} onChange={(e) => set({ page: Math.max(0, Number(e.target.value) || 0) })} aria-label="Página actual" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm tabular-nums" />
++          <span className="text-xs text-muted flex-1">página actual</span>
++          <button onClick={() => set({ status: 'done', page: b.pages, finishedAt: new Date().toISOString() })} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1 text-xs"><Check size={12} /> Terminado</button>
++        </div>
++      )}
++      {b.status === 'want' && <button onClick={() => set({ status: 'reading' })} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-ink hover:border-red-500/50">Empezar a leer</button>}
++      {b.status === 'done' && (
++        <div className="flex items-center gap-0.5">
++          {[1, 2, 3, 4, 5].map((n) => (
++            <button key={n} onClick={() => set({ rating: b.rating === n ? 0 : n })} aria-label={`${n} estrellas`} className="p-0.5">
++              <Star size={16} className={`transition-colors ${n <= (b.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-muted'}`} />
++            </button>
++          ))}
++          <button onClick={() => set({ status: 'reading' })} className="ml-auto text-xs text-muted hover:text-ink">Reabrir</button>
++        </div>
++      )}
++    </Card>
++  );
++}
++
++export default function ReadingPage() {
++  const { books } = useStore();
++  const now = useNow(3600000);
++  const [tab, setTab] = useState('reading');
++  const [adding, setAdding] = useState(false);
++  const st = readingStats(books, now);
++  const list = books.filter((b) => b.status === tab);
++  return (
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
++      <div className="flex items-center justify-between gap-2">
++        <h1 className="text-xl font-semibold">Lectura</h1>
++        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"><Plus size={15} /> Libro</button>
++      </div>
++      <div className="grid grid-cols-3 gap-3">
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Este año</p><p className="text-lg font-semibold tabular-nums">{st.doneYear} libros</p></Card>
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Total leídos</p><p className="text-lg font-semibold tabular-nums">{st.done}</p></Card>
++        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Páginas</p><p className="text-lg font-semibold tabular-nums">{st.pagesRead}</p></Card>
++      </div>
++      <Segmented value={tab} onChange={setTab} options={BOOK_STATUS.map((s) => ({ v: s.id, l: `${s.label} (${books.filter((b) => b.status === s.id).length})` }))} />
++      {list.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
++        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map((b) => <BookCard key={b.id} b={b} />)}</div>
++      )}
++      {adding && <BookEditor onClose={() => setAdding(false)} />}
++    </div>
++  );
++}
+diff --git a/src/services/storage.js b/src/services/storage.js
+index af6dfe0..1800e0d 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -32,6 +32,10 @@ export const emptyState = () => ({
+   moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
+   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
+   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
++  transactions: [], // Budget: { id, type 'expense'|'income', amount, category, note, date 'YYYY-MM-DD' }
++  englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
++  englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
++  books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
+   settings: { theme: 'dark', notifications: false, peek: true },
+   meta: { initialized: true, createdAt: new Date().toISOString() },
+ });
+@@ -77,6 +81,10 @@ export function normalize(raw) {
+       ? raw.balanceAreas.filter((x) => x && x.id && typeof x.name === 'string')
+       : defaultBalanceAreas(),
+     balanceLog: arr(raw.balanceLog).filter((r) => r && r.id && r.date && r.scores && typeof r.scores === 'object'),
++    transactions: arr(raw.transactions).filter((x) => x && x.id && typeof x.date === 'string' && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense' })),
++    englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
++    englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
++    books: arr(raw.books).filter((x) => x && x.id && typeof x.title === 'string'),
+     settings: { ...base.settings, ...(raw.settings || {}) },
+     meta: { ...base.meta, ...(raw.meta || {}) },
+   };
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 1ce7771..c7f9c79 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -10,6 +10,8 @@ import { seedData } from '../lib/seed.js';
+ 
+ const Ctx = createContext(null);
+ 
++const SECTION_LISTS = ['transactions', 'englishSessions', 'englishTasks', 'books'];
++
+ const newTask = (title) => ({
+   id: uid(),
+   title,
+@@ -431,6 +433,16 @@ function reducer(s, a) {
+     case 'NOTES_CLEAR':
+       return { ...s, notes: [] };
+ 
++    // --- Listas de las secciones Budget / English / Lectura ---
++    case 'LIST_SAVE': {
++      if (!SECTION_LISTS.includes(a.list)) return s;
++      const cur = s[a.list];
++      const exists = cur.some((x) => x.id === a.item.id);
++      return { ...s, [a.list]: exists ? cur.map((x) => (x.id === a.item.id ? a.item : x)) : [a.item, ...cur] };
++    }
++    case 'LIST_DELETE':
++      return SECTION_LISTS.includes(a.list) ? { ...s, [a.list]: s[a.list].filter((x) => x.id !== a.id) } : s;
++
+     case 'TOPIC_ADD':
+       return { ...s, topics: [...s.topics, ...a.topics] };
+     case 'TOPIC_SAVE':
+@@ -551,6 +563,8 @@ export function StoreProvider({ children }) {
+       addNote: (text) => text.trim() && dispatch({ type: 'NOTE_ADD', text: text.trim() }),
+       deleteNote: (id) => dispatch({ type: 'NOTE_DELETE', id }),
+       clearNotes: () => dispatch({ type: 'NOTES_CLEAR' }),
++      saveItem: (list, item) => dispatch({ type: 'LIST_SAVE', list, item: { id: uid(), ...item } }),
++      deleteItem: (list, id) => dispatch({ type: 'LIST_DELETE', list, id }),
+       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
+       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
+       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
+@@ -589,7 +603,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

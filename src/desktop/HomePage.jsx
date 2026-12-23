@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { ChevronRight, Compass, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
+import { BookOpen, ChevronRight, Compass, Languages, Wallet, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek } from '../lib/dates.js';
@@ -12,6 +12,7 @@ import { AgendaList, HabitChecks } from './Parts.jsx';
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
+import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur } from '../lib/sections.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
 function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
@@ -92,6 +93,14 @@ export default function HomePage({ go, onEditTask }) {
     { l: 'Semana', v: weekPct },
     { l: 'Año', v: yearPct },
   ];
+
+  // Widgets de las secciones nuevas
+  const bud = budgetSummary(s.transactions, now);
+  const budLimit = Number(s.settings.budgetLimit) || 0;
+  const enGoal = Number(s.settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
+  const enWeek = englishWeek(s.englishSessions, now, enGoal);
+  const enStreak = englishStreak(s.englishSessions, now);
+  const reading = s.books.filter((b) => b.status === 'reading');
 
   const hour = now.getHours();
   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
@@ -232,6 +241,44 @@ export default function HomePage({ go, onEditTask }) {
             <p className="text-sm text-muted">Aún sin sesiones.</p>
           )}
           <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
+        </Tile>
+        <Tile title="Budget" icon={Wallet} onOpen={() => go('budget')}>
+          <Big sub="este mes">{eur(bud.balance)}</Big>
+          <p className="mt-1 text-sm text-muted tabular-nums">
+            <span className="text-emerald-500">+{eur(bud.income)}</span> · −{eur(bud.expense)}
+          </p>
+          {budLimit > 0 && (
+            <div className="mt-3">
+              <div className="h-1.5 rounded-full bg-raised overflow-hidden">
+                <div className={`h-full rounded-full transition-[width] duration-700 ${bud.expense > budLimit ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(bud.expense / budLimit, 1) * 100}%` }} />
+              </div>
+              <p className="mt-1 text-xs text-muted">{eur(bud.expense)} de {eur(budLimit)}</p>
+            </div>
+          )}
+        </Tile>
+        <Tile title="English" icon={Languages} onOpen={() => go('english')}>
+          <Big sub={`/ ${enGoal} min`}>{enWeek.minutes}</Big>
+          <div className="mt-3 h-1.5 rounded-full bg-raised overflow-hidden">
+            <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${enWeek.pct * 100}%` }} />
+          </div>
+          <p className="mt-2 text-xs text-muted">{enStreak ? `🔥 racha de ${enStreak} ${enStreak === 1 ? 'día' : 'días'}` : 'Sin racha todavía'}</p>
+        </Tile>
+        <Tile title="Lectura" icon={BookOpen} onOpen={() => go('reading')}>
+          {reading.length ? (
+            <ul className="space-y-2">
+              {reading.slice(0, 2).map((b) => (
+                <li key={b.id}>
+                  <p className="text-sm truncate">{b.title}</p>
+                  <div className="mt-1 h-1.5 rounded-full bg-raised overflow-hidden">
+                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} />
+                  </div>
+                  <p className="text-xs text-muted mt-0.5 tabular-nums">{Math.round(bookPct(b) * 100)}%</p>
+                </li>
+              ))}
+            </ul>
+          ) : (
+            <p className="text-sm text-muted">Ningún libro en curso.</p>
+          )}
         </Tile>
       </div>
     </div>

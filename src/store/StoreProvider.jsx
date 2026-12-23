@@ -10,6 +10,8 @@ import { seedData } from '../lib/seed.js';
 
 const Ctx = createContext(null);
 
+const SECTION_LISTS = ['transactions', 'englishSessions', 'englishTasks', 'books'];
+
 const newTask = (title) => ({
   id: uid(),
   title,
@@ -431,6 +433,16 @@ function reducer(s, a) {
     case 'NOTES_CLEAR':
       return { ...s, notes: [] };
 
+    // --- Listas de las secciones Budget / English / Lectura ---
+    case 'LIST_SAVE': {
+      if (!SECTION_LISTS.includes(a.list)) return s;
+      const cur = s[a.list];
+      const exists = cur.some((x) => x.id === a.item.id);
+      return { ...s, [a.list]: exists ? cur.map((x) => (x.id === a.item.id ? a.item : x)) : [a.item, ...cur] };
+    }
+    case 'LIST_DELETE':
+      return SECTION_LISTS.includes(a.list) ? { ...s, [a.list]: s[a.list].filter((x) => x.id !== a.id) } : s;
+
     case 'TOPIC_ADD':
       return { ...s, topics: [...s.topics, ...a.topics] };
     case 'TOPIC_SAVE':
@@ -551,6 +563,8 @@ export function StoreProvider({ children }) {
       addNote: (text) => text.trim() && dispatch({ type: 'NOTE_ADD', text: text.trim() }),
       deleteNote: (id) => dispatch({ type: 'NOTE_DELETE', id }),
       clearNotes: () => dispatch({ type: 'NOTES_CLEAR' }),
+      saveItem: (list, item) => dispatch({ type: 'LIST_SAVE', list, item: { id: uid(), ...item } }),
+      deleteItem: (list, id) => dispatch({ type: 'LIST_DELETE', list, id }),
       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
       reorderHabits: (ids) => dispatch({ type: 'REORDER', list: 'habits', ids }),
@@ -589,7 +603,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

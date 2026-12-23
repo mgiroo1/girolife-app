@@ -1,0 +1,93 @@
+// Lógica pura de Budget, English y Lectura
+import { addDays, localDateStamp, startOfDay, startOfWeek } from './dates.js';
+
+// ---------- Budget ----------
+export const EXPENSE_CATS = [
+  { id: 'comida', label: 'Comida', emoji: '🍽️' },
+  { id: 'transporte', label: 'Transporte', emoji: '🚌' },
+  { id: 'ocio', label: 'Ocio', emoji: '🎬' },
+  { id: 'casa', label: 'Casa', emoji: '🏠' },
+  { id: 'compras', label: 'Compras', emoji: '🛍️' },
+  { id: 'salud', label: 'Salud', emoji: '💊' },
+  { id: 'estudios', label: 'Estudios', emoji: '📚' },
+  { id: 'otros', label: 'Otros', emoji: '📦' },
+];
+export const INCOME_CATS = [
+  { id: 'sueldo', label: 'Sueldo / beca', emoji: '💼' },
+  { id: 'regalo', label: 'Regalo', emoji: '🎁' },
+  { id: 'extra', label: 'Extra', emoji: '✨' },
+  { id: 'otros', label: 'Otros', emoji: '📦' },
+];
+export const catOf = (type, id) => (type === 'income' ? INCOME_CATS : EXPENSE_CATS).find((c) => c.id === id) || { id, label: id || 'Otros', emoji: '📦' };
+
+export const eur = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 2 });
+export const monthKey = (d) => localDateStamp(d).slice(0, 7);
+
+export function budgetSummary(transactions, month) {
+  const key = monthKey(month);
+  const list = transactions.filter((t) => t.date.startsWith(key)).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const income = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
+  const expense = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+  const byCat = {};
+  for (const t of list) if (t.type === 'expense') byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  const cats = Object.entries(byCat).map(([id, v]) => ({ ...catOf('expense', id), value: v })).sort((a, b) => b.value - a.value);
+  const dim = new Date(month.getFullYear(), month.getMonth() + 1, 0).getDate();
+  const daily = Array(dim).fill(0);
+  for (const t of list) if (t.type === 'expense') daily[Number(t.date.slice(8, 10)) - 1] += t.amount;
+  return { list, income, expense, balance: income - expense, cats, daily };
+}
+
+// ---------- English ----------
+export const ENGLISH_KINDS = [
+  { id: 'vocab', label: 'Vocabulario', emoji: '🔤' },
+  { id: 'grammar', label: 'Gramática', emoji: '📐' },
+  { id: 'listening', label: 'Listening', emoji: '🎧' },
+  { id: 'speaking', label: 'Speaking', emoji: '🗣️' },
+  { id: 'reading', label: 'Reading', emoji: '📖' },
+  { id: 'writing', label: 'Writing', emoji: '✍️' },
+];
+export const kindOf = (id) => ENGLISH_KINDS.find((k) => k.id === id) || ENGLISH_KINDS[0];
+export const DEFAULT_ENGLISH_GOAL = 150; // minutos por semana
+
+export function englishWeek(sessions, now, goal = DEFAULT_ENGLISH_GOAL) {
+  const from = localDateStamp(startOfWeek(now));
+  const to = localDateStamp(addDays(startOfWeek(now), 6));
+  const week = sessions.filter((s) => s.date >= from && s.date <= to);
+  const minutes = week.reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+  const byDay = Array.from({ length: 7 }, (_, i) => {
+    const k = localDateStamp(addDays(startOfWeek(now), i));
+    return sessions.filter((s) => s.date === k).reduce((a, s) => a + (Number(s.minutes) || 0), 0);
+  });
+  const byKind = {};
+  for (const s of week) byKind[s.kind] = (byKind[s.kind] || 0) + (Number(s.minutes) || 0);
+  return { minutes, goal, pct: goal ? Math.min(minutes / goal, 1) : 0, byDay, byKind };
+}
+
+// Racha de días seguidos con práctica (si hoy aún no has practicado, cuenta desde ayer)
+export function englishStreak(sessions, now) {
+  const days = new Set(sessions.filter((s) => Number(s.minutes) > 0).map((s) => s.date));
+  let d = startOfDay(now);
+  if (!days.has(localDateStamp(d))) d = addDays(d, -1);
+  let n = 0;
+  while (days.has(localDateStamp(d))) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+// ---------- Lectura ----------
+export const BOOK_STATUS = [
+  { id: 'reading', label: 'Leyendo' },
+  { id: 'want', label: 'Por leer' },
+  { id: 'done', label: 'Leídos' },
+];
+export const bookPct = (b) => (b.status === 'done' ? 1 : b.pages > 0 ? Math.min((b.page || 0) / b.pages, 1) : 0);
+
+export function readingStats(books, now) {
+  const year = String(now.getFullYear());
+  const done = books.filter((b) => b.status === 'done');
+  const doneYear = done.filter((b) => (b.finishedAt || '').startsWith(year));
+  const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
+  return { done: done.length, doneYear: doneYear.length, pagesRead, reading: books.filter((b) => b.status === 'reading').length };
+}

@@ -10,6 +10,9 @@ import {
   Repeat,
   Settings,
   StickyNote,
+  BookOpen,
+  Languages,
+  Wallet,
 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import TasksPage from '../pages/TasksPage.jsx';
@@ -17,6 +20,9 @@ import UniPage from '../pages/UniPage.jsx';
 import HabitsPage from '../pages/HabitsPage.jsx';
 import BalancePage from '../pages/BalancePage.jsx';
 import GymPage from '../pages/GymPage.jsx';
+import BudgetPage from '../pages/BudgetPage.jsx';
+import EnglishPage from '../pages/EnglishPage.jsx';
+import ReadingPage from '../pages/ReadingPage.jsx';
 import NotesPage from '../pages/NotesPage.jsx';
 import SettingsPage from '../pages/SettingsPage.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
@@ -34,6 +40,9 @@ const ITEMS = [
   { id: 'habits', label: 'Hábitos', icon: Repeat },
   { id: 'balance', label: 'Balance', icon: Compass },
   { id: 'gym', label: 'Gym', icon: Dumbbell },
+  { id: 'budget', label: 'Budget', icon: Wallet },
+  { id: 'english', label: 'English', icon: Languages },
+  { id: 'reading', label: 'Lectura', icon: BookOpen },
   { id: 'notes', label: 'Notas', icon: StickyNote },
 ];
 const IDS = [...ITEMS.map((i) => i.id), 'settings'];
@@ -62,6 +71,9 @@ export default function DesktopApp({ initialTab }) {
   else if (tab === 'habits') page = <HabitsPage />;
   else if (tab === 'balance') page = <BalancePage />;
   else if (tab === 'gym') page = <GymPage />;
+  else if (tab === 'budget') page = <BudgetPage />;
+  else if (tab === 'english') page = <EnglishPage />;
+  else if (tab === 'reading') page = <ReadingPage />;
   else if (tab === 'notes') page = <NotesPage />;
   else
     page = (

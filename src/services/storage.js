@@ -32,6 +32,10 @@ export const emptyState = () => ({
   moodLog: [], // revisión del cierre del día: { date 'YYYY-MM-DD', mood 1-5|null, energy 1-5|null, note }
   habitLog: [], // { habitId, date 'YYYY-MM-DD' } = día cumplido
   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
+  transactions: [], // Budget: { id, type 'expense'|'income', amount, category, note, date 'YYYY-MM-DD' }
+  englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
+  englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
+  books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
   settings: { theme: 'dark', notifications: false, peek: true },
   meta: { initialized: true, createdAt: new Date().toISOString() },
 });
@@ -77,6 +81,10 @@ export function normalize(raw) {
       ? raw.balanceAreas.filter((x) => x && x.id && typeof x.name === 'string')
       : defaultBalanceAreas(),
     balanceLog: arr(raw.balanceLog).filter((r) => r && r.id && r.date && r.scores && typeof r.scores === 'object'),
+    transactions: arr(raw.transactions).filter((x) => x && x.id && typeof x.date === 'string' && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense' })),
+    englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
+    englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
+    books: arr(raw.books).filter((x) => x && x.id && typeof x.title === 'string'),
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };
