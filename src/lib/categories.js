@@ -173,3 +173,11 @@ export function sanitizeRefs(item, categories) {
   if (category === (item.category ?? null) && sub === (item.subcategory ?? null)) return item;
   return { ...item, category, subcategory: sub };
 }
+
+// Color real (hex) de cada color de la paleta, para dibujos SVG (grafo de tareas)
+export const COLOR_HEX = {
+  sky: '#0ea5e9', violet: '#8b5cf6', emerald: '#10b981', amber: '#f59e0b', rose: '#f43f5e', orange: '#f97316',
+  teal: '#14b8a6', pink: '#ec4899', lime: '#84cc16', indigo: '#6366f1', yellow: '#eab308', navy: '#3b5bdb',
+  maroon: '#be123c', white: '#e5e7eb', black: '#52525b', slate: '#6b7fb3',
+};
+export const hexOf = (key) => COLOR_HEX[key] || COLOR_HEX.slate;

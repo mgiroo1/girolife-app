@@ -15,7 +15,7 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import TasksPage from '../pages/TasksPage.jsx';
+import TasksPage from '../pages/TasksGraphPage.jsx';
 import UniPage from '../pages/UniPage.jsx';
 import HabitsPage from '../pages/HabitsPage.jsx';
 import BalancePage from '../pages/BalancePage.jsx';
@@ -83,7 +83,7 @@ export default function DesktopApp({ initialTab }) {
       </>
     );
 
-  const scrolls = tab !== 'calendar' && tab !== 'home';
+  const scrolls = tab !== 'calendar' && tab !== 'home' && tab !== 'tasks';
 
   return (
     <div className="h-screen flex flex-col text-ink">

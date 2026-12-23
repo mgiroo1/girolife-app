@@ -1,0 +1,961 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 9c574e6..719860c 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.12.0",
++  "version": "0.13.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/BookCover.jsx b/src/components/BookCover.jsx
+new file mode 100644
+index 0000000..3614b58
+--- /dev/null
++++ b/src/components/BookCover.jsx
+@@ -0,0 +1,31 @@
++// Portada minimalista generada (SVG, sin conexión): fondo oscuro con motivo naranja según el título.
++// Si el libro tiene imagen propia (URL o archivo), se usa esa.
++const hash = (s) => [...s].reduce((a, c) => (a * 31 + c.charCodeAt(0)) >>> 0, 7);
++
++export default function BookCover({ book, className = '' }) {
++  if (book.cover) {
++    return <img src={book.cover} alt={book.title} className={`object-cover rounded-md ${className}`} draggable={false} />;
++  }
++  const h = hash(book.title || '?');
++  const variant = h % 4;
++  const o = '#f97316';
++  const words = (book.title || '').split(' ').slice(0, 4);
++  return (
++    <svg viewBox="0 0 120 170" className={`rounded-md ${className}`} role="img" aria-label={book.title}>
++      <defs>
++        <linearGradient id={`bg${h}`} x1="0" y1="0" x2="0" y2="1"><stop offset="0" stopColor="#1c1917" /><stop offset="1" stopColor="#0c0a09" /></linearGradient>
++      </defs>
++      <rect width="120" height="170" fill={`url(#bg${h})`} />
++      <rect x="0.5" y="0.5" width="119" height="169" fill="none" stroke={o} strokeOpacity="0.35" />
++      {variant === 0 && [18, 30, 42, 54].map((r) => <circle key={r} cx="60" cy="68" r={r} fill="none" stroke={o} strokeOpacity={0.9 - r / 80} />)}
++      {variant === 0 && <circle cx="60" cy="68" r="8" fill={o} />}
++      {variant === 1 && Array.from({ length: 9 }, (_, i) => <circle key={i} cx="60" cy="68" r={6 + i * 6} fill="none" stroke={o} strokeOpacity="0.8" strokeDasharray={`${2 + (h % 3)} ${3 + i}`} />)}
++      {variant === 2 && [0, 1, 2, 3, 4].map((i) => <path key={i} d={`M0 ${110 - i * 10} Q60 ${70 - i * 10 + (h % 20)} 120 ${100 - i * 10}`} fill="none" stroke={o} strokeOpacity={0.9 - i * 0.15} strokeWidth="2" />)}
++      {variant === 3 && Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (_, c) => <rect key={`${r}${c}`} x={22 + c * 17} y={26 + r * 17} width="11" height="11" rx="2" fill={o} fillOpacity={((h >> (r * 5 + c)) & 1) ? 0.9 : 0.15} />))}
++      {words.map((w, i) => (
++        <text key={i} x="60" y={128 + i * 11} textAnchor="middle" fontSize="9.5" fontWeight="700" fill="#fafaf9" letterSpacing="0.5">{w.toUpperCase().slice(0, 14)}</text>
++      ))}
++      {book.author && <text x="60" y="162" textAnchor="middle" fontSize="6" fill={o} letterSpacing="1">{book.author.toUpperCase().slice(0, 22)}</text>}
++    </svg>
++  );
++}
+diff --git a/src/desktop/DesktopApp.jsx b/src/desktop/DesktopApp.jsx
+index e26402a..dfe9ffe 100644
+--- a/src/desktop/DesktopApp.jsx
++++ b/src/desktop/DesktopApp.jsx
+@@ -15,7 +15,7 @@ import {
+   Wallet,
+ } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+-import TasksPage from '../pages/TasksPage.jsx';
++import TasksPage from '../pages/TasksGraphPage.jsx';
+ import UniPage from '../pages/UniPage.jsx';
+ import HabitsPage from '../pages/HabitsPage.jsx';
+ import BalancePage from '../pages/BalancePage.jsx';
+@@ -83,7 +83,7 @@ export default function DesktopApp({ initialTab }) {
+       </>
+     );
+ 
+-  const scrolls = tab !== 'calendar' && tab !== 'home';
++  const scrolls = tab !== 'calendar' && tab !== 'home' && tab !== 'tasks';
+ 
+   return (
+     <div className="h-screen flex flex-col text-ink">
+diff --git a/src/lib/categories.js b/src/lib/categories.js
+index 95cc7b1..49a029e 100644
+--- a/src/lib/categories.js
++++ b/src/lib/categories.js
+@@ -173,3 +173,11 @@ export function sanitizeRefs(item, categories) {
+   if (category === (item.category ?? null) && sub === (item.subcategory ?? null)) return item;
+   return { ...item, category, subcategory: sub };
+ }
++
++// Color real (hex) de cada color de la paleta, para dibujos SVG (grafo de tareas)
++export const COLOR_HEX = {
++  sky: '#0ea5e9', violet: '#8b5cf6', emerald: '#10b981', amber: '#f59e0b', rose: '#f43f5e', orange: '#f97316',
++  teal: '#14b8a6', pink: '#ec4899', lime: '#84cc16', indigo: '#6366f1', yellow: '#eab308', navy: '#3b5bdb',
++  maroon: '#be123c', white: '#e5e7eb', black: '#52525b', slate: '#6b7fb3',
++};
++export const hexOf = (key) => COLOR_HEX[key] || COLOR_HEX.slate;
+diff --git a/src/lib/sections.js b/src/lib/sections.js
+index 0d98808..9d513e5 100644
+--- a/src/lib/sections.js
++++ b/src/lib/sections.js
+@@ -102,15 +102,42 @@ export function englishStreak(sessions, now) {
+ // ---------- Lectura ----------
+ export const BOOK_STATUS = [
+   { id: 'reading', label: 'Leyendo' },
+-  { id: 'want', label: 'Por leer' },
++  { id: 'want', label: 'Pendientes' },
+   { id: 'done', label: 'Leídos' },
+ ];
+ export const bookPct = (b) => (b.status === 'done' ? 1 : b.pages > 0 ? Math.min((b.page || 0) / b.pages, 1) : 0);
+ 
+-export function readingStats(books, now) {
++// Racha de lectura: días seguidos con páginas registradas (si hoy aún no, cuenta desde ayer)
++export function readingStreak(log, now) {
++  const days = new Set(log.filter((x) => Number(x.pages) > 0).map((x) => x.date));
++  let d = startOfDay(now);
++  if (!days.has(localDateStamp(d))) d = addDays(d, -1);
++  let n = 0;
++  while (days.has(localDateStamp(d))) {
++    n += 1;
++    d = addDays(d, -1);
++  }
++  return n;
++}
++
++export function readingStats(books, log, now) {
+   const year = String(now.getFullYear());
+   const done = books.filter((b) => b.status === 'done');
+-  const doneYear = done.filter((b) => (b.finishedAt || '').startsWith(year));
+   const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
+-  return { done: done.length, doneYear: doneYear.length, pagesRead, reading: books.filter((b) => b.status === 'reading').length };
++  return {
++    done: done.length,
++    doneYear: done.filter((b) => (b.finishedAt || '').startsWith(year)).length,
++    pagesRead,
++    streak: readingStreak(log, now),
++  };
++}
++
++// Última lectura de un libro: «hoy · 25 págs», «ayer · …», «hace N d · …»
++export function lastReadLabel(log, bookId, now) {
++  const mine = log.filter((x) => x.bookId === bookId).sort((a, b) => (a.date < b.date ? 1 : -1));
++  if (!mine.length) return null;
++  const last = mine[0].date;
++  const pages = mine.filter((x) => x.date === last).reduce((a, x) => a + Number(x.pages), 0);
++  const diff = Math.round((startOfDay(now) - startOfDay(new Date(`${last}T12:00:00`))) / 86400000);
++  return `${diff <= 0 ? 'hoy' : diff === 1 ? 'ayer' : `hace ${diff} d`} · ${pages} págs`;
+ }
+diff --git a/src/pages/ReadingPage.jsx b/src/pages/ReadingPage.jsx
+index aaadcad..463e750 100644
+--- a/src/pages/ReadingPage.jsx
++++ b/src/pages/ReadingPage.jsx
+@@ -1,99 +1,226 @@
+-import { useState } from 'react';
+-import { BookOpen, Check, Plus, Star, Trash2 } from 'lucide-react';
++import { useRef, useState } from 'react';
++import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { BOOK_STATUS, bookPct, readingStats } from '../lib/sections.js';
++import { localDateStamp } from '../lib/dates.js';
++import { BOOK_STATUS, bookPct, lastReadLabel, readingStats } from '../lib/sections.js';
++import BookCover from '../components/BookCover.jsx';
+ import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
+ 
+-function BookEditor({ onClose }) {
++const STATUS_LABEL = { reading: 'Leyendo', want: 'Pendiente', done: 'Leído' };
++const ICON = { reading: BookOpen, want: Library, done: Check };
++
++// Reduce una imagen subida a ~300 px de ancho para no llenar el almacenamiento
++const fileToCover = (file) =>
++  new Promise((resolve) => {
++    const r = new FileReader();
++    r.onload = () => {
++      const img = new Image();
++      img.onload = () => {
++        const k = Math.min(1, 300 / img.width);
++        const c = document.createElement('canvas');
++        c.width = img.width * k;
++        c.height = img.height * k;
++        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
++        resolve(c.toDataURL('image/jpeg', 0.82));
++      };
++      img.onerror = () => resolve('');
++      img.src = r.result;
++    };
++    r.readAsDataURL(file);
++  });
++
++// Ficha del libro: alta y edición
++function BookSheet({ book, onClose }) {
+   const { actions } = useStore();
+-  const [title, setTitle] = useState('');
+-  const [author, setAuthor] = useState('');
+-  const [pages, setPages] = useState('');
+-  const [status, setStatus] = useState('want');
++  const [f, setF] = useState(() => ({ title: '', author: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
++  const fileRef = useRef(null);
++  const set = (patch) => setF((x) => ({ ...x, ...patch }));
+   const save = () => {
+-    if (!title.trim()) return;
+-    actions.saveItem('books', { title: title.trim(), author: author.trim(), pages: Number(pages) || 0, page: 0, status, rating: 0, addedAt: new Date().toISOString(), finishedAt: null });
++    if (!f.title.trim()) return;
++    const pages = Number(f.pages) || 0;
++    const page = Math.min(Math.max(Number(f.page) || 0, 0), pages || Infinity);
++    const finishing = f.status === 'done' && book?.status !== 'done';
++    actions.saveItem('books', {
++      ...f,
++      title: f.title.trim(),
++      author: (f.author || '').trim(),
++      pages,
++      page: f.status === 'done' ? pages || page : f.status === 'want' ? 0 : page,
++      goal: Number(f.goal) || 0,
++      addedAt: f.addedAt || new Date().toISOString(),
++      finishedAt: f.status === 'done' ? (finishing || !f.finishedAt ? new Date().toISOString() : f.finishedAt) : null,
++    });
+     onClose();
+   };
+   return (
+-    <Modal open onClose={onClose} title="Nuevo libro">
+-      <div className="space-y-3">
+-        <Field label="Título"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} className={inputCls} /></Field>
+-        <Field label="Autor"><input value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} /></Field>
+-        <Field label="Páginas"><input type="number" min="0" value={pages} onChange={(e) => setPages(e.target.value)} className={inputCls} /></Field>
+-        <Field label="Estado"><Segmented value={status} onChange={setStatus} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
+-        <button onClick={save} disabled={!title.trim()} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">Guardar</button>
++    <Modal open onClose={onClose} title={book ? 'Ficha del libro' : 'Añadir libro'} wide="xl">
++      <div className="grid gap-5 md:grid-cols-[150px_1fr]">
++        <div className="space-y-2">
++          <BookCover book={f} className="w-full aspect-[120/170]" />
++          <button type="button" onClick={() => fileRef.current?.click()} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-1.5 text-xs text-muted hover:text-ink">
++            <Upload size={13} /> Imagen propia
++          </button>
++          <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => e.target.files[0] && set({ cover: await fileToCover(e.target.files[0]) })} />
++          <input value={f.cover?.startsWith('data:') ? '' : f.cover || ''} onChange={(e) => set({ cover: e.target.value })} placeholder="o URL de portada" aria-label="URL de portada" className="w-full rounded-lg bg-raised border border-line px-2 py-1 text-xs" />
++          {f.cover && <button type="button" onClick={() => set({ cover: '' })} className="w-full text-xs text-muted hover:text-ink">Usar portada generada</button>}
++        </div>
++        <div className="space-y-3">
++          <Field label="Título"><input autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} className={inputCls} /></Field>
++          <Field label="Autor"><input value={f.author} onChange={(e) => set({ author: e.target.value })} className={inputCls} /></Field>
++          <div className="grid grid-cols-3 gap-3">
++            <Field label="Páginas"><input type="number" min="0" value={f.pages} onChange={(e) => set({ pages: e.target.value })} className={inputCls} /></Field>
++            <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
++            <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
++          </div>
++          <Field label="Estado"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
++          <Field label="Valoración">
++            <div className="flex gap-0.5">
++              {[1, 2, 3, 4, 5].map((n) => (
++                <button key={n} type="button" onClick={() => set({ rating: f.rating === n ? 0 : n })} aria-label={`${n} estrellas`} className="p-0.5">
++                  <Star size={22} className={`transition-colors ${n <= (f.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted'}`} />
++                </button>
++              ))}
++            </div>
++          </Field>
++          <Field label="Notas y citas">
++            <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={4} className={`${inputCls} resize-none`} placeholder="Ideas, citas, páginas a recordar…" />
++          </Field>
++          <div className="flex gap-2 pt-1">
++            {book && <ConfirmButton onConfirm={() => { actions.deleteBook(book.id); onClose(); }} confirmLabel="¿Borrar libro?" className="!px-3 !py-2" icon={<Trash2 size={15} />} />}
++            <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-red-600 hover:bg-red-500 text-white py-2.5 font-medium disabled:opacity-40">Guardar</button>
++          </div>
++        </div>
+       </div>
+     </Modal>
+   );
+ }
+ 
+-function BookCard({ b }) {
++// Suma páginas sin abrir la ficha
++function AddPages({ book, onDone }) {
+   const { actions } = useStore();
+-  const pct = bookPct(b);
+-  const set = (patch) => actions.saveItem('books', { ...b, ...patch });
++  const [n, setN] = useState('');
++  const go = () => {
++    const v = Math.round(Number(n));
++    if (!(v > 0)) return;
++    const page = book.pages ? Math.min(book.page + v, book.pages) : (book.page || 0) + v;
++    const finished = book.pages > 0 && page >= book.pages;
++    actions.saveItem('books', { ...book, page, ...(finished ? { status: 'done', finishedAt: new Date().toISOString() } : {}) });
++    actions.saveItem('readingLog', { bookId: book.id, date: localDateStamp(), pages: page - (book.page || 0) });
++    onDone();
++  };
++  return (
++    <span className="inline-flex items-center gap-1 fade-up">
++      <input autoFocus type="number" min="1" value={n} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') onDone(); }} placeholder="págs" aria-label="Páginas leídas" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm" />
++      <button onClick={go} className="rounded-lg bg-red-600 text-white px-2.5 py-1 text-sm">Sumar</button>
++    </span>
++  );
++}
++
++function Hero({ book, log, now, onOpen }) {
++  const [adding, setAdding] = useState(false);
++  const pct = bookPct(book);
++  const last = lastReadLabel(log, book.id, now);
+   return (
+-    <Card className="space-y-2 fade-up transition-colors hover:border-red-500/40">
+-      <div className="flex items-start gap-2">
+-        <BookOpen size={18} className="text-red-500 mt-0.5 shrink-0" />
+-        <div className="flex-1 min-w-0">
+-          <p className="font-medium truncate">{b.title}</p>
+-          {b.author && <p className="text-xs text-muted truncate">{b.author}</p>}
++    <section className="rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-red-500/30 shadow-[0_0_40px_-18px_rgba(249,115,22,0.5)]">
++      <p className="text-[11px] tracking-[0.2em] text-red-500 font-medium mb-3">LEYENDO AHORA</p>
++      <div className="flex gap-6 flex-wrap sm:flex-nowrap">
++        <button onClick={onOpen} className="shrink-0 transition-transform duration-200 hover:scale-[1.03]" aria-label="Abrir ficha">
++          <BookCover book={book} className="w-[130px] aspect-[120/170] shadow-lg shadow-black/50 ring-1 ring-red-500/20" />
++        </button>
++        <div className="flex-1 min-w-0 flex flex-col justify-center">
++          <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
++          {book.author && <p className="text-muted mt-1">{book.author}</p>}
++          <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
++          <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
++            <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
++          </div>
++          <div className="mt-3 flex items-center gap-2 flex-wrap">
++            {book.goal > 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs"><Target size={12} className="text-red-500" /> Meta: {book.goal} págs/día</span>}
++            {adding ? <AddPages book={book} onDone={() => setAdding(false)} /> : (
++              <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:border-red-500/60 hover:text-red-400"><Plus size={12} /> Páginas</button>
++            )}
++          </div>
++          {last && <p className="mt-3 text-xs text-muted">Última lectura: {last}</p>}
+         </div>
+-        <ConfirmButton onConfirm={() => actions.deleteItem('books', b.id)} className="p-1.5 rounded-lg" icon={<Trash2 size={14} />} confirmLabel="¿Borrar?" />
+       </div>
+-      {b.status !== 'want' && b.pages > 0 && (
+-        <div>
+-          <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct * 100}%` }} /></div>
+-          <p className="text-xs text-muted mt-1 tabular-nums">{b.status === 'done' ? b.pages : b.page || 0} / {b.pages} págs · {Math.round(pct * 100)}%</p>
+-        </div>
+-      )}
+-      {b.status === 'reading' && (
+-        <div className="flex items-center gap-2">
+-          <input type="number" min="0" max={b.pages || undefined} value={b.page || 0} onChange={(e) => set({ page: Math.max(0, Number(e.target.value) || 0) })} aria-label="Página actual" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm tabular-nums" />
+-          <span className="text-xs text-muted flex-1">página actual</span>
+-          <button onClick={() => set({ status: 'done', page: b.pages, finishedAt: new Date().toISOString() })} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1 text-xs"><Check size={12} /> Terminado</button>
+-        </div>
+-      )}
+-      {b.status === 'want' && <button onClick={() => set({ status: 'reading' })} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-ink hover:border-red-500/50">Empezar a leer</button>}
+-      {b.status === 'done' && (
+-        <div className="flex items-center gap-0.5">
+-          {[1, 2, 3, 4, 5].map((n) => (
+-            <button key={n} onClick={() => set({ rating: b.rating === n ? 0 : n })} aria-label={`${n} estrellas`} className="p-0.5">
+-              <Star size={16} className={`transition-colors ${n <= (b.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-muted'}`} />
+-            </button>
+-          ))}
+-          <button onClick={() => set({ status: 'reading' })} className="ml-auto text-xs text-muted hover:text-ink">Reabrir</button>
+-        </div>
+-      )}
+-    </Card>
++    </section>
+   );
+ }
+ 
+ export default function ReadingPage() {
+-  const { books } = useStore();
++  const { books, readingLog } = useStore();
+   const now = useNow(3600000);
+   const [tab, setTab] = useState('reading');
+-  const [adding, setAdding] = useState(false);
+-  const st = readingStats(books, now);
+-  const list = books.filter((b) => b.status === tab);
++  const [sheet, setSheet] = useState(null); // { book } | { new: true }
++  const [heroId, setHeroId] = useState(null);
++  const st = readingStats(books, readingLog, now);
++  const reading = books.filter((b) => b.status === 'reading');
++  const hero = reading.find((b) => b.id === heroId) || reading[0];
++  const library = tab === 'reading' ? books : books.filter((b) => b.status === tab);
++  const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
++
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
+-      <div className="flex items-center justify-between gap-2">
+-        <h1 className="text-xl font-semibold">Lectura</h1>
+-        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"><Plus size={15} /> Libro</button>
++    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
++      <div className="flex items-center gap-4 flex-wrap">
++        <h1 className="text-2xl font-semibold">Reading List</h1>
++        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
++          {T.map(({ id, l, I }) => (
++            <button key={id} onClick={() => setTab(id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
++              <I size={14} /> {l}
++            </button>
++          ))}
++        </div>
++        <span className="flex-1" />
++        <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
+       </div>
++
++      {tab === 'reading' && (hero ? (
++        <>
++          {reading.length > 1 && (
++            <div className="flex gap-1.5 flex-wrap">
++              {reading.map((b) => (
++                <button key={b.id} onClick={() => setHeroId(b.id)} className={`px-3 py-1 rounded-full text-xs border transition-colors ${b.id === hero.id ? 'border-red-500/60 text-red-400' : 'border-line text-muted hover:text-ink'}`}>{b.title}</button>
++              ))}
++            </div>
++          )}
++          <Hero key={hero.id} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
++        </>
++      ) : (
++        <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
++      ))}
++
+       <div className="grid grid-cols-3 gap-3">
+-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Este año</p><p className="text-lg font-semibold tabular-nums">{st.doneYear} libros</p></Card>
+-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Total leídos</p><p className="text-lg font-semibold tabular-nums">{st.done}</p></Card>
+-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Páginas</p><p className="text-lg font-semibold tabular-nums">{st.pagesRead}</p></Card>
++        <Card><p className="text-sm text-muted">Leídos {now.getFullYear()}</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.doneYear}</p><p className="text-xs text-muted">libros</p></Card>
++        <Card><p className="text-sm text-muted">Páginas totales</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</p><p className="text-xs text-muted">páginas</p></Card>
++        <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
+       </div>
+-      <Segmented value={tab} onChange={setTab} options={BOOK_STATUS.map((s) => ({ v: s.id, l: `${s.label} (${books.filter((b) => b.status === s.id).length})` }))} />
+-      {list.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
+-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map((b) => <BookCard key={b.id} b={b} />)}</div>
++
++      <h2 className="font-semibold pt-1">Biblioteca ({library.length} {library.length === 1 ? 'libro' : 'libros'})</h2>
++      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
++        <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
++          {library.map((b) => {
++            const I = ICON[b.status];
++            return (
++              <button key={b.id} onClick={() => setSheet({ book: b })} className="text-left rounded-2xl border border-line bg-surface p-3 transition-all duration-200 hover:border-red-500/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 fade-up">
++                <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
++                <p className="mt-3 font-medium truncate">{b.title}</p>
++                <p className="text-xs text-muted truncate">{b.author || ' '}</p>
++                {b.status === 'done' && (
++                  <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
++                )}
++                {b.status === 'reading' && b.pages > 0 && (
++                  <div className="mt-2 h-1 rounded-full bg-raised overflow-hidden"><div className="h-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} /></div>
++                )}
++                <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[11px] text-muted">
++                  <I size={10} /> {b.status === 'done' && b.rating ? `${STATUS_LABEL.done} · ${b.rating} ${b.rating === 1 ? 'estrella' : 'estrellas'}` : STATUS_LABEL[b.status]}
++                </span>
++              </button>
++            );
++          })}
++        </div>
+       )}
+-      {adding && <BookEditor onClose={() => setAdding(false)} />}
++      {sheet && <BookSheet book={sheet.book} onClose={() => setSheet(null)} />}
+     </div>
+   );
+ }
+diff --git a/src/pages/TasksGraphPage.jsx b/src/pages/TasksGraphPage.jsx
+new file mode 100644
+index 0000000..1ebac66
+--- /dev/null
++++ b/src/pages/TasksGraphPage.jsx
+@@ -0,0 +1,424 @@
++import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
++import { Check, Inbox, ListChecks, Network, Pencil, Plus, Trash2, X } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { useNow } from '../hooks/useNow.js';
++import { addDays, fmtDay, localDateStamp, startOfDay } from '../lib/dates.js';
++import { hexOf } from '../lib/categories.js';
++import { DURATIONS, PRIORITIES } from '../lib/constants.js';
++import { uid } from '../services/storage.js';
++import TaskEditor from '../components/TaskEditor.jsx';
++import TasksPage from './TasksPage.jsx';
++import InboxPage from './InboxPage.jsx';
++
++const ORANGE = '#f97316';
++const durLabel = (m) => (m < 60 ? `${m} min` : m % 60 ? `${Math.floor(m / 60)} h ${m % 60}` : `${m / 60} h`);
++
++// Texto de metadatos: solo lo que la tarea realmente tiene
++function metaOf(t, now) {
++  const out = [];
++  if (t.start) {
++    const d = new Date(t.start);
++    const same = startOfDay(d).getTime() === startOfDay(now).getTime();
++    out.push(same ? 'hoy' : fmtDay(d, { weekday: 'short', day: 'numeric' }).replace('.', ''));
++    out.push(d.toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }));
++  } else if (t.due) {
++    const d = new Date(`${t.due}T12:00:00`);
++    const diff = Math.round((startOfDay(d) - startOfDay(now)) / 86400000);
++    out.push(diff === 0 ? 'para hoy' : diff === 1 ? 'para mañana' : fmtDay(d, { weekday: 'short', day: 'numeric' }).replace('.', ''));
++  }
++  if (t.duration) out.push(durLabel(t.duration));
++  return out.join(' · ');
++}
++
++// ---------- Distribución del grafo ----------
++const pill = (t, now) => {
++  const meta = metaOf(t, now);
++  const w = Math.max(70, Math.min(230, 26 + 6.2 * Math.max(t.title.length, meta.length * 0.85)));
++  return { w, h: meta ? 34 : 24, meta };
++};
++
++function buildGraph(categories, tasks, now) {
++  const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54 }];
++  const edges = [];
++  const n = Math.max(categories.length, 1);
++  categories.forEach((c, i) => {
++    const mine = tasks.filter((t) => t.category === c.id);
++    const subIds = new Set((c.subs || []).map((s) => s.id));
++    const direct = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory));
++    const items = [...(c.subs || []).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
++    const th = -Math.PI / 2 + (i * 2 * Math.PI) / n + 0.35;
++    const R = 245 + Math.min(items.length * 14, 110);
++    const color = hexOf(c.color);
++    const cx = Math.cos(th) * R;
++    const cy = Math.sin(th) * R;
++    const cat = { id: `cat:${c.id}`, kind: 'cat', x: cx, y: cy, r: 38, label: c.label, color, cat: c, chain: ['root', `cat:${c.id}`] };
++    nodes.push(cat);
++    edges.push({ from: 'root', to: cat.id, color, bend: 0.12, chain: cat.chain });
++    const span = items.length <= 1 ? 0 : Math.min(Math.PI * 1.25, 0.62 * items.length);
++    items.forEach((it, k) => {
++      const a = items.length <= 1 ? th : th - span / 2 + (span * (k + 0.5)) / items.length;
++      if (it.kind === 'sub') {
++        const sx = cx + Math.cos(a) * 118;
++        const sy = cy + Math.sin(a) * 118;
++        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 22, label: it.s.label, color, chain: [...cat.chain, `sub:${it.s.id}`] };
++        nodes.push(sn);
++        edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
++        const st = mine.filter((t) => t.subcategory === it.s.id);
++        const sspan = st.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * st.length);
++        st.forEach((t, j) => {
++          const b = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
++          const p = pill(t, now);
++          const d = 70 + p.w / 2 + (j % 2) * 24;
++          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(b) * d, y: sy + Math.sin(b) * d, task: t, color, ...p, chain: [...sn.chain, `t:${t.id}`] });
++          edges.push({ from: sn.id, to: `t:${t.id}`, color, bend: 0.25, chain: [...sn.chain, `t:${t.id}`] });
++        });
++      } else {
++        const p = pill(it.t, now);
++        const d = 70 + p.w / 2 + (k % 2) * 26;
++        nodes.push({ id: `t:${it.t.id}`, kind: 'task', x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, task: it.t, color, ...p, chain: [...cat.chain, `t:${it.t.id}`] });
++        edges.push({ from: cat.id, to: `t:${it.t.id}`, color, bend: 0.22, chain: [...cat.chain, `t:${it.t.id}`] });
++      }
++    });
++  });
++  const byId = Object.fromEntries(nodes.map((x) => [x.id, x]));
++  return { nodes, edges, byId };
++}
++
++const extent = (list) => {
++  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
++  for (const n of list) {
++    const hw = n.kind === 'task' ? n.w / 2 : n.r;
++    const hh = n.kind === 'task' ? n.h / 2 : n.r;
++    x0 = Math.min(x0, n.x - hw); x1 = Math.max(x1, n.x + hw); y0 = Math.min(y0, n.y - hh); y1 = Math.max(y1, n.y + hh);
++  }
++  return { x0, y0, x1, y1 };
++};
++const toVB = (e, pad = 70) => [e.x0 - pad, e.y0 - pad, e.x1 - e.x0 + pad * 2, e.y1 - e.y0 + pad * 2];
++
++const curve = (a, b, bend) => {
++  const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
++  const dx = b.x - a.x, dy = b.y - a.y;
++  return `M${a.x.toFixed(1)} ${a.y.toFixed(1)} Q${(mx - dy * bend).toFixed(1)} ${(my + dx * bend).toFixed(1)} ${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
++};
++
++// ---------- Panel «Nueva tarea» ----------
++function Chip({ active, color, onClick, children, dashed }) {
++  return (
++    <button type="button" onClick={onClick}
++      className={`px-3 py-1 rounded-lg text-sm border transition-all duration-200 ${dashed ? 'border-dashed' : ''} ${active ? 'text-ink font-medium' : 'border-line bg-raised/50 text-muted hover:text-ink'}`}
++      style={active ? { borderColor: color || ORANGE, background: `${color || ORANGE}26`, boxShadow: `0 0 10px ${color || ORANGE}40` } : undefined}>
++      {children}
++    </button>
++  );
++}
++
++function NewTaskPanel({ open, defaultCat, onClose }) {
++  const { categories, actions } = useStore();
++  const [title, setTitle] = useState('');
++  const [cat, setCat] = useState(null);
++  const [sub, setSub] = useState(null);
++  const [when, setWhen] = useState('none'); // none | today | tomorrow | time
++  const [dt, setDt] = useState('');
++  const [dur, setDur] = useState(null);
++  const [prio, setPrio] = useState(2);
++  const [addingSub, setAddingSub] = useState(false);
++  const [newSub, setNewSub] = useState('');
++  const inputRef = useRef(null);
++  const c = categories.find((x) => x.id === cat);
++
++  useEffect(() => {
++    if (!open) return;
++    setCat(defaultCat || null);
++    setSub(null);
++    setTimeout(() => inputRef.current?.focus(), 60);
++  }, [open, defaultCat]);
++
++  const reset = () => {
++    setTitle(''); setSub(null); setWhen('none'); setDt(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
++  };
++  const addSub = () => {
++    const label = newSub.trim();
++    if (!label || !c) return;
++    const id = uid();
++    actions.saveSub(c.id, { id, label, color: null });
++    setSub(id);
++    setNewSub('');
++    setAddingSub(false);
++  };
++  const save = () => {
++    if (!title.trim()) return;
++    const now = new Date();
++    const t = { title: title.trim(), category: cat, subcategory: cat ? sub : null, priority: prio, duration: dur };
++    if (when === 'today') t.due = localDateStamp(now);
++    else if (when === 'tomorrow') t.due = localDateStamp(addDays(now, 1));
++    else if (when === 'time' && dt) t.start = new Date(dt).toISOString();
++    actions.createTask(t);
++    reset();
++    onClose();
++  };
++
++  return (
++    <aside className={`absolute top-3 right-3 bottom-3 w-[380px] max-w-[92%] z-30 rounded-2xl border border-line bg-surface/95 backdrop-blur shadow-2xl shadow-black/60 flex flex-col transition-all duration-300 ease-out ${open ? 'translate-x-0 opacity-100' : 'translate-x-[110%] opacity-0 pointer-events-none'}`}
++      aria-hidden={!open}>
++      <div className="flex items-center justify-between px-5 py-4 border-b border-line">
++        <h2 className="font-semibold">Nueva tarea</h2>
++        <button onClick={onClose} aria-label="Cerrar" className="p-1 rounded-lg text-muted hover:text-ink"><X size={17} /></button>
++      </div>
++      <div className="flex-1 overflow-y-auto px-5 py-4 space-y-5">
++        <div>
++          <label className="block text-[11px] uppercase tracking-wider text-muted mb-1.5">Título</label>
++          <input ref={inputRef} value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} placeholder="¿Qué hay que hacer?"
++            className="w-full rounded-xl bg-raised border border-line px-3 py-2.5 text-sm focus:outline-none focus:border-red-500" />
++        </div>
++        <div>
++          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Categoría</p>
++          <div className="flex flex-wrap gap-1.5">
++            {categories.map((x) => (
++              <Chip key={x.id} active={cat === x.id} color={hexOf(x.color)} onClick={() => { setCat(cat === x.id ? null : x.id); setSub(null); }}>{x.label}</Chip>
++            ))}
++          </div>
++        </div>
++        {c && (
++          <div>
++            <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Subcategoría <span className="normal-case tracking-normal">(opcional)</span></p>
++            <div className="flex flex-wrap gap-1.5 items-center">
++              {(c.subs || []).map((s) => (
++                <Chip key={s.id} active={sub === s.id} color={hexOf(c.color)} onClick={() => setSub(sub === s.id ? null : s.id)}>{s.label}</Chip>
++              ))}
++              {addingSub ? (
++                <span className="inline-flex gap-1">
++                  <input autoFocus value={newSub} onChange={(e) => setNewSub(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') addSub(); if (e.key === 'Escape') setAddingSub(false); }} placeholder="Nueva…"
++                    className="w-28 rounded-lg bg-raised border border-line px-2 py-1 text-sm" />
++                  <button type="button" onClick={addSub} className="rounded-lg bg-red-600 text-white px-2.5 text-sm">OK</button>
++                </span>
++              ) : (
++                <Chip dashed onClick={() => setAddingSub(true)}>+ Añadir</Chip>
++              )}
++            </div>
++          </div>
++        )}
++        <div>
++          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Fecha y hora</p>
++          <div className="flex flex-wrap gap-1.5">
++            <Chip active={when === 'today'} onClick={() => setWhen(when === 'today' ? 'none' : 'today')}>Hoy</Chip>
++            <Chip active={when === 'tomorrow'} onClick={() => setWhen(when === 'tomorrow' ? 'none' : 'tomorrow')}>Mañana</Chip>
++            <Chip active={when === 'time'} onClick={() => setWhen(when === 'time' ? 'none' : 'time')}>+ Hora</Chip>
++            <Chip active={when === 'none'} onClick={() => setWhen('none')}>Sin fecha</Chip>
++          </div>
++          {when === 'time' && (
++            <input type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} className="mt-2 w-full rounded-xl bg-raised border border-line px-3 py-2 text-sm fade-up" />
++          )}
++        </div>
++        <div>
++          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Duración estimada</p>
++          <div className="flex flex-wrap gap-1.5">
++            {DURATIONS.map((d) => <Chip key={d.v} active={dur === d.v} onClick={() => setDur(dur === d.v ? null : d.v)}>{d.l}</Chip>)}
++          </div>
++        </div>
++        <div>
++          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Prioridad</p>
++          <div className="flex gap-1.5">
++            {PRIORITIES.map((p) => <Chip key={p.v} active={prio === p.v} onClick={() => setPrio(p.v)}>{p.l}</Chip>)}
++          </div>
++        </div>
++        {!cat && title.trim() && <p className="text-xs text-muted">Sin categoría la tarea irá al Inbox para clasificarla después.</p>}
++      </div>
++      <div className="p-4 border-t border-line">
++        <button onClick={save} disabled={!title.trim()} className="w-full rounded-xl bg-red-600 hover:bg-red-500 text-white py-2.5 font-medium shadow-lg shadow-red-600/25 disabled:opacity-40 transition-colors">Guardar</button>
++      </div>
++    </aside>
++  );
++}
++
++// ---------- Grafo ----------
++function Graph({ onEdit, defaultCatChange }) {
++  const { categories, tasks, actions } = useStore();
++  const now = useNow(60000);
++  const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category), [tasks]);
++  const g = useMemo(() => buildGraph(categories, live, now), [categories, live, now.getDate()]);
++  const [focus, setFocus] = useState(null);
++  const [hover, setHover] = useState(null);
++  const [pop, setPop] = useState(null); // { task, x, y }
++  const wrap = useRef(null);
++  const svgRef = useRef(null);
++
++  const globalVB = useMemo(() => toVB(extent(g.nodes)), [g]);
++  const targetVB = useMemo(() => {
++    if (!focus) return globalVB;
++    const ids = new Set(['root']);
++    g.nodes.forEach((n) => n.chain?.includes(`cat:${focus}`) && ids.add(n.id));
++    const list = g.nodes.filter((n) => ids.has(n.id)); // incluye TAREAS para poder volver con un clic
++    return list.length > 1 ? toVB(extent(list), 70) : globalVB;
++  }, [focus, g, globalVB]);
++
++  // Animación suave del viewBox
++  const vbRef = useRef(null);
++  const raf = useRef(0);
++  const apply = (v) => svgRef.current?.setAttribute('viewBox', v.map((x) => x.toFixed(1)).join(' '));
++  useEffect(() => {
++    const from = vbRef.current || targetVB;
++    const t0 = performance.now();
++    cancelAnimationFrame(raf.current);
++    const step = (t) => {
++      const k = Math.min((t - t0) / 520, 1);
++      const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
++      const v = from.map((a, i) => a + (targetVB[i] - a) * e);
++      vbRef.current = v;
++      apply(v);
++      if (k < 1) raf.current = requestAnimationFrame(step);
++    };
++    raf.current = requestAnimationFrame(step);
++    return () => cancelAnimationFrame(raf.current);
++  }, [targetVB]);
++
++  useEffect(() => { defaultCatChange(focus ? focus : null); }, [focus]); // eslint-disable-line
++  useEffect(() => {
++    const k = (e) => e.key === 'Escape' && setPop(null);
++    window.addEventListener('keydown', k);
++    return () => window.removeEventListener('keydown', k);
++  }, []);
++
++  const hot = hover ? new Set(g.byId[hover]?.chain || [hover]) : null;
++  const dimNode = (n) => (focus && n.id !== 'root' && !n.chain?.includes(`cat:${focus}`) ? 0.22 : 1);
++  const openPop = (e, task) => {
++    e.stopPropagation();
++    const r = wrap.current.getBoundingClientRect();
++    setPop({ task, x: Math.min(e.clientX - r.left + 12, r.width - 230), y: Math.min(e.clientY - r.top + 12, r.height - 150) });
++  };
++
++  return (
++    <div ref={wrap} className="relative h-full overflow-hidden rounded-2xl" onClick={() => setPop(null)}
++      style={{ backgroundImage: 'radial-gradient(rgb(var(--c-muted) / 0.22) 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
++      <svg ref={svgRef} viewBox={globalVB.join(' ')} className="w-full h-full select-none" role="img" aria-label="Grafo de tareas">
++        <defs>
++          <radialGradient id="rootg"><stop offset="0%" stopColor="#fb923c" /><stop offset="100%" stopColor="#ea580c" /></radialGradient>
++          <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
++        </defs>
++        {g.edges.map((e) => {
++          const a = g.byId[e.from], b = g.byId[e.to];
++          const on = hot && e.chain.every((id) => hot.has(id));
++          return (
++            <path key={e.to} d={curve(a, b, e.bend)} fill="none" stroke={e.color} strokeLinecap="round"
++              strokeWidth={on ? 3 : 1.8} opacity={(hot ? (on ? 1 : 0.18) : 0.55) * dimNode(b)}
++              style={{ transition: 'opacity .25s, stroke-width .25s' }} />
++          );
++        })}
++        {g.nodes.map((n) => {
++          const o = dimNode(n);
++          if (n.kind === 'root') {
++            return (
++              <g key="root" style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); setFocus(null); }}>
++                <circle r="84" fill={ORANGE} opacity="0.18" filter="url(#glow)" />
++                <circle r="70" fill="none" stroke={ORANGE} opacity="0.25" />
++                <circle r={n.r} fill="url(#rootg)" />
++                <text textAnchor="middle" y="6" fontSize="17" fontWeight="700" fill="#fff" letterSpacing="1">TAREAS</text>
++              </g>
++            );
++          }
++          if (n.kind === 'cat' || n.kind === 'sub') {
++            const isCat = n.kind === 'cat';
++            const sel = isCat && focus === n.cat.id;
++            return (
++              <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: isCat ? 'pointer' : 'default', transition: 'opacity .3s' }}
++                onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
++                onClick={isCat ? (e) => { e.stopPropagation(); setFocus(sel ? null : n.cat.id); } : undefined}>
++                {isCat && <circle r={n.r + 16} fill={n.color} opacity={sel || hover === n.id ? 0.3 : 0.14} filter="url(#glow)" style={{ transition: 'opacity .25s' }} />}
++                <circle r={n.r} fill={n.color} fillOpacity={isCat ? 0.35 : 0.22} stroke={n.color} strokeWidth={sel ? 3 : 1.5} />
++                <text textAnchor="middle" y={isCat ? 5 : 4} fontSize={isCat ? 14 : 10.5} fontWeight={isCat ? 600 : 500} fill="currentColor">{n.label}</text>
++              </g>
++            );
++          }
++          const t = n.task;
++          const on = hot?.has(n.id);
++          return (
++            <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: 'pointer', transition: 'opacity .3s' }}
++              onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onClick={(e) => openPop(e, t)}>
++              <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx="9" fill="rgb(var(--c-surface))" stroke={on ? n.color : 'rgb(var(--c-line))'} strokeWidth={on ? 1.8 : 1}
++                style={{ filter: on ? `drop-shadow(0 0 7px ${n.color})` : 'none', transition: 'stroke .2s, filter .2s' }} />
++              <circle cx={-n.w / 2 + 11} cy={n.meta ? -4 : 0} r="3.6" fill={n.color} />
++              <text x={-n.w / 2 + 20} y={n.meta ? -1 : 4} fontSize="11.5" fill="currentColor">{t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}</text>
++              {n.meta && <text x={-n.w / 2 + 20} y={12} fontSize="9.5" fill="currentColor" opacity="0.55">{n.meta}</text>}
++            </g>
++          );
++        })}
++      </svg>
++
++      {focus && (
++        <button onClick={(e) => { e.stopPropagation(); setFocus(null); }} className="absolute top-3 left-3 z-10 rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs text-muted hover:text-ink fade-up">
++          ← Vista global
++        </button>
++      )}
++      {live.length === 0 && (
++        <p className="absolute inset-x-0 bottom-6 text-center text-sm text-muted pointer-events-none">Aún no hay tareas con categoría. Pulsa N o «Nueva tarea».</p>
++      )}
++
++      {pop && (
++        <div className="absolute z-20 w-[220px] rounded-xl border border-line bg-surface shadow-2xl shadow-black/60 p-3 pop-in" style={{ left: pop.x, top: pop.y }} onClick={(e) => e.stopPropagation()}>
++          <p className="text-sm font-medium break-words">{pop.task.title}</p>
++          {metaOf(pop.task, now) && <p className="text-xs text-muted mt-0.5">{metaOf(pop.task, now)}</p>}
++          <div className="mt-3 grid grid-cols-3 gap-1.5">
++            <button onClick={() => { actions.completeTask(pop.task.id); setPop(null); }} className="flex flex-col items-center gap-1 rounded-lg border border-line py-1.5 text-[11px] hover:border-emerald-500 hover:text-emerald-400"><Check size={15} />Completar</button>
++            <button onClick={() => { onEdit(pop.task); setPop(null); }} className="flex flex-col items-center gap-1 rounded-lg border border-line py-1.5 text-[11px] hover:border-red-500/60"><Pencil size={15} />Editar</button>
++            <button onClick={() => { actions.deleteTask(pop.task.id); setPop(null); }} className="flex flex-col items-center gap-1 rounded-lg border border-line py-1.5 text-[11px] hover:border-red-500 hover:text-red-400"><Trash2 size={15} />Borrar</button>
++          </div>
++        </div>
++      )}
++    </div>
++  );
++}
++
++export default function TasksGraphPage() {
++  const { tasks, categories } = useStore();
++  const [view, setView] = useState('graph'); // graph | list | inbox
++  const [panel, setPanel] = useState(false);
++  const [focusCat, setFocusCat] = useState(null);
++  const [editing, setEditing] = useState(null);
++  const inbox = tasks.filter((t) => t.status === 'inbox').length;
++  const onFocus = useCallback((c) => setFocusCat(c), []);
++
++  // Atajo N: nueva tarea (si no se está escribiendo)
++  useEffect(() => {
++    const k = (e) => {
++      if (e.ctrlKey || e.metaKey || e.altKey || (e.key !== 'n' && e.key !== 'N')) return;
++      const el = e.target;
++      if (el.closest?.('input, textarea, select, [contenteditable=true]')) return;
++      e.preventDefault();
++      setPanel(true);
++    };
++    window.addEventListener('keydown', k);
++    return () => window.removeEventListener('keydown', k);
++  }, []);
++
++  if (view === 'inbox') return <div className="h-full overflow-y-auto"><InboxPage onBack={() => setView('graph')} /></div>;
++
++  return (
++    <div className="h-full flex flex-col">
++      <div className="flex items-center gap-3 px-6 pt-5 pb-3 flex-wrap">
++        <h1 className="text-2xl font-semibold">Tareas</h1>
++        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
++          {[{ v: 'graph', l: 'Grafo', I: Network }, { v: 'list', l: 'Lista', I: ListChecks }].map(({ v, l, I }) => (
++            <button key={v} onClick={() => setView(v)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${view === v ? 'bg-red-600/20 text-red-500 border border-red-500/40' : 'text-muted border border-transparent'}`}>
++              <I size={14} /> {l}
++            </button>
++          ))}
++        </div>
++        <button onClick={() => setView('inbox')} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-sm ${inbox ? 'border-red-500/60 text-red-400' : 'border-line text-muted'} hover:text-ink`}>
++          <Inbox size={14} /> Inbox ({inbox})
++        </button>
++        <span className="flex-1" />
++        <button onClick={() => setPanel(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25">
++          <Plus size={15} /> Nueva tarea <kbd className="ml-1 text-[10px] opacity-70 border border-white/30 rounded px-1">N</kbd>
++        </button>
++      </div>
++      <div className="flex-1 min-h-0 relative px-3 pb-3">
++        {view === 'graph' ? (
++          <Graph onEdit={(t) => setEditing(t)} defaultCatChange={onFocus} />
++        ) : (
++          <div className="h-full overflow-y-auto px-3"><TasksPage embedded /></div>
++        )}
++        <NewTaskPanel open={panel} defaultCat={focusCat} onClose={() => setPanel(false)} />
++      </div>
++      {editing && <TaskEditor key={editing.id} task={editing} initialStart={null} onClose={() => setEditing(null)} />}
++    </div>
++  );
++}
+diff --git a/src/pages/TasksPage.jsx b/src/pages/TasksPage.jsx
+index 86afdfd..0576f1b 100644
+--- a/src/pages/TasksPage.jsx
++++ b/src/pages/TasksPage.jsx
+@@ -12,7 +12,7 @@ import { resolveCat } from '../lib/categories.js';
+ import InboxPage from './InboxPage.jsx';
+ 
+ // Lista general de tareas SIN hora (p. ej. "Ordenar ropa") + acceso al Inbox.
+-export default function TasksPage() {
++export default function TasksPage({ embedded = false }) {
+   const { tasks, categories, actions } = useStore();
+   const now = useNow(60000);
+   const [view, setView] = useState('list');
+@@ -29,7 +29,9 @@ export default function TasksPage() {
+   );
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
++    <div className={embedded ? 'space-y-4' : 'p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4'}>
++      {!embedded && (
++        <>
+       <div className="flex items-center justify-between">
+         <h1 className="text-xl font-semibold">Tareas</h1>
+         <button
+@@ -72,6 +74,9 @@ export default function TasksPage() {
+         <ChevronRight size={18} className="text-muted shrink-0" />
+       </button>
+ 
++        </>
++      )}
++
+       <CategoryFilter hidden={hidden} setHidden={setHidden} />
+ 
+       {todos.length ? (
+diff --git a/src/services/storage.js b/src/services/storage.js
+index 360ee8d..a1d78ff 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -34,6 +34,7 @@ export const emptyState = () => ({
+   fixedLog: [], // confirmaciones por día de los bloques fijos vigilados: { fixedId, date, status }
+   transactions: [], // Budget: { id, type 'expense'|'income', amount, category, note, date 'YYYY-MM-DD' }
+   budgetRecurring: [], // Budget: movimientos mensuales { id, type, amount, category, note, day 1-31, from 'YYYY-MM', generated ['YYYY-MM'] }
++  readingLog: [], // Reading: páginas leídas por día { id, bookId, date 'YYYY-MM-DD', pages }
+   englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
+   englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
+   books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
+@@ -84,6 +85,7 @@ export function normalize(raw) {
+     balanceLog: arr(raw.balanceLog).filter((r) => r && r.id && r.date && r.scores && typeof r.scores === 'object'),
+     transactions: arr(raw.transactions).filter((x) => x && x.id && typeof x.date === 'string' && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense' })),
+     budgetRecurring: arr(raw.budgetRecurring).filter((x) => x && x.id && Number.isFinite(Number(x.amount))).map((x) => ({ ...x, amount: Number(x.amount), type: x.type === 'income' ? 'income' : 'expense', generated: arr(x.generated) })),
++    readingLog: arr(raw.readingLog).filter((x) => x && x.id && x.bookId && typeof x.date === 'string' && Number.isFinite(Number(x.pages))),
+     englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
+     englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
+     books: arr(raw.books).filter((x) => x && x.id && typeof x.title === 'string'),
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 12e05ac..34a254f 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -10,7 +10,7 @@ import { seedData } from '../lib/seed.js';
+ 
+ const Ctx = createContext(null);
+ 
+-const SECTION_LISTS = ['transactions', 'budgetRecurring', 'englishSessions', 'englishTasks', 'books'];
++const SECTION_LISTS = ['transactions', 'budgetRecurring', 'readingLog', 'englishSessions', 'englishTasks', 'books'];
+ 
+ const newTask = (title) => ({
+   id: uid(),
+@@ -442,6 +442,9 @@ function reducer(s, a) {
+     }
+     case 'LIST_DELETE':
+       return SECTION_LISTS.includes(a.list) ? { ...s, [a.list]: s[a.list].filter((x) => x.id !== a.id) } : s;
++    // Reading: borrar un libro borra también su registro de lectura
++    case 'BOOK_DELETE':
++      return { ...s, books: s.books.filter((x) => x.id !== a.id), readingLog: s.readingLog.filter((x) => x.bookId !== a.id) };
+ 
+     // Movimientos mensuales: crea los que tocan (una sola vez por mes, aunque luego se borren)
+     case 'RECURRING_SYNC': {
+@@ -598,6 +601,7 @@ export function StoreProvider({ children }) {
+       clearNotes: () => dispatch({ type: 'NOTES_CLEAR' }),
+       saveItem: (list, item) => dispatch({ type: 'LIST_SAVE', list, item: { id: uid(), ...item } }),
+       syncRecurring: () => dispatch({ type: 'RECURRING_SYNC', today: localDateStamp() }),
++      deleteBook: (id) => dispatch({ type: 'BOOK_DELETE', id }),
+       deleteItem: (list, id) => dispatch({ type: 'LIST_DELETE', list, id }),
+       saveDayReview: (review) => dispatch({ type: 'DAY_REVIEW', ...review }),
+       reorderSubjects: (ids) => dispatch({ type: 'REORDER', list: 'subjects', ids }),
+@@ -637,7 +641,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, readingLog: state.readingLog, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

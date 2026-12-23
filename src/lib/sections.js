@@ -102,15 +102,42 @@ export function englishStreak(sessions, now) {
 // ---------- Lectura ----------
 export const BOOK_STATUS = [
   { id: 'reading', label: 'Leyendo' },
-  { id: 'want', label: 'Por leer' },
+  { id: 'want', label: 'Pendientes' },
   { id: 'done', label: 'Leídos' },
 ];
 export const bookPct = (b) => (b.status === 'done' ? 1 : b.pages > 0 ? Math.min((b.page || 0) / b.pages, 1) : 0);
 
-export function readingStats(books, now) {
+// Racha de lectura: días seguidos con páginas registradas (si hoy aún no, cuenta desde ayer)
+export function readingStreak(log, now) {
+  const days = new Set(log.filter((x) => Number(x.pages) > 0).map((x) => x.date));
+  let d = startOfDay(now);
+  if (!days.has(localDateStamp(d))) d = addDays(d, -1);
+  let n = 0;
+  while (days.has(localDateStamp(d))) {
+    n += 1;
+    d = addDays(d, -1);
+  }
+  return n;
+}
+
+export function readingStats(books, log, now) {
   const year = String(now.getFullYear());
   const done = books.filter((b) => b.status === 'done');
-  const doneYear = done.filter((b) => (b.finishedAt || '').startsWith(year));
   const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
-  return { done: done.length, doneYear: doneYear.length, pagesRead, reading: books.filter((b) => b.status === 'reading').length };
+  return {
+    done: done.length,
+    doneYear: done.filter((b) => (b.finishedAt || '').startsWith(year)).length,
+    pagesRead,
+    streak: readingStreak(log, now),
+  };
+}
+
+// Última lectura de un libro: «hoy · 25 págs», «ayer · …», «hace N d · …»
+export function lastReadLabel(log, bookId, now) {
+  const mine = log.filter((x) => x.bookId === bookId).sort((a, b) => (a.date < b.date ? 1 : -1));
+  if (!mine.length) return null;
+  const last = mine[0].date;
+  const pages = mine.filter((x) => x.date === last).reduce((a, x) => a + Number(x.pages), 0);
+  const diff = Math.round((startOfDay(now) - startOfDay(new Date(`${last}T12:00:00`))) / 86400000);
+  return `${diff <= 0 ? 'hoy' : diff === 1 ? 'ayer' : `hace ${diff} d`} · ${pages} págs`;
 }

@@ -1,99 +1,226 @@
-import { useState } from 'react';
-import { BookOpen, Check, Plus, Star, Trash2 } from 'lucide-react';
+import { useRef, useState } from 'react';
+import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { BOOK_STATUS, bookPct, readingStats } from '../lib/sections.js';
+import { localDateStamp } from '../lib/dates.js';
+import { BOOK_STATUS, bookPct, lastReadLabel, readingStats } from '../lib/sections.js';
+import BookCover from '../components/BookCover.jsx';
 import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
-function BookEditor({ onClose }) {
+const STATUS_LABEL = { reading: 'Leyendo', want: 'Pendiente', done: 'Leído' };
+const ICON = { reading: BookOpen, want: Library, done: Check };
+
+// Reduce una imagen subida a ~300 px de ancho para no llenar el almacenamiento
+const fileToCover = (file) =>
+  new Promise((resolve) => {
+    const r = new FileReader();
+    r.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const k = Math.min(1, 300 / img.width);
+        const c = document.createElement('canvas');
+        c.width = img.width * k;
+        c.height = img.height * k;
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+        resolve(c.toDataURL('image/jpeg', 0.82));
+      };
+      img.onerror = () => resolve('');
+      img.src = r.result;
+    };
+    r.readAsDataURL(file);
+  });
+
+// Ficha del libro: alta y edición
+function BookSheet({ book, onClose }) {
   const { actions } = useStore();
-  const [title, setTitle] = useState('');
-  const [author, setAuthor] = useState('');
-  const [pages, setPages] = useState('');
-  const [status, setStatus] = useState('want');
+  const [f, setF] = useState(() => ({ title: '', author: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
+  const fileRef = useRef(null);
+  const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const save = () => {
-    if (!title.trim()) return;
-    actions.saveItem('books', { title: title.trim(), author: author.trim(), pages: Number(pages) || 0, page: 0, status, rating: 0, addedAt: new Date().toISOString(), finishedAt: null });
+    if (!f.title.trim()) return;
+    const pages = Number(f.pages) || 0;
+    const page = Math.min(Math.max(Number(f.page) || 0, 0), pages || Infinity);
+    const finishing = f.status === 'done' && book?.status !== 'done';
+    actions.saveItem('books', {
+      ...f,
+      title: f.title.trim(),
+      author: (f.author || '').trim(),
+      pages,
+      page: f.status === 'done' ? pages || page : f.status === 'want' ? 0 : page,
+      goal: Number(f.goal) || 0,
+      addedAt: f.addedAt || new Date().toISOString(),
+      finishedAt: f.status === 'done' ? (finishing || !f.finishedAt ? new Date().toISOString() : f.finishedAt) : null,
+    });
     onClose();
   };
   return (
-    <Modal open onClose={onClose} title="Nuevo libro">
-      <div className="space-y-3">
-        <Field label="Título"><input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} className={inputCls} /></Field>
-        <Field label="Autor"><input value={author} onChange={(e) => setAuthor(e.target.value)} className={inputCls} /></Field>
-        <Field label="Páginas"><input type="number" min="0" value={pages} onChange={(e) => setPages(e.target.value)} className={inputCls} /></Field>
-        <Field label="Estado"><Segmented value={status} onChange={setStatus} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
-        <button onClick={save} disabled={!title.trim()} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">Guardar</button>
+    <Modal open onClose={onClose} title={book ? 'Ficha del libro' : 'Añadir libro'} wide="xl">
+      <div className="grid gap-5 md:grid-cols-[150px_1fr]">
+        <div className="space-y-2">
+          <BookCover book={f} className="w-full aspect-[120/170]" />
+          <button type="button" onClick={() => fileRef.current?.click()} className="w-full inline-flex items-center justify-center gap-1.5 rounded-lg border border-line py-1.5 text-xs text-muted hover:text-ink">
+            <Upload size={13} /> Imagen propia
+          </button>
+          <input ref={fileRef} type="file" accept="image/*" hidden onChange={async (e) => e.target.files[0] && set({ cover: await fileToCover(e.target.files[0]) })} />
+          <input value={f.cover?.startsWith('data:') ? '' : f.cover || ''} onChange={(e) => set({ cover: e.target.value })} placeholder="o URL de portada" aria-label="URL de portada" className="w-full rounded-lg bg-raised border border-line px-2 py-1 text-xs" />
+          {f.cover && <button type="button" onClick={() => set({ cover: '' })} className="w-full text-xs text-muted hover:text-ink">Usar portada generada</button>}
+        </div>
+        <div className="space-y-3">
+          <Field label="Título"><input autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} className={inputCls} /></Field>
+          <Field label="Autor"><input value={f.author} onChange={(e) => set({ author: e.target.value })} className={inputCls} /></Field>
+          <div className="grid grid-cols-3 gap-3">
+            <Field label="Páginas"><input type="number" min="0" value={f.pages} onChange={(e) => set({ pages: e.target.value })} className={inputCls} /></Field>
+            <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
+            <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
+          </div>
+          <Field label="Estado"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
+          <Field label="Valoración">
+            <div className="flex gap-0.5">
+              {[1, 2, 3, 4, 5].map((n) => (
+                <button key={n} type="button" onClick={() => set({ rating: f.rating === n ? 0 : n })} aria-label={`${n} estrellas`} className="p-0.5">
+                  <Star size={22} className={`transition-colors ${n <= (f.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted'}`} />
+                </button>
+              ))}
+            </div>
+          </Field>
+          <Field label="Notas y citas">
+            <textarea value={f.notes} onChange={(e) => set({ notes: e.target.value })} rows={4} className={`${inputCls} resize-none`} placeholder="Ideas, citas, páginas a recordar…" />
+          </Field>
+          <div className="flex gap-2 pt-1">
+            {book && <ConfirmButton onConfirm={() => { actions.deleteBook(book.id); onClose(); }} confirmLabel="¿Borrar libro?" className="!px-3 !py-2" icon={<Trash2 size={15} />} />}
+            <button onClick={save} disabled={!f.title.trim()} className="flex-1 rounded-xl bg-red-600 hover:bg-red-500 text-white py-2.5 font-medium disabled:opacity-40">Guardar</button>
+          </div>
+        </div>
       </div>
     </Modal>
   );
 }
 
-function BookCard({ b }) {
+// Suma páginas sin abrir la ficha
+function AddPages({ book, onDone }) {
   const { actions } = useStore();
-  const pct = bookPct(b);
-  const set = (patch) => actions.saveItem('books', { ...b, ...patch });
+  const [n, setN] = useState('');
+  const go = () => {
+    const v = Math.round(Number(n));
+    if (!(v > 0)) return;
+    const page = book.pages ? Math.min(book.page + v, book.pages) : (book.page || 0) + v;
+    const finished = book.pages > 0 && page >= book.pages;
+    actions.saveItem('books', { ...book, page, ...(finished ? { status: 'done', finishedAt: new Date().toISOString() } : {}) });
+    actions.saveItem('readingLog', { bookId: book.id, date: localDateStamp(), pages: page - (book.page || 0) });
+    onDone();
+  };
   return (
-    <Card className="space-y-2 fade-up transition-colors hover:border-red-500/40">
-      <div className="flex items-start gap-2">
-        <BookOpen size={18} className="text-red-500 mt-0.5 shrink-0" />
-        <div className="flex-1 min-w-0">
-          <p className="font-medium truncate">{b.title}</p>
-          {b.author && <p className="text-xs text-muted truncate">{b.author}</p>}
+    <span className="inline-flex items-center gap-1 fade-up">
+      <input autoFocus type="number" min="1" value={n} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') onDone(); }} placeholder="págs" aria-label="Páginas leídas" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm" />
+      <button onClick={go} className="rounded-lg bg-red-600 text-white px-2.5 py-1 text-sm">Sumar</button>
+    </span>
+  );
+}
+
+function Hero({ book, log, now, onOpen }) {
+  const [adding, setAdding] = useState(false);
+  const pct = bookPct(book);
+  const last = lastReadLabel(log, book.id, now);
+  return (
+    <section className="rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-red-500/30 shadow-[0_0_40px_-18px_rgba(249,115,22,0.5)]">
+      <p className="text-[11px] tracking-[0.2em] text-red-500 font-medium mb-3">LEYENDO AHORA</p>
+      <div className="flex gap-6 flex-wrap sm:flex-nowrap">
+        <button onClick={onOpen} className="shrink-0 transition-transform duration-200 hover:scale-[1.03]" aria-label="Abrir ficha">
+          <BookCover book={book} className="w-[130px] aspect-[120/170] shadow-lg shadow-black/50 ring-1 ring-red-500/20" />
+        </button>
+        <div className="flex-1 min-w-0 flex flex-col justify-center">
+          <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
+          {book.author && <p className="text-muted mt-1">{book.author}</p>}
+          <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
+          <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
+            <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
+          </div>
+          <div className="mt-3 flex items-center gap-2 flex-wrap">
+            {book.goal > 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs"><Target size={12} className="text-red-500" /> Meta: {book.goal} págs/día</span>}
+            {adding ? <AddPages book={book} onDone={() => setAdding(false)} /> : (
+              <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:border-red-500/60 hover:text-red-400"><Plus size={12} /> Páginas</button>
+            )}
+          </div>
+          {last && <p className="mt-3 text-xs text-muted">Última lectura: {last}</p>}
         </div>
-        <ConfirmButton onConfirm={() => actions.deleteItem('books', b.id)} className="p-1.5 rounded-lg" icon={<Trash2 size={14} />} confirmLabel="¿Borrar?" />
       </div>
-      {b.status !== 'want' && b.pages > 0 && (
-        <div>
-          <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct * 100}%` }} /></div>
-          <p className="text-xs text-muted mt-1 tabular-nums">{b.status === 'done' ? b.pages : b.page || 0} / {b.pages} págs · {Math.round(pct * 100)}%</p>
-        </div>
-      )}
-      {b.status === 'reading' && (
-        <div className="flex items-center gap-2">
-          <input type="number" min="0" max={b.pages || undefined} value={b.page || 0} onChange={(e) => set({ page: Math.max(0, Number(e.target.value) || 0) })} aria-label="Página actual" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm tabular-nums" />
-          <span className="text-xs text-muted flex-1">página actual</span>
-          <button onClick={() => set({ status: 'done', page: b.pages, finishedAt: new Date().toISOString() })} className="inline-flex items-center gap-1 rounded-lg bg-emerald-600 text-white px-2.5 py-1 text-xs"><Check size={12} /> Terminado</button>
-        </div>
-      )}
-      {b.status === 'want' && <button onClick={() => set({ status: 'reading' })} className="rounded-lg border border-line px-2.5 py-1 text-xs text-muted hover:text-ink hover:border-red-500/50">Empezar a leer</button>}
-      {b.status === 'done' && (
-        <div className="flex items-center gap-0.5">
-          {[1, 2, 3, 4, 5].map((n) => (
-            <button key={n} onClick={() => set({ rating: b.rating === n ? 0 : n })} aria-label={`${n} estrellas`} className="p-0.5">
-              <Star size={16} className={`transition-colors ${n <= (b.rating || 0) ? 'fill-amber-400 text-amber-400' : 'text-muted'}`} />
-            </button>
-          ))}
-          <button onClick={() => set({ status: 'reading' })} className="ml-auto text-xs text-muted hover:text-ink">Reabrir</button>
-        </div>
-      )}
-    </Card>
+    </section>
   );
 }
 
 export default function ReadingPage() {
-  const { books } = useStore();
+  const { books, readingLog } = useStore();
   const now = useNow(3600000);
   const [tab, setTab] = useState('reading');
-  const [adding, setAdding] = useState(false);
-  const st = readingStats(books, now);
-  const list = books.filter((b) => b.status === tab);
+  const [sheet, setSheet] = useState(null); // { book } | { new: true }
+  const [heroId, setHeroId] = useState(null);
+  const st = readingStats(books, readingLog, now);
+  const reading = books.filter((b) => b.status === 'reading');
+  const hero = reading.find((b) => b.id === heroId) || reading[0];
+  const library = tab === 'reading' ? books : books.filter((b) => b.status === tab);
+  const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
+
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
-      <div className="flex items-center justify-between gap-2">
-        <h1 className="text-xl font-semibold">Lectura</h1>
-        <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 text-white px-3 py-1.5 text-sm"><Plus size={15} /> Libro</button>
+    <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
+      <div className="flex items-center gap-4 flex-wrap">
+        <h1 className="text-2xl font-semibold">Reading List</h1>
+        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+          {T.map(({ id, l, I }) => (
+            <button key={id} onClick={() => setTab(id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
+              <I size={14} /> {l}
+            </button>
+          ))}
+        </div>
+        <span className="flex-1" />
+        <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
       </div>
+
+      {tab === 'reading' && (hero ? (
+        <>
+          {reading.length > 1 && (
+            <div className="flex gap-1.5 flex-wrap">
+              {reading.map((b) => (
+                <button key={b.id} onClick={() => setHeroId(b.id)} className={`px-3 py-1 rounded-full text-xs border transition-colors ${b.id === hero.id ? 'border-red-500/60 text-red-400' : 'border-line text-muted hover:text-ink'}`}>{b.title}</button>
+              ))}
+            </div>
+          )}
+          <Hero key={hero.id} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
+        </>
+      ) : (
+        <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
+      ))}
+
       <div className="grid grid-cols-3 gap-3">
-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Este año</p><p className="text-lg font-semibold tabular-nums">{st.doneYear} libros</p></Card>
-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Total leídos</p><p className="text-lg font-semibold tabular-nums">{st.done}</p></Card>
-        <Card><p className="text-[11px] uppercase tracking-wider text-muted">Páginas</p><p className="text-lg font-semibold tabular-nums">{st.pagesRead}</p></Card>
+        <Card><p className="text-sm text-muted">Leídos {now.getFullYear()}</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.doneYear}</p><p className="text-xs text-muted">libros</p></Card>
+        <Card><p className="text-sm text-muted">Páginas totales</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</p><p className="text-xs text-muted">páginas</p></Card>
+        <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
       </div>
-      <Segmented value={tab} onChange={setTab} options={BOOK_STATUS.map((s) => ({ v: s.id, l: `${s.label} (${books.filter((b) => b.status === s.id).length})` }))} />
-      {list.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
-        <div className="grid gap-3 md:grid-cols-2 xl:grid-cols-3">{list.map((b) => <BookCard key={b.id} b={b} />)}</div>
+
+      <h2 className="font-semibold pt-1">Biblioteca ({library.length} {library.length === 1 ? 'libro' : 'libros'})</h2>
+      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
+        <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+          {library.map((b) => {
+            const I = ICON[b.status];
+            return (
+              <button key={b.id} onClick={() => setSheet({ book: b })} className="text-left rounded-2xl border border-line bg-surface p-3 transition-all duration-200 hover:border-red-500/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 fade-up">
+                <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
+                <p className="mt-3 font-medium truncate">{b.title}</p>
+                <p className="text-xs text-muted truncate">{b.author || ' '}</p>
+                {b.status === 'done' && (
+                  <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
+                )}
+                {b.status === 'reading' && b.pages > 0 && (
+                  <div className="mt-2 h-1 rounded-full bg-raised overflow-hidden"><div className="h-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} /></div>
+                )}
+                <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[11px] text-muted">
+                  <I size={10} /> {b.status === 'done' && b.rating ? `${STATUS_LABEL.done} · ${b.rating} ${b.rating === 1 ? 'estrella' : 'estrellas'}` : STATUS_LABEL[b.status]}
+                </span>
+              </button>
+            );
+          })}
+        </div>
       )}
-      {adding && <BookEditor onClose={() => setAdding(false)} />}
+      {sheet && <BookSheet book={sheet.book} onClose={() => setSheet(null)} />}
     </div>
   );
 }

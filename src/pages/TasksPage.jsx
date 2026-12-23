@@ -12,7 +12,7 @@ import { resolveCat } from '../lib/categories.js';
 import InboxPage from './InboxPage.jsx';
 
 // Lista general de tareas SIN hora (p. ej. "Ordenar ropa") + acceso al Inbox.
-export default function TasksPage() {
+export default function TasksPage({ embedded = false }) {
   const { tasks, categories, actions } = useStore();
   const now = useNow(60000);
   const [view, setView] = useState('list');
@@ -29,7 +29,9 @@ export default function TasksPage() {
   );
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+    <div className={embedded ? 'space-y-4' : 'p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4'}>
+      {!embedded && (
+        <>
       <div className="flex items-center justify-between">
         <h1 className="text-xl font-semibold">Tareas</h1>
         <button
@@ -71,6 +73,9 @@ export default function TasksPage() {
         )}
         <ChevronRight size={18} className="text-muted shrink-0" />
       </button>
+
+        </>
+      )}
 
       <CategoryFilter hidden={hidden} setHidden={setHidden} />
 
