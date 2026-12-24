@@ -1,11 +1,18 @@
 import { useRef, useState } from 'react';
-import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload } from 'lucide-react';
+import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { localDateStamp } from '../lib/dates.js';
-import { BOOK_STATUS, bookPct, lastReadLabel, readingStats } from '../lib/sections.js';
+import { BOOK_SORTS, BOOK_STATUS, allGenres, bookPct, genreColor, lastReadLabel, librarySort, readingStats } from '../lib/sections.js';
 import BookCover from '../components/BookCover.jsx';
 import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
+
+// Píldora discreta con el género (solo si el libro lo tiene)
+function GenrePill({ genre, custom }) {
+  if (!genre) return null;
+  const c = genreColor(genre, custom);
+  return <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]" style={{ color: c, background: `${c}1f`, border: `1px solid ${c}40` }}>{genre}</span>;
+}
 
 const STATUS_LABEL = { reading: 'Leyendo', want: 'Pendiente', done: 'Leído' };
 const ICON = { reading: BookOpen, want: Library, done: Check };
@@ -32,10 +39,18 @@ const fileToCover = (file) =>
 
 // Ficha del libro: alta y edición
 function BookSheet({ book, onClose }) {
-  const { actions } = useStore();
-  const [f, setF] = useState(() => ({ title: '', author: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
+  const { actions, settings } = useStore();
+  const custom = settings.bookGenres || [];
+  const [newG, setNewG] = useState(null); // null = cerrado
+  const [f, setF] = useState(() => ({ title: '', author: '', genre: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
   const fileRef = useRef(null);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
+  const addGenre = () => {
+    const g = (newG || '').trim();
+    if (g && !allGenres(custom).some((x) => x.toLowerCase() === g.toLowerCase())) actions.setSettings({ bookGenres: [...custom, g] });
+    if (g) set({ genre: allGenres(custom).find((x) => x.toLowerCase() === g.toLowerCase()) || g });
+    setNewG(null);
+  };
   const save = () => {
     if (!f.title.trim()) return;
     const pages = Number(f.pages) || 0;
@@ -73,6 +88,25 @@ function BookSheet({ book, onClose }) {
             <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
             <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
           </div>
+          <Field label="Género (opcional)">
+            <div className="flex flex-wrap gap-1.5">
+              {allGenres(custom).map((g) => {
+                const c = genreColor(g, custom);
+                const on = f.genre === g;
+                return (
+                  <button key={g} type="button" onClick={() => set({ genre: on ? '' : g })} className="rounded-full px-2.5 py-1 text-xs transition-colors" style={{ color: on ? '#fff' : c, background: on ? `${c}66` : `${c}14`, border: `1px solid ${c}${on ? 'aa' : '40'}` }}>{g}</button>
+                );
+              })}
+              {newG === null ? (
+                <button type="button" onClick={() => setNewG('')} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted hover:text-ink">+ Añadir género</button>
+              ) : (
+                <span className="inline-flex items-center gap-1">
+                  <input autoFocus value={newG} onChange={(e) => setNewG(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addGenre(); } if (e.key === 'Escape') setNewG(null); }} placeholder="Nuevo género" aria-label="Nuevo género" className="w-32 rounded-full bg-raised border border-line px-2.5 py-1 text-xs" />
+                  <button type="button" onClick={addGenre} className="rounded-full bg-red-600 text-white px-2.5 py-1 text-xs">Añadir</button>
+                </span>
+              )}
+            </div>
+          </Field>
           <Field label="Estado"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
           <Field label="Valoración">
             <div className="flex gap-0.5">
@@ -117,7 +151,7 @@ function AddPages({ book, onDone }) {
   );
 }
 
-function Hero({ book, log, now, onOpen }) {
+function Hero({ book, log, now, onOpen, custom }) {
   const [adding, setAdding] = useState(false);
   const pct = bookPct(book);
   const last = lastReadLabel(log, book.id, now);
@@ -131,6 +165,7 @@ function Hero({ book, log, now, onOpen }) {
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
           {book.author && <p className="text-muted mt-1">{book.author}</p>}
+          {book.genre && <div className="mt-2"><GenrePill genre={book.genre} custom={custom} /></div>}
           <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
           <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
             <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
@@ -149,15 +184,21 @@ function Hero({ book, log, now, onOpen }) {
 }
 
 export default function ReadingPage() {
-  const { books, readingLog } = useStore();
+  const { books, readingLog, settings, actions } = useStore();
+  const custom = settings.bookGenres || [];
   const now = useNow(3600000);
-  const [tab, setTab] = useState('reading');
+  const [tab, setTab] = useState('all'); // filtro de estado: all | reading | want | done
+  const [genreF, setGenreF] = useState('all');
+  const sort = BOOK_SORTS.some((o) => o.id === settings.bookSort) ? settings.bookSort : 'recent';
   const [sheet, setSheet] = useState(null); // { book } | { new: true }
   const [heroId, setHeroId] = useState(null);
   const st = readingStats(books, readingLog, now);
   const reading = books.filter((b) => b.status === 'reading');
   const hero = reading.find((b) => b.id === heroId) || reading[0];
-  const library = tab === 'reading' ? books : books.filter((b) => b.status === tab);
+  const library = librarySort(books, { status: tab, genre: genreF, sort });
+  const usedGenres = allGenres(custom).filter((g) => books.some((b) => b.genre === g));
+  const filtered = tab !== 'all' || genreF !== 'all';
+  const clearFilters = () => { setTab('all'); setGenreF('all'); };
   const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
 
   return (
@@ -166,7 +207,7 @@ export default function ReadingPage() {
         <h1 className="text-2xl font-semibold">Reading List</h1>
         <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
           {T.map(({ id, l, I }) => (
-            <button key={id} onClick={() => setTab(id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
+            <button key={id} onClick={() => setTab(tab === id ? 'all' : id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
               <I size={14} /> {l}
             </button>
           ))}
@@ -175,7 +216,7 @@ export default function ReadingPage() {
         <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
       </div>
 
-      {tab === 'reading' && (hero ? (
+      {(tab === 'reading' || tab === 'all') && (hero ? (
         <>
           {reading.length > 1 && (
             <div className="flex gap-1.5 flex-wrap">
@@ -184,7 +225,7 @@ export default function ReadingPage() {
               ))}
             </div>
           )}
-          <Hero key={hero.id} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
+          <Hero key={hero.id} custom={custom} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
         </>
       ) : (
         <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
@@ -196,8 +237,24 @@ export default function ReadingPage() {
         <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
       </div>
 
-      <h2 className="font-semibold pt-1">Biblioteca ({library.length} {library.length === 1 ? 'libro' : 'libros'})</h2>
-      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
+      <div className="flex flex-wrap items-center gap-2 pt-1">
+        <h2 className="font-semibold">Biblioteca ({filtered ? `${library.length} / ${books.length}` : library.length} {books.length === 1 ? 'libro' : 'libros'})</h2>
+        <select aria-label="Filtrar por estado" value={tab} onChange={(e) => setTab(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+          <option value="all">Todos</option>
+          <option value="reading">Leyendo</option>
+          <option value="want">Pendientes</option>
+          <option value="done">Leídos</option>
+        </select>
+        <select aria-label="Filtrar por género" value={genreF} onChange={(e) => setGenreF(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+          <option value="all">Todos los géneros</option>
+          {usedGenres.map((g) => <option key={g} value={g}>{g}</option>)}
+        </select>
+        <select aria-label="Ordenar" value={sort} onChange={(e) => actions.setSettings({ bookSort: e.target.value })} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+          {BOOK_SORTS.map((o) => <option key={o.id} value={o.id}>{o.l}</option>)}
+        </select>
+        {filtered && <button onClick={clearFilters} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"><X size={12} /> Limpiar filtros</button>}
+      </div>
+      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">{filtered ? 'Ningún libro coincide con los filtros. ' : 'Nada aquí todavía.'}{filtered && <button onClick={clearFilters} className="underline text-red-400">Limpiar filtros</button>}</p> : (
         <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {library.map((b) => {
             const I = ICON[b.status];
@@ -206,6 +263,7 @@ export default function ReadingPage() {
                 <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
                 <p className="mt-3 font-medium truncate">{b.title}</p>
                 <p className="text-xs text-muted truncate">{b.author || ' '}</p>
+                {b.genre && <div className="mt-1.5"><GenrePill genre={b.genre} custom={custom} /></div>}
                 {b.status === 'done' && (
                   <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
                 )}

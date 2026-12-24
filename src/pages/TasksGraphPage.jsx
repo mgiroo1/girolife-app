@@ -36,9 +36,40 @@ const pill = (t, now) => {
   const w = Math.max(70, Math.min(230, 26 + 6.2 * Math.max(t.title.length, meta.length * 0.85)));
   return { w, h: meta ? 34 : 24, meta };
 };
+const isSport = (c) => c.id === 'deporte' || /deporte/i.test(c.label || '');
 
-function buildGraph(categories, tasks, now) {
-  const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54 }];
+// Separación mínima entre nodos: los fijados (categorías, raíz y posiciones guardadas) no se mueven
+function separate(nodes, pinned) {
+  const GAP = 10;
+  const mv = (n) => !pinned.has(n.id) && n.kind !== 'cat' && n.kind !== 'root';
+  for (let it = 0; it < 90; it += 1) {
+    let moved = false;
+    for (let i = 0; i < nodes.length; i += 1) {
+      for (let j = i + 1; j < nodes.length; j += 1) {
+        const a = nodes[i], b = nodes[j];
+        const ma = mv(a), mb = mv(b);
+        if (!ma && !mb) continue;
+        const ox = a.hw + b.hw + GAP - Math.abs(a.x - b.x);
+        const oy = a.hh + b.hh + GAP - Math.abs(a.y - b.y);
+        if (ox <= 0 || oy <= 0) continue;
+        moved = true;
+        const wa = ma && mb ? 0.5 : ma ? 1 : 0;
+        const wb = 1 - wa;
+        if (ox < oy) {
+          const dir = a.x <= b.x ? -1 : 1;
+          a.x += dir * ox * wa; b.x -= dir * ox * wb;
+        } else {
+          const dir = a.y <= b.y ? -1 : 1;
+          a.y += dir * oy * wa; b.y -= dir * oy * wb;
+        }
+      }
+    }
+    if (!moved) break;
+  }
+}
+
+function buildGraph(categories, tasks, now, pins) {
+  const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54, hw: 70, hh: 70 }];
   const edges = [];
   const n = Math.max(categories.length, 1);
   categories.forEach((c, i) => {
@@ -47,49 +78,56 @@ function buildGraph(categories, tasks, now) {
     const direct = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory));
     const items = [...(c.subs || []).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
     const th = -Math.PI / 2 + (i * 2 * Math.PI) / n + 0.35;
-    const R = 245 + Math.min(items.length * 14, 110);
+    const R = 270 + Math.min(items.length * 12, 100);
     const color = hexOf(c.color);
     const cx = Math.cos(th) * R;
     const cy = Math.sin(th) * R;
-    const cat = { id: `cat:${c.id}`, kind: 'cat', x: cx, y: cy, r: 38, label: c.label, color, cat: c, chain: ['root', `cat:${c.id}`] };
+    const cat = { id: `cat:${c.id}`, kind: 'cat', x: cx, y: cy, r: 40, hw: 50, hh: 50, label: c.label, count: mine.length, color, cat: c, catId: c.id, chain: ['root', `cat:${c.id}`] };
     nodes.push(cat);
     edges.push({ from: 'root', to: cat.id, color, bend: 0.12, chain: cat.chain });
     const span = items.length <= 1 ? 0 : Math.min(Math.PI * 1.25, 0.62 * items.length);
     items.forEach((it, k) => {
       const a = items.length <= 1 ? th : th - span / 2 + (span * (k + 0.5)) / items.length;
       if (it.kind === 'sub') {
-        const sx = cx + Math.cos(a) * 118;
-        const sy = cy + Math.sin(a) * 118;
-        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 22, label: it.s.label, color, chain: [...cat.chain, `sub:${it.s.id}`] };
+        const sx = cx + Math.cos(a) * 125;
+        const sy = cy + Math.sin(a) * 125;
+        const st = mine.filter((t) => t.subcategory === it.s.id);
+        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 24, hw: 36, hh: 32, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
         nodes.push(sn);
         edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
-        const st = mine.filter((t) => t.subcategory === it.s.id);
         const sspan = st.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * st.length);
         st.forEach((t, j) => {
-          const b = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
+          const bb = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
           const p = pill(t, now);
-          const d = 70 + p.w / 2 + (j % 2) * 24;
-          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(b) * d, y: sy + Math.sin(b) * d, task: t, color, ...p, chain: [...sn.chain, `t:${t.id}`] });
+          const d = 75 + p.w / 2 + (j % 2) * 24;
+          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(bb) * d, y: sy + Math.sin(bb) * d, task: t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: it.s.id, chain: [...sn.chain, `t:${t.id}`] });
           edges.push({ from: sn.id, to: `t:${t.id}`, color, bend: 0.25, chain: [...sn.chain, `t:${t.id}`] });
         });
       } else {
         const p = pill(it.t, now);
-        const d = 70 + p.w / 2 + (k % 2) * 26;
-        nodes.push({ id: `t:${it.t.id}`, kind: 'task', x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, task: it.t, color, ...p, chain: [...cat.chain, `t:${it.t.id}`] });
+        const d = 75 + p.w / 2 + (k % 2) * 26;
+        nodes.push({ id: `t:${it.t.id}`, kind: 'task', x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, task: it.t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: null, chain: [...cat.chain, `t:${it.t.id}`] });
         edges.push({ from: cat.id, to: `t:${it.t.id}`, color, bend: 0.22, chain: [...cat.chain, `t:${it.t.id}`] });
       }
     });
   });
+  const pinned = new Set();
+  nodes.forEach((nd) => {
+    const p = pins?.[nd.id];
+    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { nd.x = p.x; nd.y = p.y; pinned.add(nd.id); }
+  });
+  separate(nodes, pinned);
   const byId = Object.fromEntries(nodes.map((x) => [x.id, x]));
   return { nodes, edges, byId };
 }
 
-const extent = (list) => {
+const extent = (list, posOf = (n) => n) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of list) {
-    const hw = n.kind === 'task' ? n.w / 2 : n.r;
-    const hh = n.kind === 'task' ? n.h / 2 : n.r;
-    x0 = Math.min(x0, n.x - hw); x1 = Math.max(x1, n.x + hw); y0 = Math.min(y0, n.y - hh); y1 = Math.max(y1, n.y + hh);
+    const p = posOf(n);
+    const hw = n.kind === 'task' ? n.w / 2 : n.hw || n.r;
+    const hh = n.kind === 'task' ? n.h / 2 : n.hh || n.r;
+    x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw); y0 = Math.min(y0, p.y - hh); y1 = Math.max(y1, p.y + hh);
   }
   return { x0, y0, x1, y1 };
 };
@@ -232,82 +270,223 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
 
 // ---------- Grafo ----------
 function Graph({ onEdit, defaultCatChange }) {
-  const { categories, tasks, actions } = useStore();
+  const { categories: allCats, tasks, settings, actions } = useStore();
   const now = useNow(60000);
   const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category), [tasks]);
-  const g = useMemo(() => buildGraph(categories, live, now), [categories, live, now.getDate()]);
-  const [focus, setFocus] = useState(null);
+  const showAll = !!settings.graphAll;
+  const categories = useMemo(
+    () => (showAll ? allCats : allCats.filter((c) => !isSport(c) && live.some((t) => t.category === c.id))),
+    [allCats, live, showAll],
+  );
+  const pins = settings.graphPos || null;
+  const g = useMemo(() => buildGraph(categories, live, now, pins), [categories, live, now.getDate(), pins]);
+
+  const [exp, setExp] = useState(() => new Set()); // categorías desplegadas
+  const [openSubs, setOpenSubs] = useState(() => new Set()); // subcategorías con sus tareas visibles
+  const [focusSub, setFocusSub] = useState(null);
   const [hover, setHover] = useState(null);
-  const [pop, setPop] = useState(null); // { task, x, y }
+  const [pop, setPop] = useState(null);
+  const [dragPos, setDragPos] = useState(null); // { id, x, y } mientras se arrastra
+  const [fitTick, setFitTick] = useState(0);
   const wrap = useRef(null);
   const svgRef = useRef(null);
+  const dragRef = useRef(null);
 
-  const globalVB = useMemo(() => toVB(extent(g.nodes)), [g]);
-  const targetVB = useMemo(() => {
-    if (!focus) return globalVB;
-    const ids = new Set(['root']);
-    g.nodes.forEach((n) => n.chain?.includes(`cat:${focus}`) && ids.add(n.id));
-    const list = g.nodes.filter((n) => ids.has(n.id)); // incluye TAREAS para poder volver con un clic
-    return list.length > 1 ? toVB(extent(list), 70) : globalVB;
-  }, [focus, g, globalVB]);
+  const posOf = useCallback((n) => (dragPos && dragPos.id === n.id ? dragPos : n), [dragPos]);
+  const visible = useCallback(
+    (n) => {
+      if (n.kind === 'root' || n.kind === 'cat') return true;
+      if (!exp.has(n.catId)) return false;
+      if (n.kind === 'sub') return true;
+      return !n.subId || openSubs.has(n.subId);
+    },
+    [exp, openSubs],
+  );
+  const focusCat = focusSub ? g.byId[`sub:${focusSub}`]?.catId : null;
+  const inFocus = (n) => !focusSub || n.id === 'root' || n.id === `cat:${focusCat}` || n.chain?.includes(`sub:${focusSub}`);
 
-  // Animación suave del viewBox
+  // Encuadre: depende de qué está desplegado, no de dónde arrastras
+  const fitKey = [[...exp].join(','), [...openSubs].join(','), focusSub, showAll, fitTick, categories.map((c) => c.id).join(',')].join('|');
+  const nodesRef = useRef(g);
+  nodesRef.current = g;
+  const visRef = useRef(visible);
+  visRef.current = visible;
   const vbRef = useRef(null);
   const raf = useRef(0);
   const apply = (v) => svgRef.current?.setAttribute('viewBox', v.map((x) => x.toFixed(1)).join(' '));
-  useEffect(() => {
-    const from = vbRef.current || targetVB;
+  const animateTo = useCallback((target) => {
+    const from = vbRef.current || target;
     const t0 = performance.now();
     cancelAnimationFrame(raf.current);
     const step = (t) => {
       const k = Math.min((t - t0) / 520, 1);
       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
-      const v = from.map((a, i) => a + (targetVB[i] - a) * e);
+      const v = from.map((a, i) => a + (target[i] - a) * e);
       vbRef.current = v;
       apply(v);
       if (k < 1) raf.current = requestAnimationFrame(step);
     };
     raf.current = requestAnimationFrame(step);
+  }, []);
+  useEffect(() => {
+    const gr = nodesRef.current;
+    let list = gr.nodes.filter((n) => visRef.current(n));
+    if (focusSub) list = list.filter((n) => n.id === 'root' || n.id === `cat:${focusCat}` || n.chain?.includes(`sub:${focusSub}`));
+    if (list.length) animateTo(toVB(extent(list), focusSub ? 60 : 80));
     return () => cancelAnimationFrame(raf.current);
-  }, [targetVB]);
+  }, [fitKey]); // eslint-disable-line
 
-  useEffect(() => { defaultCatChange(focus ? focus : null); }, [focus]); // eslint-disable-line
+  useEffect(() => { defaultCatChange(focusCat || (exp.size === 1 ? [...exp][0] : null)); }, [focusCat, exp]); // eslint-disable-line
   useEffect(() => {
     const k = (e) => e.key === 'Escape' && setPop(null);
     window.addEventListener('keydown', k);
     return () => window.removeEventListener('keydown', k);
   }, []);
 
-  const hot = hover ? new Set(g.byId[hover]?.chain || [hover]) : null;
-  const dimNode = (n) => (focus && n.id !== 'root' && !n.chain?.includes(`cat:${focus}`) ? 0.22 : 1);
-  const openPop = (e, task) => {
-    e.stopPropagation();
-    const r = wrap.current.getBoundingClientRect();
-    setPop({ task, x: Math.min(e.clientX - r.left + 12, r.width - 230), y: Math.min(e.clientY - r.top + 12, r.height - 150) });
+  // Zoom con la rueda (alrededor del cursor)
+  useEffect(() => {
+    const svg = svgRef.current;
+    if (!svg) return undefined;
+    const onWheel = (e) => {
+      e.preventDefault();
+      cancelAnimationFrame(raf.current);
+      const v = vbRef.current || svg.viewBox.baseVal && [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height];
+      if (!v) return;
+      const m = svg.getScreenCTM();
+      if (!m) return;
+      const pt = svg.createSVGPoint();
+      pt.x = e.clientX; pt.y = e.clientY;
+      const p = pt.matrixTransform(m.inverse());
+      const f = Math.min(Math.max(Math.exp(e.deltaY * 0.0012), 0.7), 1.4);
+      const w = Math.min(Math.max(v[2] * f, 160), 9000);
+      const k = w / v[2];
+      const nv = [p.x - (p.x - v[0]) * k, p.y - (p.y - v[1]) * k, w, v[3] * k];
+      vbRef.current = nv;
+      apply(nv);
+    };
+    svg.addEventListener('wheel', onWheel, { passive: false });
+    return () => svg.removeEventListener('wheel', onWheel);
+  }, []);
+
+  const toSvg = (cx, cy) => {
+    const svg = svgRef.current;
+    const pt = svg.createSVGPoint();
+    pt.x = cx; pt.y = cy;
+    return pt.matrixTransform(svg.getScreenCTM().inverse());
   };
 
+  const toggleCat = (id) =>
+    setExp((s) => {
+      const nx = new Set(s);
+      if (nx.has(id)) {
+        nx.delete(id);
+        if (focusCat === id) setFocusSub(null);
+      } else nx.add(id);
+      return nx;
+    });
+  const closeFocus = () => {
+    if (focusSub) setOpenSubs((s) => { const nx = new Set(s); nx.delete(focusSub); return nx; });
+    setFocusSub(null);
+  };
+  const toggleSub = (n) => {
+    if (focusSub === n.subId) { closeFocus(); return; }
+    setOpenSubs((s) => { const nx = new Set(s); if (focusSub) nx.delete(focusSub); nx.add(n.subId); return nx; });
+    setFocusSub(n.subId);
+  };
+  // Un nivel atrás: subcategoría → categoría → vista global
+  const back = () => {
+    if (focusSub) closeFocus();
+    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); }
+  };
+  const expandAll = () => { setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setFocusSub(null); };
+  const collapseAll = () => { setExp(new Set()); setOpenSubs(new Set()); setFocusSub(null); };
+  const allOpen = categories.length > 0 && categories.every((c) => exp.has(c.id));
+  const reset = () => { actions.setSettings({ graphPos: {} }); setFitTick((x) => x + 1); };
+
+  const onNodeDown = (e, n) => {
+    e.stopPropagation();
+    svgRef.current.setPointerCapture(e.pointerId);
+    const p = toSvg(e.clientX, e.clientY);
+    dragRef.current = { kind: 'node', n, px: p.x, py: p.y, ox: n.x, oy: n.y, cx: e.clientX, cy: e.clientY, moved: false, ev: e };
+  };
+  const onBgDown = (e) => {
+    if (e.target.closest?.('[data-hit]')) return;
+    svgRef.current.setPointerCapture(e.pointerId);
+    const v = vbRef.current || [0, 0, 1, 1];
+    cancelAnimationFrame(raf.current);
+    dragRef.current = { kind: 'pan', cx: e.clientX, cy: e.clientY, v0: [...v], scale: 1 / svgRef.current.getScreenCTM().a, moved: false };
+  };
+  const onMove = (e) => {
+    const d = dragRef.current;
+    if (!d) return;
+    if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) > 4) d.moved = true;
+    if (!d.moved) return;
+    if (d.kind === 'node') {
+      const p = toSvg(e.clientX, e.clientY);
+      setDragPos({ id: d.n.id, x: d.ox + p.x - d.px, y: d.oy + p.y - d.py });
+      setPop(null);
+    } else {
+      const nv = [d.v0[0] - (e.clientX - d.cx) * d.scale, d.v0[1] - (e.clientY - d.cy) * d.scale, d.v0[2], d.v0[3]];
+      vbRef.current = nv;
+      apply(nv);
+    }
+  };
+  const onUp = (e) => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    try { svgRef.current.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
+    if (!d) return;
+    if (d.kind === 'node') {
+      if (d.moved && dragPos) {
+        actions.setSettings({ graphPos: { ...(settings.graphPos || {}), [d.n.id]: { x: Math.round(dragPos.x), y: Math.round(dragPos.y) } } });
+        setDragPos(null);
+      } else if (!d.moved) {
+        if (d.n.kind === 'task') openPop(d.ev, d.n.task);
+        else if (d.n.kind === 'sub') toggleSub(d.n);
+      }
+    } else if (!d.moved) { setPop(null); back(); }
+  };
+
+  const hot = hover ? new Set(g.byId[hover]?.chain || [hover]) : null;
+  const openPop = (e, task) => {
+    const r = wrap.current.getBoundingClientRect();
+    setPop({ task, x: Math.max(8, Math.min(e.clientX - r.left + 12, r.width - 230)), y: Math.max(8, Math.min(e.clientY - r.top + 12, r.height - 150)) });
+  };
+  const hasPins = pins && Object.keys(pins).length > 0;
+  const focusNode = focusSub ? g.byId[`sub:${focusSub}`] : null;
+  const catNode = focusCat ? g.byId[`cat:${focusCat}`] : null;
+  const tbtn = 'rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs text-muted hover:text-ink transition-colors';
+
   return (
-    <div ref={wrap} className="relative h-full overflow-hidden rounded-2xl" onClick={() => setPop(null)}
+    <div ref={wrap} className="relative h-full overflow-hidden rounded-2xl"
       style={{ backgroundImage: 'radial-gradient(rgb(var(--c-muted) / 0.22) 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
-      <svg ref={svgRef} viewBox={globalVB.join(' ')} className="w-full h-full select-none" role="img" aria-label="Grafo de tareas">
+      <svg ref={svgRef} viewBox="-400 -400 800 800" className="w-full h-full select-none touch-none" role="img" aria-label="Grafo de tareas"
+        style={{ cursor: dragRef.current?.kind === 'pan' ? 'grabbing' : 'grab' }}
+        onPointerDown={onBgDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
         <defs>
           <radialGradient id="rootg"><stop offset="0%" stopColor="#fb923c" /><stop offset="100%" stopColor="#ea580c" /></radialGradient>
           <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
         </defs>
         {g.edges.map((e) => {
-          const a = g.byId[e.from], b = g.byId[e.to];
+          const a = posOf(g.byId[e.from]), b = posOf(g.byId[e.to]);
+          const nb = g.byId[e.to];
           const on = hot && e.chain.every((id) => hot.has(id));
+          const vis = visible(nb);
+          const dim = focusSub && !inFocus(nb) ? 0.18 : 1;
           return (
             <path key={e.to} d={curve(a, b, e.bend)} fill="none" stroke={e.color} strokeLinecap="round"
-              strokeWidth={on ? 3 : 1.8} opacity={(hot ? (on ? 1 : 0.18) : 0.55) * dimNode(b)}
-              style={{ transition: 'opacity .25s, stroke-width .25s' }} />
+              strokeWidth={on ? 3 : 1.8} opacity={vis ? (hot ? (on ? 1 : 0.18) : 0.55) * dim : 0}
+              style={{ transition: 'opacity .35s, stroke-width .25s', pointerEvents: 'none' }} />
           );
         })}
         {g.nodes.map((n) => {
-          const o = dimNode(n);
+          const p = posOf(n);
+          const vis = visible(n);
+          const dim = focusSub && !inFocus(n) ? 0.2 : 1;
+          const inner = { opacity: vis ? dim : 0, transform: vis ? 'scale(1)' : 'scale(0.55)', transition: dragPos?.id === n.id ? 'none' : 'opacity .35s ease, transform .35s ease', pointerEvents: vis ? 'auto' : 'none' };
           if (n.kind === 'root') {
             return (
-              <g key="root" style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); setFocus(null); }}>
+              <g key="root" data-hit style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); back(); }}>
                 <circle r="84" fill={ORANGE} opacity="0.18" filter="url(#glow)" />
                 <circle r="70" fill="none" stroke={ORANGE} opacity="0.25" />
                 <circle r={n.r} fill="url(#rootg)" />
@@ -315,45 +494,65 @@ function Graph({ onEdit, defaultCatChange }) {
               </g>
             );
           }
-          if (n.kind === 'cat' || n.kind === 'sub') {
-            const isCat = n.kind === 'cat';
-            const sel = isCat && focus === n.cat.id;
+          if (n.kind === 'cat') {
+            const sel = exp.has(n.catId);
             return (
-              <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: isCat ? 'pointer' : 'default', transition: 'opacity .3s' }}
-                onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
-                onClick={isCat ? (e) => { e.stopPropagation(); setFocus(sel ? null : n.cat.id); } : undefined}>
-                {isCat && <circle r={n.r + 16} fill={n.color} opacity={sel || hover === n.id ? 0.3 : 0.14} filter="url(#glow)" style={{ transition: 'opacity .25s' }} />}
-                <circle r={n.r} fill={n.color} fillOpacity={isCat ? 0.35 : 0.22} stroke={n.color} strokeWidth={sel ? 3 : 1.5} />
-                <text textAnchor="middle" y={isCat ? 5 : 4} fontSize={isCat ? 14 : 10.5} fontWeight={isCat ? 600 : 500} fill="currentColor">{n.label}</text>
+              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
+                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
+                  onClick={(e) => { e.stopPropagation(); toggleCat(n.catId); }}>
+                  <circle r={n.r + 16} fill={n.color} opacity={sel || hover === n.id ? 0.3 : 0.14} filter="url(#glow)" style={{ transition: 'opacity .25s' }} />
+                  <circle r={n.r} fill={n.color} fillOpacity={0.35} stroke={n.color} strokeWidth={sel ? 3 : 1.5} />
+                  <text textAnchor="middle" y="1" fontSize="14" fontWeight="600" fill="currentColor">{n.label}</text>
+                  <text textAnchor="middle" y="17" fontSize="10.5" fill="currentColor" opacity="0.65">{n.count} {n.count === 1 ? 'tarea' : 'tareas'}</text>
+                </g>
+              </g>
+            );
+          }
+          if (n.kind === 'sub') {
+            return (
+              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
+                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
+                  <circle r={n.r} fill={n.color} fillOpacity="0.22" stroke={n.color} strokeWidth={focusSub === n.subId ? 3 : 1.5} />
+                  <text textAnchor="middle" y="1" fontSize="10.5" fontWeight="500" fill="currentColor">{n.label.length > 10 ? `${n.label.slice(0, 9)}…` : n.label}</text>
+                  <text textAnchor="middle" y="12" fontSize="8.5" fill="currentColor" opacity="0.6">{n.count}</text>
+                </g>
               </g>
             );
           }
           const t = n.task;
           const on = hot?.has(n.id);
           return (
-            <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: 'pointer', transition: 'opacity .3s' }}
-              onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onClick={(e) => openPop(e, t)}>
-              <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx="9" fill="rgb(var(--c-surface))" stroke={on ? n.color : 'rgb(var(--c-line))'} strokeWidth={on ? 1.8 : 1}
-                style={{ filter: on ? `drop-shadow(0 0 7px ${n.color})` : 'none', transition: 'stroke .2s, filter .2s' }} />
-              <circle cx={-n.w / 2 + 11} cy={n.meta ? -4 : 0} r="3.6" fill={n.color} />
-              <text x={-n.w / 2 + 20} y={n.meta ? -1 : 4} fontSize="11.5" fill="currentColor">{t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}</text>
-              {n.meta && <text x={-n.w / 2 + 20} y={12} fontSize="9.5" fill="currentColor" opacity="0.55">{n.meta}</text>}
+            <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
+              <g style={{ ...inner, cursor: 'grab' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
+                <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx="9" fill="rgb(var(--c-surface))" stroke={on ? n.color : 'rgb(var(--c-line))'} strokeWidth={on ? 1.8 : 1}
+                  style={{ filter: on ? `drop-shadow(0 0 7px ${n.color})` : 'none', transition: 'stroke .2s, filter .2s' }} />
+                <circle cx={-n.w / 2 + 11} cy={n.meta ? -4 : 0} r="3.6" fill={n.color} />
+                <text x={-n.w / 2 + 20} y={n.meta ? -1 : 4} fontSize="11.5" fill="currentColor">{t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}</text>
+                {n.meta && <text x={-n.w / 2 + 20} y={12} fontSize="9.5" fill="currentColor" opacity="0.55">{n.meta}</text>}
+              </g>
             </g>
           );
         })}
       </svg>
 
-      {focus && (
-        <button onClick={(e) => { e.stopPropagation(); setFocus(null); }} className="absolute top-3 left-3 z-10 rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs text-muted hover:text-ink fade-up">
-          ← Vista global
+      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 text-xs">
+        <button onClick={collapseAll} className={`${tbtn} !px-2.5`}>TAREAS</button>
+        {catNode && (<><span className="text-muted">›</span><button onClick={closeFocus} className={`${tbtn} !px-2.5`} style={{ color: catNode.color }}>{catNode.label}</button></>)}
+        {focusNode && (<><span className="text-muted">›</span><span className={`${tbtn} !px-2.5 text-ink`}>{focusNode.label}</span></>)}
+      </div>
+      <div className="absolute top-3 right-3 z-10 flex gap-1.5">
+        <button onClick={allOpen ? collapseAll : expandAll} className={tbtn}>{allOpen ? 'Colapsar todo' : 'Expandir todo'}</button>
+        <button onClick={() => actions.setSettings({ graphAll: !showAll })} className={`${tbtn} ${showAll ? '!text-ink !border-red-500/50' : ''}`} title="Por defecto se ocultan Deporte y las categorías sin tareas activas">
+          {showAll ? 'Todas las categorías' : 'Solo con tareas'}
         </button>
-      )}
+        <button onClick={reset} className={tbtn} title={hasPins ? 'Quitar posiciones guardadas y recolocar' : 'Recolocar y encuadrar'}>Reordenar</button>
+      </div>
       {live.length === 0 && (
         <p className="absolute inset-x-0 bottom-6 text-center text-sm text-muted pointer-events-none">Aún no hay tareas con categoría. Pulsa N o «Nueva tarea».</p>
       )}
 
       {pop && (
-        <div className="absolute z-20 w-[220px] rounded-xl border border-line bg-surface shadow-2xl shadow-black/60 p-3 pop-in" style={{ left: pop.x, top: pop.y }} onClick={(e) => e.stopPropagation()}>
+        <div className="absolute z-20 w-[220px] rounded-xl border border-line bg-surface shadow-2xl shadow-black/60 p-3 pop-in" style={{ left: pop.x, top: pop.y }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
           <p className="text-sm font-medium break-words">{pop.task.title}</p>
           {metaOf(pop.task, now) && <p className="text-xs text-muted mt-0.5">{metaOf(pop.task, now)}</p>}
           <div className="mt-3 grid grid-cols-3 gap-1.5">

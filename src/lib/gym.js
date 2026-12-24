@@ -42,7 +42,8 @@ export function sessionFromActive(a, now = new Date()) {
     .filter((e) => e.sets.length);
   if (!exercises.length) return null;
   const minutes = a.startedAt ? Math.max(1, Math.round((now.getTime() - new Date(a.startedAt).getTime()) / 60000)) : null;
-  return { id: a.id, date: a.date, routineId: a.routineId || null, routineName: a.routineName || 'Entreno', minutes, exercises };
+  const volume = exercises.reduce((n, e) => n + e.sets.reduce((m, x) => m + (x.kg ?? 0) * (x.reps ?? 0), 0), 0);
+  return { id: a.id, date: a.date, routineId: a.routineId || null, routineName: a.routineName || 'Entreno', minutes, volume: Math.round(volume * 100) / 100, exercises };
 }
 
 // Última sesión (anterior a `before`, si se da) donde aparece el ejercicio -> { date, sets }
@@ -107,6 +108,9 @@ export function routineColor(name, allNames = []) {
   return ROUTINE_PALETTE[i % ROUTINE_PALETTE.length];
 }
 
+// Peso total movido en la sesión: suma de kg × reps de todas las series (se recalcula, así vale para sesiones antiguas y editadas)
+export const sessionVolume = (s) =>
+  s.exercises.reduce((n, e) => n + cleanSets(e.sets).reduce((m, x) => m + (x.kg ?? 0) * (x.reps ?? 0), 0), 0);
 export const sessionSets = (s) => s.exercises.reduce((n, e) => n + e.sets.length, 0);
 
 // Lunes de la semana de un 'YYYY-MM-DD', como 'YYYY-MM-DD'
@@ -145,9 +149,11 @@ export function routineSeries(sessions, routineName, metric) {
     .map((s) => {
       const sets = s.exercises.flatMap((e) => cleanSets(e.sets));
       const value =
-        metric === 'kg'
-          ? Math.max(0, ...sets.map((x) => x.kg ?? 0))
-          : sets.reduce((n, x) => n + (x.reps ?? 0), 0);
+        metric === 'vol'
+          ? sessionVolume(s)
+          : metric === 'kg'
+            ? Math.max(0, ...sets.map((x) => x.kg ?? 0))
+            : sets.reduce((n, x) => n + (x.reps ?? 0), 0);
       return { date: s.date, value };
     });
 }

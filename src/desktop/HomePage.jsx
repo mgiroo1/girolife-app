@@ -9,6 +9,7 @@ import { countdown, upcomingUni } from '../lib/uni.js';
 import { PALETTE, resolveCat } from '../lib/categories.js';
 import { daysSince, MAX_SCORE } from '../lib/balance.js';
 import { AgendaList, HabitChecks } from './Parts.jsx';
+import BookCover from '../components/BookCover.jsx';
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
@@ -268,7 +269,9 @@ export default function HomePage({ go, onEditTask }) {
         </Tile>
         <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
           {reading.length ? (
-            <div>
+            <div className="flex gap-3">
+              <BookCover book={reading[0]} className="w-[58px] shrink-0 aspect-[120/170] self-start shadow-md shadow-black/50" />
+              <div className="min-w-0 flex-1">
               <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
               <p className="mt-1 font-medium truncate">{reading[0].title}</p>
               {reading[0].author && <p className="text-xs text-muted truncate">{reading[0].author}</p>}
@@ -277,6 +280,7 @@ export default function HomePage({ go, onEditTask }) {
                 <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
               </div>
               {reading.length > 1 && <p className="mt-2 text-xs text-muted">+{reading.length - 1} más en curso</p>}
+              </div>
             </div>
           ) : (
             <p className="text-sm text-muted">Ningún libro en curso.</p>

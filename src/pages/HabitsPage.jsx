@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
+import { addDays, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
 import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
 import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
 import ReorderList from '../components/ReorderList.jsx';
@@ -226,7 +226,7 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
           <button onClick={() => { setOff((v) => v - 1); setSel(null); }} aria-label="Mes anterior del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
             <ChevronLeft size={17} />
           </button>
-          <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
+          <span className="text-sm font-semibold">{fmtMonthYear(month)}</span>
           <button onClick={() => { setOff((v) => v + 1); setSel(null); }} aria-label="Mes siguiente del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
             <ChevronRight size={17} />
           </button>
@@ -326,7 +326,7 @@ function HabitDetail({ habit, onBack }) {
         <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
           <ChevronLeft size={18} />
         </button>
-        <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
+        <span className="text-sm font-semibold">{fmtMonthYear(month)}</span>
         <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
           <ChevronRight size={18} />
         </button>

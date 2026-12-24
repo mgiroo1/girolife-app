@@ -1,0 +1,975 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 3f38af8..5b4d9b3 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.14.0",
++  "version": "0.15.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/GymSummary.jsx b/src/components/GymSummary.jsx
+index 1f1e7f6..e7aa024 100644
+--- a/src/components/GymSummary.jsx
++++ b/src/components/GymSummary.jsx
+@@ -1,14 +1,15 @@
+ import { useMemo, useState } from 'react';
+ import { ChevronLeft, ChevronRight } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+-import { localDateStamp } from '../lib/dates.js';
+-import { exKey, fmtNum, routineColor, routineHasWeight, routineSeries, sessionSets, weekStreak } from '../lib/gym.js';
++import { fmtMonthYear, localDateStamp } from '../lib/dates.js';
++import { exKey, fmtNum, routineColor, routineSeries, sessionSets, sessionVolume, weekStreak } from '../lib/gym.js';
+ import { Card, Segmented, inputCls } from './ui.jsx';
+ import SessionEditor from './SessionEditor.jsx';
+ 
+ const ORANGE = '#f97316';
+ const MONTHS = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
+ const stampOf = (y, m, d) => `${y}-${String(m + 1).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
++const fmtAxis = (n) => (Math.abs(n) >= 1000 ? `${(Math.round(n / 100) / 10).toLocaleString('es-ES')}k` : String(Math.round(n)));
+ const fmtShort = (stamp) => {
+   const d = new Date(`${stamp}T12:00:00`);
+   return `${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`;
+@@ -63,19 +64,19 @@ function TrainingCalendar({ sessions, names, now, onOpen }) {
+   const legend = names;
+   const selSessions = sel ? byDay.get(sel) || [] : [];
+   return (
+-    <Card className="space-y-3">
++    <Card className="space-y-3 h-full flex flex-col">
+       <div className="flex items-center justify-between">
+         <h2 className="font-semibold">Calendario de entrenamiento</h2>
+         <div className="flex items-center gap-1 text-sm">
+           <button aria-label="Mes anterior" onClick={() => setRef(new Date(y, m - 1, 1))} className="p-1 text-muted hover:text-ink"><ChevronLeft size={16} /></button>
+-          <span className="w-32 text-center capitalize">{MONTHS[m]} {y}</span>
++          <span className="w-36 text-center">{fmtMonthYear(ref)}</span>
+           <button aria-label="Mes siguiente" onClick={() => setRef(new Date(y, m + 1, 1))} className="p-1 text-muted hover:text-ink"><ChevronRight size={16} /></button>
+         </div>
+       </div>
+       <div className="grid grid-cols-7 gap-1 text-center text-[11px] text-muted">
+         {['L', 'M', 'X', 'J', 'V', 'S', 'D'].map((d) => <span key={d}>{d}</span>)}
+       </div>
+-      <div className="grid grid-cols-7 gap-1.5">
++      <div className="grid grid-cols-7 gap-1.5 flex-1 content-around" style={{ gridAutoRows: 'minmax(2.75rem, 1fr)' }}>
+         {cells.map((d, i) => {
+           if (!d) return <span key={`e${i}`} />;
+           const st = stampOf(y, m, d);
+@@ -88,11 +89,11 @@ function TrainingCalendar({ sessions, names, now, onOpen }) {
+               data-day={st}
+               data-trained={ss ? '1' : '0'}
+               onClick={() => setSel(isSel ? null : st)}
+-              className="mx-auto h-9 w-9 rounded-full text-xs tabular-nums transition-colors flex items-center justify-center"
++              className="mx-auto self-center h-11 w-11 rounded-full text-sm tabular-nums transition-colors flex items-center justify-center"
+               style={{
+-                border: `2px solid ${col || (st === today ? 'var(--c-muted)' : 'transparent')}`,
+-                background: ss ? `${col}${isSel ? '55' : '26'}` : isSel ? 'var(--c-raised)' : 'transparent',
+-                color: ss ? col : 'var(--c-muted)',
++                border: `2px solid ${col || (st === today ? 'rgba(255,255,255,.4)' : 'transparent')}`,
++                background: ss ? `${col}${isSel ? '55' : '26'}` : isSel ? 'rgba(255,255,255,.08)' : st === today ? 'rgba(255,255,255,.04)' : 'transparent',
++                color: ss ? col : '#d4d4d8',
+                 fontWeight: ss ? 700 : 400,
+               }}
+             >
+@@ -116,7 +117,7 @@ function TrainingCalendar({ sessions, names, now, onOpen }) {
+             <button key={s.id} onClick={() => onOpen(s)} className="w-full text-left rounded-lg border border-line bg-surface p-2.5">
+               <p className="text-sm font-semibold" style={{ color: routineColor(s.routineName, names) }}>{s.routineName}</p>
+               <p className="text-xs text-muted">
+-                {s.exercises.length} ejercicios · {sessionSets(s)} series{s.minutes ? ` · ${s.minutes} min` : ''}
++                {s.exercises.length} ejercicios · {sessionSets(s)} series{s.minutes ? ` · ${s.minutes} min` : ''} · {Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg
+               </p>
+               <p className="text-xs text-muted truncate">{s.exercises.map((e) => `${e.name}`).join(', ')}</p>
+               <p className="text-[11px] mt-1" style={{ color: ORANGE }}>Toca para ver y editar</p>
+@@ -140,15 +141,15 @@ function RoutineEvolution({ sessions, routines, names }) {
+   const [metric, setMetric] = useState(null); // null = automático
+   const [hover, setHover] = useState(null);
+   const name = options.find((n) => exKey(n) === exKey(sel)) || options[0] || '';
+-  const hasKg = name ? routineHasWeight(sessions, name) : false;
+-  const mt = metric === 'kg' && !hasKg ? 'reps' : metric || (hasKg ? 'kg' : 'reps');
++  const hasKg = name ? routineSeries(sessions, name, 'vol').some((p) => p.value > 0) : false;
++  const mt = metric === 'vol' && !hasKg ? 'reps' : metric || (hasKg ? 'vol' : 'reps');
+   const pts = name ? routineSeries(sessions, name, mt) : [];
+-  const unit = mt === 'kg' ? 'kg' : 'reps';
++  const unit = mt === 'vol' ? 'kg' : 'reps';
+   const col = name ? routineColor(name, names) : ORANGE;
+ 
+   const W = 420;
+   const H = 150;
+-  const P = { l: 30, r: 12, t: 14, b: 22 };
++  const P = { l: 38, r: 12, t: 14, b: 22 };
+   let body = null;
+   let best = null;
+   if (pts.length) {
+@@ -173,8 +174,8 @@ function RoutineEvolution({ sessions, routines, names }) {
+       <svg viewBox={`0 0 ${W} ${H}`} className="w-full" onMouseLeave={() => setHover(null)}>
+         {ticks.map((t, i) => (
+           <g key={i}>
+-            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="var(--c-line)" strokeWidth="1" strokeDasharray="3 4" />
+-            <text x={P.l - 5} y={y(t) + 3} textAnchor="end" fontSize="9" fill="var(--c-muted)">{Math.round(t)}</text>
++            <line x1={P.l} x2={W - P.r} y1={y(t)} y2={y(t)} stroke="rgba(255,255,255,.12)" strokeWidth="1" strokeDasharray="3 4" />
++            <text x={P.l - 5} y={y(t) + 3} textAnchor="end" fontSize="10" fill="#fdba74">{fmtAxis(t)}</text>
+           </g>
+         ))}
+         <path key={`${name}-${mt}`} d={d} fill="none" stroke={ORANGE} strokeWidth="2.5" strokeLinecap="round" pathLength="1" className="draw-line" />
+@@ -185,13 +186,13 @@ function RoutineEvolution({ sessions, routines, names }) {
+           </g>
+         ))}
+         {[0, pts.length - 1].filter((v, i, a) => a.indexOf(v) === i).map((i) => (
+-          <text key={i} x={xy[i][0]} y={H - 6} textAnchor={i === 0 && pts.length > 1 ? 'start' : i ? 'end' : 'middle'} fontSize="9" fill="var(--c-muted)">{fmtShort(pts[i].date)}</text>
++          <text key={i} x={xy[i][0]} y={H - 6} textAnchor={i === 0 && pts.length > 1 ? 'start' : i ? 'end' : 'middle'} fontSize="10" fill="#fdba74">{fmtShort(pts[i].date)}</text>
+         ))}
+         {hover != null && pts[hover] && (
+           <g>
+-            <rect x={Math.min(Math.max(xy[hover][0] - 38, 2), W - 78)} y={Math.max(xy[hover][1] - 30, 2)} width="76" height="20" rx="6" fill="var(--c-raised)" stroke="var(--c-line)" />
+-            <text x={Math.min(Math.max(xy[hover][0] - 38, 2), W - 78) + 38} y={Math.max(xy[hover][1] - 30, 2) + 13} textAnchor="middle" fontSize="10" fill="var(--c-ink)">
+-              {fmtShort(pts[hover].date)} · {fmtNum(pts[hover].value)} {unit}
++            <rect x={Math.min(Math.max(xy[hover][0] - 48, 2), W - 98)} y={Math.max(xy[hover][1] - 30, 2)} width="96" height="20" rx="6" fill="#27272a" stroke={ORANGE} />
++            <text x={Math.min(Math.max(xy[hover][0] - 48, 2), W - 98) + 48} y={Math.max(xy[hover][1] - 30, 2) + 13} textAnchor="middle" fontSize="10" fill="#ffffff">
++              {fmtShort(pts[hover].date)} · {Math.round(pts[hover].value).toLocaleString('es-ES')} {unit}
+             </text>
+           </g>
+         )}
+@@ -208,7 +209,7 @@ function RoutineEvolution({ sessions, routines, names }) {
+             <select className={`${inputCls} !w-auto !py-1 text-sm`} value={name} onChange={(e) => setSel(e.target.value)} aria-label="Rutina">
+               {options.map((n) => <option key={n} value={n}>{n}</option>)}
+             </select>
+-            <Segmented value={mt} onChange={setMetric} options={[{ v: 'kg', l: 'Peso' }, { v: 'reps', l: 'Reps' }]} />
++            <Segmented value={mt} onChange={setMetric} options={[{ v: 'vol', l: 'Peso total' }, { v: 'reps', l: 'Reps' }]} />
+           </div>
+         )}
+       </div>
+@@ -216,14 +217,14 @@ function RoutineEvolution({ sessions, routines, names }) {
+         <p className="text-sm text-muted text-center py-6">Guarda entrenos de una rutina para ver su evolución.</p>
+       ) : (
+         <>
+-          {mt === 'reps' && !hasKg && <p className="text-[11px] text-muted">Sin pesos registrados en esta rutina: se muestran las repeticiones totales por sesión.</p>}
++          {mt === 'reps' && !hasKg && <p className="text-[11px] text-muted">Sin pesos registrados en esta rutina: se muestran las repeticiones totales.</p>}
+           <div className="relative">
+             {body}
+             <span className="absolute right-1 top-0 rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: `${ORANGE}26`, color: ORANGE }}>
+-              Mejor: {fmtNum(best.value)} {unit}{delta > 0 ? ` (+${fmtNum(delta)})` : ''}
++              Mejor: {Math.round(best.value).toLocaleString('es-ES')} {unit}{delta > 0 ? ` (+${Math.round(delta).toLocaleString('es-ES')})` : ''}
+             </span>
+           </div>
+-          <p className="text-[11px] text-muted">{mt === 'kg' ? 'Peso máximo' : 'Repeticiones totales'} por sesión de <span style={{ color: col }}>{name}</span>.</p>
++          <p className="text-[11px] text-muted">{mt === 'vol' ? 'Peso total (suma de kg × reps)' : 'Repeticiones totales'} por sesión de <span style={{ color: col }}>{name}</span>.</p>
+         </>
+       )}
+     </Card>
+@@ -249,7 +250,7 @@ function LatestSessions({ sessions, names, onOpen, onAll }) {
+               <span className="block text-xs text-muted">{fmtLong(s.date)}{s.minutes ? ` · ${s.minutes} min` : ''}</span>
+             </span>
+             <span className="text-right text-xs text-muted shrink-0">
+-              {s.exercises.length} ejercicios<br />{sessionSets(s)} series
++              {s.exercises.length} ejercicios · {sessionSets(s)} series<br /><b style={{ color: ORANGE }}>{Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg</b>
+             </span>
+           </button>
+         );
+@@ -266,7 +267,7 @@ export default function GymSummary({ onAll }) {
+   return (
+     <div className="space-y-4">
+       <GymKpis sessions={sessions} now={now} />
+-      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-start">
++      <div className="grid grid-cols-1 xl:grid-cols-2 gap-4 items-stretch">
+         <TrainingCalendar sessions={sessions} names={names} now={now} onOpen={setEditing} />
+         <div className="space-y-4">
+           <RoutineEvolution sessions={sessions} routines={routines} names={names} />
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+index 4a0df95..4b6150e 100644
+--- a/src/desktop/HomePage.jsx
++++ b/src/desktop/HomePage.jsx
+@@ -9,6 +9,7 @@ import { countdown, upcomingUni } from '../lib/uni.js';
+ import { PALETTE, resolveCat } from '../lib/categories.js';
+ import { daysSince, MAX_SCORE } from '../lib/balance.js';
+ import { AgendaList, HabitChecks } from './Parts.jsx';
++import BookCover from '../components/BookCover.jsx';
+ import { MonthChart } from '../pages/HabitsPage.jsx';
+ import { Radar } from '../pages/BalancePage.jsx';
+ import { todayItems } from './today.js';
+@@ -268,7 +269,9 @@ export default function HomePage({ go, onEditTask }) {
+         </Tile>
+         <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
+           {reading.length ? (
+-            <div>
++            <div className="flex gap-3">
++              <BookCover book={reading[0]} className="w-[58px] shrink-0 aspect-[120/170] self-start shadow-md shadow-black/50" />
++              <div className="min-w-0 flex-1">
+               <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
+               <p className="mt-1 font-medium truncate">{reading[0].title}</p>
+               {reading[0].author && <p className="text-xs text-muted truncate">{reading[0].author}</p>}
+@@ -277,6 +280,7 @@ export default function HomePage({ go, onEditTask }) {
+                 <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
+               </div>
+               {reading.length > 1 && <p className="mt-2 text-xs text-muted">+{reading.length - 1} más en curso</p>}
++              </div>
+             </div>
+           ) : (
+             <p className="text-sm text-muted">Ningún libro en curso.</p>
+diff --git a/src/lib/gym.js b/src/lib/gym.js
+index 9bbf98b..a23d6a9 100644
+--- a/src/lib/gym.js
++++ b/src/lib/gym.js
+@@ -42,7 +42,8 @@ export function sessionFromActive(a, now = new Date()) {
+     .filter((e) => e.sets.length);
+   if (!exercises.length) return null;
+   const minutes = a.startedAt ? Math.max(1, Math.round((now.getTime() - new Date(a.startedAt).getTime()) / 60000)) : null;
+-  return { id: a.id, date: a.date, routineId: a.routineId || null, routineName: a.routineName || 'Entreno', minutes, exercises };
++  const volume = exercises.reduce((n, e) => n + e.sets.reduce((m, x) => m + (x.kg ?? 0) * (x.reps ?? 0), 0), 0);
++  return { id: a.id, date: a.date, routineId: a.routineId || null, routineName: a.routineName || 'Entreno', minutes, volume: Math.round(volume * 100) / 100, exercises };
+ }
+ 
+ // Última sesión (anterior a `before`, si se da) donde aparece el ejercicio -> { date, sets }
+@@ -107,6 +108,9 @@ export function routineColor(name, allNames = []) {
+   return ROUTINE_PALETTE[i % ROUTINE_PALETTE.length];
+ }
+ 
++// Peso total movido en la sesión: suma de kg × reps de todas las series (se recalcula, así vale para sesiones antiguas y editadas)
++export const sessionVolume = (s) =>
++  s.exercises.reduce((n, e) => n + cleanSets(e.sets).reduce((m, x) => m + (x.kg ?? 0) * (x.reps ?? 0), 0), 0);
+ export const sessionSets = (s) => s.exercises.reduce((n, e) => n + e.sets.length, 0);
+ 
+ // Lunes de la semana de un 'YYYY-MM-DD', como 'YYYY-MM-DD'
+@@ -145,9 +149,11 @@ export function routineSeries(sessions, routineName, metric) {
+     .map((s) => {
+       const sets = s.exercises.flatMap((e) => cleanSets(e.sets));
+       const value =
+-        metric === 'kg'
+-          ? Math.max(0, ...sets.map((x) => x.kg ?? 0))
+-          : sets.reduce((n, x) => n + (x.reps ?? 0), 0);
++        metric === 'vol'
++          ? sessionVolume(s)
++          : metric === 'kg'
++            ? Math.max(0, ...sets.map((x) => x.kg ?? 0))
++            : sets.reduce((n, x) => n + (x.reps ?? 0), 0);
+       return { date: s.date, value };
+     });
+ }
+diff --git a/src/lib/sections.js b/src/lib/sections.js
+index 9d513e5..5b0fa30 100644
+--- a/src/lib/sections.js
++++ b/src/lib/sections.js
+@@ -141,3 +141,35 @@ export function lastReadLabel(log, bookId, now) {
+   const diff = Math.round((startOfDay(now) - startOfDay(new Date(`${last}T12:00:00`))) / 86400000);
+   return `${diff <= 0 ? 'hoy' : diff === 1 ? 'ayer' : `hace ${diff} d`} · ${pages} págs`;
+ }
++
++// ---------- Géneros de libros (v0.15) ----------
++export const DEFAULT_GENRES = ['Ciencia ficción', 'Terror', 'Ciencia', 'Fantasía', 'Filosofía', 'Desarrollo', 'Biografía', 'Otros'];
++const GENRE_COLORS = ['#38bdf8', '#f87171', '#2dd4bf', '#c084fc', '#facc15', '#fb923c', '#f472b6', '#a3a3a3'];
++export const allGenres = (custom = []) => [...DEFAULT_GENRES, ...custom.filter((g) => g && !DEFAULT_GENRES.includes(g))];
++export function genreColor(genre, custom = []) {
++  const i = allGenres(custom).indexOf(genre);
++  return GENRE_COLORS[(i < 0 ? 7 : i) % GENRE_COLORS.length];
++}
++const STATUS_ORDER = { reading: 0, want: 1, done: 2 };
++export const BOOK_SORTS = [
++  { id: 'recent', l: 'Recientes' },
++  { id: 'status', l: 'Estado' },
++  { id: 'rating', l: 'Valoración' },
++  { id: 'progress', l: 'Progreso %' },
++  { id: 'title', l: 'Título (A–Z)' },
++  { id: 'finished', l: 'Fecha de lectura' },
++];
++// Filtra y ordena la biblioteca (no modifica el array original)
++export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent' } = {}) {
++  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || b.genre === genre));
++  const added = (b) => b.addedAt || '';
++  const cmp = {
++    recent: (a, b) => added(b).localeCompare(added(a)),
++    status: (a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || added(b).localeCompare(added(a)),
++    rating: (a, b) => (b.rating || 0) - (a.rating || 0) || added(b).localeCompare(added(a)),
++    progress: (a, b) => bookPct(b) - bookPct(a),
++    title: (a, b) => a.title.localeCompare(b.title, 'es'),
++    finished: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || ''),
++  }[sort] || (() => 0);
++  return [...list].sort(cmp);
++}
+diff --git a/src/pages/GymPage.jsx b/src/pages/GymPage.jsx
+index dd99612..7a21d03 100644
+--- a/src/pages/GymPage.jsx
++++ b/src/pages/GymPage.jsx
+@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
+ import { Dumbbell, Pencil, Play, Plus, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { uid } from '../services/storage.js';
+-import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, routineColor, sessionFromActive } from '../lib/gym.js';
++import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, routineColor, sessionFromActive, sessionVolume } from '../lib/gym.js';
+ import { Card, ConfirmButton, Modal, Segmented, inputCls } from '../components/ui.jsx';
+ import SetsEditor from '../components/SetsEditor.jsx';
+ import RoutineEditor from '../components/RoutineEditor.jsx';
+@@ -183,7 +183,7 @@ function History() {
+                 <p className="text-xs text-muted capitalize">{fmtDate(s.date)}</p>
+               </div>
+               <p className="text-xs text-muted truncate mt-0.5">
+-                {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''}
++                {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''} · {Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg
+               </p>
+               <p className="text-xs text-muted truncate">{s.exercises.map((e) => e.name).join(', ')}</p>
+             </button>
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index 273ad8a..9804227 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
+ import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { addDays, localDateStamp, startOfDay } from '../lib/dates.js';
++import { addDays, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
+ import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
+ import ReorderList from '../components/ReorderList.jsx';
+@@ -226,7 +226,7 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
+           <button onClick={() => { setOff((v) => v - 1); setSel(null); }} aria-label="Mes anterior del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
+             <ChevronLeft size={17} />
+           </button>
+-          <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
++          <span className="text-sm font-semibold">{fmtMonthYear(month)}</span>
+           <button onClick={() => { setOff((v) => v + 1); setSel(null); }} aria-label="Mes siguiente del gráfico" className="p-1.5 rounded-lg hover:bg-raised transition-colors">
+             <ChevronRight size={17} />
+           </button>
+@@ -326,7 +326,7 @@ function HabitDetail({ habit, onBack }) {
+         <button onClick={() => shift(-1)} aria-label="Mes anterior" className="p-2 rounded-lg hover:bg-raised">
+           <ChevronLeft size={18} />
+         </button>
+-        <span className="text-sm font-semibold capitalize">{month.toLocaleDateString('es-ES', { month: 'long', year: 'numeric' })}</span>
++        <span className="text-sm font-semibold">{fmtMonthYear(month)}</span>
+         <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-2 rounded-lg hover:bg-raised">
+           <ChevronRight size={18} />
+         </button>
+diff --git a/src/pages/ReadingPage.jsx b/src/pages/ReadingPage.jsx
+index 463e750..d4fd940 100644
+--- a/src/pages/ReadingPage.jsx
++++ b/src/pages/ReadingPage.jsx
+@@ -1,12 +1,19 @@
+ import { useRef, useState } from 'react';
+-import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload } from 'lucide-react';
++import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { localDateStamp } from '../lib/dates.js';
+-import { BOOK_STATUS, bookPct, lastReadLabel, readingStats } from '../lib/sections.js';
++import { BOOK_SORTS, BOOK_STATUS, allGenres, bookPct, genreColor, lastReadLabel, librarySort, readingStats } from '../lib/sections.js';
+ import BookCover from '../components/BookCover.jsx';
+ import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
+ 
++// Píldora discreta con el género (solo si el libro lo tiene)
++function GenrePill({ genre, custom }) {
++  if (!genre) return null;
++  const c = genreColor(genre, custom);
++  return <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]" style={{ color: c, background: `${c}1f`, border: `1px solid ${c}40` }}>{genre}</span>;
++}
++
+ const STATUS_LABEL = { reading: 'Leyendo', want: 'Pendiente', done: 'Leído' };
+ const ICON = { reading: BookOpen, want: Library, done: Check };
+ 
+@@ -32,10 +39,18 @@ const fileToCover = (file) =>
+ 
+ // Ficha del libro: alta y edición
+ function BookSheet({ book, onClose }) {
+-  const { actions } = useStore();
+-  const [f, setF] = useState(() => ({ title: '', author: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
++  const { actions, settings } = useStore();
++  const custom = settings.bookGenres || [];
++  const [newG, setNewG] = useState(null); // null = cerrado
++  const [f, setF] = useState(() => ({ title: '', author: '', genre: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
+   const fileRef = useRef(null);
+   const set = (patch) => setF((x) => ({ ...x, ...patch }));
++  const addGenre = () => {
++    const g = (newG || '').trim();
++    if (g && !allGenres(custom).some((x) => x.toLowerCase() === g.toLowerCase())) actions.setSettings({ bookGenres: [...custom, g] });
++    if (g) set({ genre: allGenres(custom).find((x) => x.toLowerCase() === g.toLowerCase()) || g });
++    setNewG(null);
++  };
+   const save = () => {
+     if (!f.title.trim()) return;
+     const pages = Number(f.pages) || 0;
+@@ -73,6 +88,25 @@ function BookSheet({ book, onClose }) {
+             <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
+             <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
+           </div>
++          <Field label="Género (opcional)">
++            <div className="flex flex-wrap gap-1.5">
++              {allGenres(custom).map((g) => {
++                const c = genreColor(g, custom);
++                const on = f.genre === g;
++                return (
++                  <button key={g} type="button" onClick={() => set({ genre: on ? '' : g })} className="rounded-full px-2.5 py-1 text-xs transition-colors" style={{ color: on ? '#fff' : c, background: on ? `${c}66` : `${c}14`, border: `1px solid ${c}${on ? 'aa' : '40'}` }}>{g}</button>
++                );
++              })}
++              {newG === null ? (
++                <button type="button" onClick={() => setNewG('')} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted hover:text-ink">+ Añadir género</button>
++              ) : (
++                <span className="inline-flex items-center gap-1">
++                  <input autoFocus value={newG} onChange={(e) => setNewG(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addGenre(); } if (e.key === 'Escape') setNewG(null); }} placeholder="Nuevo género" aria-label="Nuevo género" className="w-32 rounded-full bg-raised border border-line px-2.5 py-1 text-xs" />
++                  <button type="button" onClick={addGenre} className="rounded-full bg-red-600 text-white px-2.5 py-1 text-xs">Añadir</button>
++                </span>
++              )}
++            </div>
++          </Field>
+           <Field label="Estado"><Segmented value={f.status} onChange={(v) => set({ status: v })} options={BOOK_STATUS.map((s) => ({ v: s.id, l: s.label }))} /></Field>
+           <Field label="Valoración">
+             <div className="flex gap-0.5">
+@@ -117,7 +151,7 @@ function AddPages({ book, onDone }) {
+   );
+ }
+ 
+-function Hero({ book, log, now, onOpen }) {
++function Hero({ book, log, now, onOpen, custom }) {
+   const [adding, setAdding] = useState(false);
+   const pct = bookPct(book);
+   const last = lastReadLabel(log, book.id, now);
+@@ -131,6 +165,7 @@ function Hero({ book, log, now, onOpen }) {
+         <div className="flex-1 min-w-0 flex flex-col justify-center">
+           <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
+           {book.author && <p className="text-muted mt-1">{book.author}</p>}
++          {book.genre && <div className="mt-2"><GenrePill genre={book.genre} custom={custom} /></div>}
+           <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
+           <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
+             <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
+@@ -149,15 +184,21 @@ function Hero({ book, log, now, onOpen }) {
+ }
+ 
+ export default function ReadingPage() {
+-  const { books, readingLog } = useStore();
++  const { books, readingLog, settings, actions } = useStore();
++  const custom = settings.bookGenres || [];
+   const now = useNow(3600000);
+-  const [tab, setTab] = useState('reading');
++  const [tab, setTab] = useState('all'); // filtro de estado: all | reading | want | done
++  const [genreF, setGenreF] = useState('all');
++  const sort = BOOK_SORTS.some((o) => o.id === settings.bookSort) ? settings.bookSort : 'recent';
+   const [sheet, setSheet] = useState(null); // { book } | { new: true }
+   const [heroId, setHeroId] = useState(null);
+   const st = readingStats(books, readingLog, now);
+   const reading = books.filter((b) => b.status === 'reading');
+   const hero = reading.find((b) => b.id === heroId) || reading[0];
+-  const library = tab === 'reading' ? books : books.filter((b) => b.status === tab);
++  const library = librarySort(books, { status: tab, genre: genreF, sort });
++  const usedGenres = allGenres(custom).filter((g) => books.some((b) => b.genre === g));
++  const filtered = tab !== 'all' || genreF !== 'all';
++  const clearFilters = () => { setTab('all'); setGenreF('all'); };
+   const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
+ 
+   return (
+@@ -166,7 +207,7 @@ export default function ReadingPage() {
+         <h1 className="text-2xl font-semibold">Reading List</h1>
+         <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+           {T.map(({ id, l, I }) => (
+-            <button key={id} onClick={() => setTab(id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
++            <button key={id} onClick={() => setTab(tab === id ? 'all' : id)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
+               <I size={14} /> {l}
+             </button>
+           ))}
+@@ -175,7 +216,7 @@ export default function ReadingPage() {
+         <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
+       </div>
+ 
+-      {tab === 'reading' && (hero ? (
++      {(tab === 'reading' || tab === 'all') && (hero ? (
+         <>
+           {reading.length > 1 && (
+             <div className="flex gap-1.5 flex-wrap">
+@@ -184,7 +225,7 @@ export default function ReadingPage() {
+               ))}
+             </div>
+           )}
+-          <Hero key={hero.id} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
++          <Hero key={hero.id} custom={custom} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
+         </>
+       ) : (
+         <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
+@@ -196,8 +237,24 @@ export default function ReadingPage() {
+         <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
+       </div>
+ 
+-      <h2 className="font-semibold pt-1">Biblioteca ({library.length} {library.length === 1 ? 'libro' : 'libros'})</h2>
+-      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">Nada aquí todavía.</p> : (
++      <div className="flex flex-wrap items-center gap-2 pt-1">
++        <h2 className="font-semibold">Biblioteca ({filtered ? `${library.length} / ${books.length}` : library.length} {books.length === 1 ? 'libro' : 'libros'})</h2>
++        <select aria-label="Filtrar por estado" value={tab} onChange={(e) => setTab(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
++          <option value="all">Todos</option>
++          <option value="reading">Leyendo</option>
++          <option value="want">Pendientes</option>
++          <option value="done">Leídos</option>
++        </select>
++        <select aria-label="Filtrar por género" value={genreF} onChange={(e) => setGenreF(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
++          <option value="all">Todos los géneros</option>
++          {usedGenres.map((g) => <option key={g} value={g}>{g}</option>)}
++        </select>
++        <select aria-label="Ordenar" value={sort} onChange={(e) => actions.setSettings({ bookSort: e.target.value })} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
++          {BOOK_SORTS.map((o) => <option key={o.id} value={o.id}>{o.l}</option>)}
++        </select>
++        {filtered && <button onClick={clearFilters} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"><X size={12} /> Limpiar filtros</button>}
++      </div>
++      {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">{filtered ? 'Ningún libro coincide con los filtros. ' : 'Nada aquí todavía.'}{filtered && <button onClick={clearFilters} className="underline text-red-400">Limpiar filtros</button>}</p> : (
+         <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+           {library.map((b) => {
+             const I = ICON[b.status];
+@@ -206,6 +263,7 @@ export default function ReadingPage() {
+                 <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
+                 <p className="mt-3 font-medium truncate">{b.title}</p>
+                 <p className="text-xs text-muted truncate">{b.author || ' '}</p>
++                {b.genre && <div className="mt-1.5"><GenrePill genre={b.genre} custom={custom} /></div>}
+                 {b.status === 'done' && (
+                   <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
+                 )}
+diff --git a/src/pages/TasksGraphPage.jsx b/src/pages/TasksGraphPage.jsx
+index 1ebac66..fdf8b0a 100644
+--- a/src/pages/TasksGraphPage.jsx
++++ b/src/pages/TasksGraphPage.jsx
+@@ -36,9 +36,40 @@ const pill = (t, now) => {
+   const w = Math.max(70, Math.min(230, 26 + 6.2 * Math.max(t.title.length, meta.length * 0.85)));
+   return { w, h: meta ? 34 : 24, meta };
+ };
++const isSport = (c) => c.id === 'deporte' || /deporte/i.test(c.label || '');
+ 
+-function buildGraph(categories, tasks, now) {
+-  const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54 }];
++// Separación mínima entre nodos: los fijados (categorías, raíz y posiciones guardadas) no se mueven
++function separate(nodes, pinned) {
++  const GAP = 10;
++  const mv = (n) => !pinned.has(n.id) && n.kind !== 'cat' && n.kind !== 'root';
++  for (let it = 0; it < 90; it += 1) {
++    let moved = false;
++    for (let i = 0; i < nodes.length; i += 1) {
++      for (let j = i + 1; j < nodes.length; j += 1) {
++        const a = nodes[i], b = nodes[j];
++        const ma = mv(a), mb = mv(b);
++        if (!ma && !mb) continue;
++        const ox = a.hw + b.hw + GAP - Math.abs(a.x - b.x);
++        const oy = a.hh + b.hh + GAP - Math.abs(a.y - b.y);
++        if (ox <= 0 || oy <= 0) continue;
++        moved = true;
++        const wa = ma && mb ? 0.5 : ma ? 1 : 0;
++        const wb = 1 - wa;
++        if (ox < oy) {
++          const dir = a.x <= b.x ? -1 : 1;
++          a.x += dir * ox * wa; b.x -= dir * ox * wb;
++        } else {
++          const dir = a.y <= b.y ? -1 : 1;
++          a.y += dir * oy * wa; b.y -= dir * oy * wb;
++        }
++      }
++    }
++    if (!moved) break;
++  }
++}
++
++function buildGraph(categories, tasks, now, pins) {
++  const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54, hw: 70, hh: 70 }];
+   const edges = [];
+   const n = Math.max(categories.length, 1);
+   categories.forEach((c, i) => {
+@@ -47,49 +78,56 @@ function buildGraph(categories, tasks, now) {
+     const direct = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory));
+     const items = [...(c.subs || []).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
+     const th = -Math.PI / 2 + (i * 2 * Math.PI) / n + 0.35;
+-    const R = 245 + Math.min(items.length * 14, 110);
++    const R = 270 + Math.min(items.length * 12, 100);
+     const color = hexOf(c.color);
+     const cx = Math.cos(th) * R;
+     const cy = Math.sin(th) * R;
+-    const cat = { id: `cat:${c.id}`, kind: 'cat', x: cx, y: cy, r: 38, label: c.label, color, cat: c, chain: ['root', `cat:${c.id}`] };
++    const cat = { id: `cat:${c.id}`, kind: 'cat', x: cx, y: cy, r: 40, hw: 50, hh: 50, label: c.label, count: mine.length, color, cat: c, catId: c.id, chain: ['root', `cat:${c.id}`] };
+     nodes.push(cat);
+     edges.push({ from: 'root', to: cat.id, color, bend: 0.12, chain: cat.chain });
+     const span = items.length <= 1 ? 0 : Math.min(Math.PI * 1.25, 0.62 * items.length);
+     items.forEach((it, k) => {
+       const a = items.length <= 1 ? th : th - span / 2 + (span * (k + 0.5)) / items.length;
+       if (it.kind === 'sub') {
+-        const sx = cx + Math.cos(a) * 118;
+-        const sy = cy + Math.sin(a) * 118;
+-        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 22, label: it.s.label, color, chain: [...cat.chain, `sub:${it.s.id}`] };
++        const sx = cx + Math.cos(a) * 125;
++        const sy = cy + Math.sin(a) * 125;
++        const st = mine.filter((t) => t.subcategory === it.s.id);
++        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 24, hw: 36, hh: 32, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
+         nodes.push(sn);
+         edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
+-        const st = mine.filter((t) => t.subcategory === it.s.id);
+         const sspan = st.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * st.length);
+         st.forEach((t, j) => {
+-          const b = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
++          const bb = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
+           const p = pill(t, now);
+-          const d = 70 + p.w / 2 + (j % 2) * 24;
+-          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(b) * d, y: sy + Math.sin(b) * d, task: t, color, ...p, chain: [...sn.chain, `t:${t.id}`] });
++          const d = 75 + p.w / 2 + (j % 2) * 24;
++          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(bb) * d, y: sy + Math.sin(bb) * d, task: t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: it.s.id, chain: [...sn.chain, `t:${t.id}`] });
+           edges.push({ from: sn.id, to: `t:${t.id}`, color, bend: 0.25, chain: [...sn.chain, `t:${t.id}`] });
+         });
+       } else {
+         const p = pill(it.t, now);
+-        const d = 70 + p.w / 2 + (k % 2) * 26;
+-        nodes.push({ id: `t:${it.t.id}`, kind: 'task', x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, task: it.t, color, ...p, chain: [...cat.chain, `t:${it.t.id}`] });
++        const d = 75 + p.w / 2 + (k % 2) * 26;
++        nodes.push({ id: `t:${it.t.id}`, kind: 'task', x: cx + Math.cos(a) * d, y: cy + Math.sin(a) * d, task: it.t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: null, chain: [...cat.chain, `t:${it.t.id}`] });
+         edges.push({ from: cat.id, to: `t:${it.t.id}`, color, bend: 0.22, chain: [...cat.chain, `t:${it.t.id}`] });
+       }
+     });
+   });
++  const pinned = new Set();
++  nodes.forEach((nd) => {
++    const p = pins?.[nd.id];
++    if (p && Number.isFinite(p.x) && Number.isFinite(p.y)) { nd.x = p.x; nd.y = p.y; pinned.add(nd.id); }
++  });
++  separate(nodes, pinned);
+   const byId = Object.fromEntries(nodes.map((x) => [x.id, x]));
+   return { nodes, edges, byId };
+ }
+ 
+-const extent = (list) => {
++const extent = (list, posOf = (n) => n) => {
+   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+   for (const n of list) {
+-    const hw = n.kind === 'task' ? n.w / 2 : n.r;
+-    const hh = n.kind === 'task' ? n.h / 2 : n.r;
+-    x0 = Math.min(x0, n.x - hw); x1 = Math.max(x1, n.x + hw); y0 = Math.min(y0, n.y - hh); y1 = Math.max(y1, n.y + hh);
++    const p = posOf(n);
++    const hw = n.kind === 'task' ? n.w / 2 : n.hw || n.r;
++    const hh = n.kind === 'task' ? n.h / 2 : n.hh || n.r;
++    x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw); y0 = Math.min(y0, p.y - hh); y1 = Math.max(y1, p.y + hh);
+   }
+   return { x0, y0, x1, y1 };
+ };
+@@ -232,82 +270,223 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+ 
+ // ---------- Grafo ----------
+ function Graph({ onEdit, defaultCatChange }) {
+-  const { categories, tasks, actions } = useStore();
++  const { categories: allCats, tasks, settings, actions } = useStore();
+   const now = useNow(60000);
+   const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category), [tasks]);
+-  const g = useMemo(() => buildGraph(categories, live, now), [categories, live, now.getDate()]);
+-  const [focus, setFocus] = useState(null);
++  const showAll = !!settings.graphAll;
++  const categories = useMemo(
++    () => (showAll ? allCats : allCats.filter((c) => !isSport(c) && live.some((t) => t.category === c.id))),
++    [allCats, live, showAll],
++  );
++  const pins = settings.graphPos || null;
++  const g = useMemo(() => buildGraph(categories, live, now, pins), [categories, live, now.getDate(), pins]);
++
++  const [exp, setExp] = useState(() => new Set()); // categorías desplegadas
++  const [openSubs, setOpenSubs] = useState(() => new Set()); // subcategorías con sus tareas visibles
++  const [focusSub, setFocusSub] = useState(null);
+   const [hover, setHover] = useState(null);
+-  const [pop, setPop] = useState(null); // { task, x, y }
++  const [pop, setPop] = useState(null);
++  const [dragPos, setDragPos] = useState(null); // { id, x, y } mientras se arrastra
++  const [fitTick, setFitTick] = useState(0);
+   const wrap = useRef(null);
+   const svgRef = useRef(null);
++  const dragRef = useRef(null);
+ 
+-  const globalVB = useMemo(() => toVB(extent(g.nodes)), [g]);
+-  const targetVB = useMemo(() => {
+-    if (!focus) return globalVB;
+-    const ids = new Set(['root']);
+-    g.nodes.forEach((n) => n.chain?.includes(`cat:${focus}`) && ids.add(n.id));
+-    const list = g.nodes.filter((n) => ids.has(n.id)); // incluye TAREAS para poder volver con un clic
+-    return list.length > 1 ? toVB(extent(list), 70) : globalVB;
+-  }, [focus, g, globalVB]);
++  const posOf = useCallback((n) => (dragPos && dragPos.id === n.id ? dragPos : n), [dragPos]);
++  const visible = useCallback(
++    (n) => {
++      if (n.kind === 'root' || n.kind === 'cat') return true;
++      if (!exp.has(n.catId)) return false;
++      if (n.kind === 'sub') return true;
++      return !n.subId || openSubs.has(n.subId);
++    },
++    [exp, openSubs],
++  );
++  const focusCat = focusSub ? g.byId[`sub:${focusSub}`]?.catId : null;
++  const inFocus = (n) => !focusSub || n.id === 'root' || n.id === `cat:${focusCat}` || n.chain?.includes(`sub:${focusSub}`);
+ 
+-  // Animación suave del viewBox
++  // Encuadre: depende de qué está desplegado, no de dónde arrastras
++  const fitKey = [[...exp].join(','), [...openSubs].join(','), focusSub, showAll, fitTick, categories.map((c) => c.id).join(',')].join('|');
++  const nodesRef = useRef(g);
++  nodesRef.current = g;
++  const visRef = useRef(visible);
++  visRef.current = visible;
+   const vbRef = useRef(null);
+   const raf = useRef(0);
+   const apply = (v) => svgRef.current?.setAttribute('viewBox', v.map((x) => x.toFixed(1)).join(' '));
+-  useEffect(() => {
+-    const from = vbRef.current || targetVB;
++  const animateTo = useCallback((target) => {
++    const from = vbRef.current || target;
+     const t0 = performance.now();
+     cancelAnimationFrame(raf.current);
+     const step = (t) => {
+       const k = Math.min((t - t0) / 520, 1);
+       const e = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+-      const v = from.map((a, i) => a + (targetVB[i] - a) * e);
++      const v = from.map((a, i) => a + (target[i] - a) * e);
+       vbRef.current = v;
+       apply(v);
+       if (k < 1) raf.current = requestAnimationFrame(step);
+     };
+     raf.current = requestAnimationFrame(step);
++  }, []);
++  useEffect(() => {
++    const gr = nodesRef.current;
++    let list = gr.nodes.filter((n) => visRef.current(n));
++    if (focusSub) list = list.filter((n) => n.id === 'root' || n.id === `cat:${focusCat}` || n.chain?.includes(`sub:${focusSub}`));
++    if (list.length) animateTo(toVB(extent(list), focusSub ? 60 : 80));
+     return () => cancelAnimationFrame(raf.current);
+-  }, [targetVB]);
++  }, [fitKey]); // eslint-disable-line
+ 
+-  useEffect(() => { defaultCatChange(focus ? focus : null); }, [focus]); // eslint-disable-line
++  useEffect(() => { defaultCatChange(focusCat || (exp.size === 1 ? [...exp][0] : null)); }, [focusCat, exp]); // eslint-disable-line
+   useEffect(() => {
+     const k = (e) => e.key === 'Escape' && setPop(null);
+     window.addEventListener('keydown', k);
+     return () => window.removeEventListener('keydown', k);
+   }, []);
+ 
++  // Zoom con la rueda (alrededor del cursor)
++  useEffect(() => {
++    const svg = svgRef.current;
++    if (!svg) return undefined;
++    const onWheel = (e) => {
++      e.preventDefault();
++      cancelAnimationFrame(raf.current);
++      const v = vbRef.current || svg.viewBox.baseVal && [svg.viewBox.baseVal.x, svg.viewBox.baseVal.y, svg.viewBox.baseVal.width, svg.viewBox.baseVal.height];
++      if (!v) return;
++      const m = svg.getScreenCTM();
++      if (!m) return;
++      const pt = svg.createSVGPoint();
++      pt.x = e.clientX; pt.y = e.clientY;
++      const p = pt.matrixTransform(m.inverse());
++      const f = Math.min(Math.max(Math.exp(e.deltaY * 0.0012), 0.7), 1.4);
++      const w = Math.min(Math.max(v[2] * f, 160), 9000);
++      const k = w / v[2];
++      const nv = [p.x - (p.x - v[0]) * k, p.y - (p.y - v[1]) * k, w, v[3] * k];
++      vbRef.current = nv;
++      apply(nv);
++    };
++    svg.addEventListener('wheel', onWheel, { passive: false });
++    return () => svg.removeEventListener('wheel', onWheel);
++  }, []);
++
++  const toSvg = (cx, cy) => {
++    const svg = svgRef.current;
++    const pt = svg.createSVGPoint();
++    pt.x = cx; pt.y = cy;
++    return pt.matrixTransform(svg.getScreenCTM().inverse());
++  };
++
++  const toggleCat = (id) =>
++    setExp((s) => {
++      const nx = new Set(s);
++      if (nx.has(id)) {
++        nx.delete(id);
++        if (focusCat === id) setFocusSub(null);
++      } else nx.add(id);
++      return nx;
++    });
++  const closeFocus = () => {
++    if (focusSub) setOpenSubs((s) => { const nx = new Set(s); nx.delete(focusSub); return nx; });
++    setFocusSub(null);
++  };
++  const toggleSub = (n) => {
++    if (focusSub === n.subId) { closeFocus(); return; }
++    setOpenSubs((s) => { const nx = new Set(s); if (focusSub) nx.delete(focusSub); nx.add(n.subId); return nx; });
++    setFocusSub(n.subId);
++  };
++  // Un nivel atrás: subcategoría → categoría → vista global
++  const back = () => {
++    if (focusSub) closeFocus();
++    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); }
++  };
++  const expandAll = () => { setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setFocusSub(null); };
++  const collapseAll = () => { setExp(new Set()); setOpenSubs(new Set()); setFocusSub(null); };
++  const allOpen = categories.length > 0 && categories.every((c) => exp.has(c.id));
++  const reset = () => { actions.setSettings({ graphPos: {} }); setFitTick((x) => x + 1); };
++
++  const onNodeDown = (e, n) => {
++    e.stopPropagation();
++    svgRef.current.setPointerCapture(e.pointerId);
++    const p = toSvg(e.clientX, e.clientY);
++    dragRef.current = { kind: 'node', n, px: p.x, py: p.y, ox: n.x, oy: n.y, cx: e.clientX, cy: e.clientY, moved: false, ev: e };
++  };
++  const onBgDown = (e) => {
++    if (e.target.closest?.('[data-hit]')) return;
++    svgRef.current.setPointerCapture(e.pointerId);
++    const v = vbRef.current || [0, 0, 1, 1];
++    cancelAnimationFrame(raf.current);
++    dragRef.current = { kind: 'pan', cx: e.clientX, cy: e.clientY, v0: [...v], scale: 1 / svgRef.current.getScreenCTM().a, moved: false };
++  };
++  const onMove = (e) => {
++    const d = dragRef.current;
++    if (!d) return;
++    if (!d.moved && Math.hypot(e.clientX - d.cx, e.clientY - d.cy) > 4) d.moved = true;
++    if (!d.moved) return;
++    if (d.kind === 'node') {
++      const p = toSvg(e.clientX, e.clientY);
++      setDragPos({ id: d.n.id, x: d.ox + p.x - d.px, y: d.oy + p.y - d.py });
++      setPop(null);
++    } else {
++      const nv = [d.v0[0] - (e.clientX - d.cx) * d.scale, d.v0[1] - (e.clientY - d.cy) * d.scale, d.v0[2], d.v0[3]];
++      vbRef.current = nv;
++      apply(nv);
++    }
++  };
++  const onUp = (e) => {
++    const d = dragRef.current;
++    dragRef.current = null;
++    try { svgRef.current.releasePointerCapture(e.pointerId); } catch { /* ya liberado */ }
++    if (!d) return;
++    if (d.kind === 'node') {
++      if (d.moved && dragPos) {
++        actions.setSettings({ graphPos: { ...(settings.graphPos || {}), [d.n.id]: { x: Math.round(dragPos.x), y: Math.round(dragPos.y) } } });
++        setDragPos(null);
++      } else if (!d.moved) {
++        if (d.n.kind === 'task') openPop(d.ev, d.n.task);
++        else if (d.n.kind === 'sub') toggleSub(d.n);
++      }
++    } else if (!d.moved) { setPop(null); back(); }
++  };
++
+   const hot = hover ? new Set(g.byId[hover]?.chain || [hover]) : null;
+-  const dimNode = (n) => (focus && n.id !== 'root' && !n.chain?.includes(`cat:${focus}`) ? 0.22 : 1);
+   const openPop = (e, task) => {
+-    e.stopPropagation();
+     const r = wrap.current.getBoundingClientRect();
+-    setPop({ task, x: Math.min(e.clientX - r.left + 12, r.width - 230), y: Math.min(e.clientY - r.top + 12, r.height - 150) });
++    setPop({ task, x: Math.max(8, Math.min(e.clientX - r.left + 12, r.width - 230)), y: Math.max(8, Math.min(e.clientY - r.top + 12, r.height - 150)) });
+   };
++  const hasPins = pins && Object.keys(pins).length > 0;
++  const focusNode = focusSub ? g.byId[`sub:${focusSub}`] : null;
++  const catNode = focusCat ? g.byId[`cat:${focusCat}`] : null;
++  const tbtn = 'rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs text-muted hover:text-ink transition-colors';
+ 
+   return (
+-    <div ref={wrap} className="relative h-full overflow-hidden rounded-2xl" onClick={() => setPop(null)}
++    <div ref={wrap} className="relative h-full overflow-hidden rounded-2xl"
+       style={{ backgroundImage: 'radial-gradient(rgb(var(--c-muted) / 0.22) 1px, transparent 1px)', backgroundSize: '22px 22px' }}>
+-      <svg ref={svgRef} viewBox={globalVB.join(' ')} className="w-full h-full select-none" role="img" aria-label="Grafo de tareas">
++      <svg ref={svgRef} viewBox="-400 -400 800 800" className="w-full h-full select-none touch-none" role="img" aria-label="Grafo de tareas"
++        style={{ cursor: dragRef.current?.kind === 'pan' ? 'grabbing' : 'grab' }}
++        onPointerDown={onBgDown} onPointerMove={onMove} onPointerUp={onUp} onPointerCancel={onUp}>
+         <defs>
+           <radialGradient id="rootg"><stop offset="0%" stopColor="#fb923c" /><stop offset="100%" stopColor="#ea580c" /></radialGradient>
+           <filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="10" /></filter>
+         </defs>
+         {g.edges.map((e) => {
+-          const a = g.byId[e.from], b = g.byId[e.to];
++          const a = posOf(g.byId[e.from]), b = posOf(g.byId[e.to]);
++          const nb = g.byId[e.to];
+           const on = hot && e.chain.every((id) => hot.has(id));
++          const vis = visible(nb);
++          const dim = focusSub && !inFocus(nb) ? 0.18 : 1;
+           return (
+             <path key={e.to} d={curve(a, b, e.bend)} fill="none" stroke={e.color} strokeLinecap="round"
+-              strokeWidth={on ? 3 : 1.8} opacity={(hot ? (on ? 1 : 0.18) : 0.55) * dimNode(b)}
+-              style={{ transition: 'opacity .25s, stroke-width .25s' }} />
++              strokeWidth={on ? 3 : 1.8} opacity={vis ? (hot ? (on ? 1 : 0.18) : 0.55) * dim : 0}
++              style={{ transition: 'opacity .35s, stroke-width .25s', pointerEvents: 'none' }} />
+           );
+         })}
+         {g.nodes.map((n) => {
+-          const o = dimNode(n);
++          const p = posOf(n);
++          const vis = visible(n);
++          const dim = focusSub && !inFocus(n) ? 0.2 : 1;
++          const inner = { opacity: vis ? dim : 0, transform: vis ? 'scale(1)' : 'scale(0.55)', transition: dragPos?.id === n.id ? 'none' : 'opacity .35s ease, transform .35s ease', pointerEvents: vis ? 'auto' : 'none' };
+           if (n.kind === 'root') {
+             return (
+-              <g key="root" style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); setFocus(null); }}>
++              <g key="root" data-hit style={{ cursor: 'pointer' }} onClick={(e) => { e.stopPropagation(); back(); }}>
+                 <circle r="84" fill={ORANGE} opacity="0.18" filter="url(#glow)" />
+                 <circle r="70" fill="none" stroke={ORANGE} opacity="0.25" />
+                 <circle r={n.r} fill="url(#rootg)" />
+@@ -315,45 +494,65 @@ function Graph({ onEdit, defaultCatChange }) {
+               </g>
+             );
+           }
+-          if (n.kind === 'cat' || n.kind === 'sub') {
+-            const isCat = n.kind === 'cat';
+-            const sel = isCat && focus === n.cat.id;
++          if (n.kind === 'cat') {
++            const sel = exp.has(n.catId);
++            return (
++              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
++                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
++                  onClick={(e) => { e.stopPropagation(); toggleCat(n.catId); }}>
++                  <circle r={n.r + 16} fill={n.color} opacity={sel || hover === n.id ? 0.3 : 0.14} filter="url(#glow)" style={{ transition: 'opacity .25s' }} />
++                  <circle r={n.r} fill={n.color} fillOpacity={0.35} stroke={n.color} strokeWidth={sel ? 3 : 1.5} />
++                  <text textAnchor="middle" y="1" fontSize="14" fontWeight="600" fill="currentColor">{n.label}</text>
++                  <text textAnchor="middle" y="17" fontSize="10.5" fill="currentColor" opacity="0.65">{n.count} {n.count === 1 ? 'tarea' : 'tareas'}</text>
++                </g>
++              </g>
++            );
++          }
++          if (n.kind === 'sub') {
+             return (
+-              <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: isCat ? 'pointer' : 'default', transition: 'opacity .3s' }}
+-                onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)}
+-                onClick={isCat ? (e) => { e.stopPropagation(); setFocus(sel ? null : n.cat.id); } : undefined}>
+-                {isCat && <circle r={n.r + 16} fill={n.color} opacity={sel || hover === n.id ? 0.3 : 0.14} filter="url(#glow)" style={{ transition: 'opacity .25s' }} />}
+-                <circle r={n.r} fill={n.color} fillOpacity={isCat ? 0.35 : 0.22} stroke={n.color} strokeWidth={sel ? 3 : 1.5} />
+-                <text textAnchor="middle" y={isCat ? 5 : 4} fontSize={isCat ? 14 : 10.5} fontWeight={isCat ? 600 : 500} fill="currentColor">{n.label}</text>
++              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
++                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
++                  <circle r={n.r} fill={n.color} fillOpacity="0.22" stroke={n.color} strokeWidth={focusSub === n.subId ? 3 : 1.5} />
++                  <text textAnchor="middle" y="1" fontSize="10.5" fontWeight="500" fill="currentColor">{n.label.length > 10 ? `${n.label.slice(0, 9)}…` : n.label}</text>
++                  <text textAnchor="middle" y="12" fontSize="8.5" fill="currentColor" opacity="0.6">{n.count}</text>
++                </g>
+               </g>
+             );
+           }
+           const t = n.task;
+           const on = hot?.has(n.id);
+           return (
+-            <g key={n.id} transform={`translate(${n.x} ${n.y})`} opacity={o} style={{ cursor: 'pointer', transition: 'opacity .3s' }}
+-              onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onClick={(e) => openPop(e, t)}>
+-              <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx="9" fill="rgb(var(--c-surface))" stroke={on ? n.color : 'rgb(var(--c-line))'} strokeWidth={on ? 1.8 : 1}
+-                style={{ filter: on ? `drop-shadow(0 0 7px ${n.color})` : 'none', transition: 'stroke .2s, filter .2s' }} />
+-              <circle cx={-n.w / 2 + 11} cy={n.meta ? -4 : 0} r="3.6" fill={n.color} />
+-              <text x={-n.w / 2 + 20} y={n.meta ? -1 : 4} fontSize="11.5" fill="currentColor">{t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}</text>
+-              {n.meta && <text x={-n.w / 2 + 20} y={12} fontSize="9.5" fill="currentColor" opacity="0.55">{n.meta}</text>}
++            <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
++              <g style={{ ...inner, cursor: 'grab' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
++                <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx="9" fill="rgb(var(--c-surface))" stroke={on ? n.color : 'rgb(var(--c-line))'} strokeWidth={on ? 1.8 : 1}
++                  style={{ filter: on ? `drop-shadow(0 0 7px ${n.color})` : 'none', transition: 'stroke .2s, filter .2s' }} />
++                <circle cx={-n.w / 2 + 11} cy={n.meta ? -4 : 0} r="3.6" fill={n.color} />
++                <text x={-n.w / 2 + 20} y={n.meta ? -1 : 4} fontSize="11.5" fill="currentColor">{t.title.length > 34 ? `${t.title.slice(0, 33)}…` : t.title}</text>
++                {n.meta && <text x={-n.w / 2 + 20} y={12} fontSize="9.5" fill="currentColor" opacity="0.55">{n.meta}</text>}
++              </g>
+             </g>
+           );
+         })}
+       </svg>
+ 
+-      {focus && (
+-        <button onClick={(e) => { e.stopPropagation(); setFocus(null); }} className="absolute top-3 left-3 z-10 rounded-lg border border-line bg-surface/90 px-3 py-1.5 text-xs text-muted hover:text-ink fade-up">
+-          ← Vista global
++      <div className="absolute top-3 left-3 z-10 flex items-center gap-1 text-xs">
++        <button onClick={collapseAll} className={`${tbtn} !px-2.5`}>TAREAS</button>
++        {catNode && (<><span className="text-muted">›</span><button onClick={closeFocus} className={`${tbtn} !px-2.5`} style={{ color: catNode.color }}>{catNode.label}</button></>)}
++        {focusNode && (<><span className="text-muted">›</span><span className={`${tbtn} !px-2.5 text-ink`}>{focusNode.label}</span></>)}
++      </div>
++      <div className="absolute top-3 right-3 z-10 flex gap-1.5">
++        <button onClick={allOpen ? collapseAll : expandAll} className={tbtn}>{allOpen ? 'Colapsar todo' : 'Expandir todo'}</button>
++        <button onClick={() => actions.setSettings({ graphAll: !showAll })} className={`${tbtn} ${showAll ? '!text-ink !border-red-500/50' : ''}`} title="Por defecto se ocultan Deporte y las categorías sin tareas activas">
++          {showAll ? 'Todas las categorías' : 'Solo con tareas'}
+         </button>
+-      )}
++        <button onClick={reset} className={tbtn} title={hasPins ? 'Quitar posiciones guardadas y recolocar' : 'Recolocar y encuadrar'}>Reordenar</button>
++      </div>
+       {live.length === 0 && (
+         <p className="absolute inset-x-0 bottom-6 text-center text-sm text-muted pointer-events-none">Aún no hay tareas con categoría. Pulsa N o «Nueva tarea».</p>
+       )}
+ 
+       {pop && (
+-        <div className="absolute z-20 w-[220px] rounded-xl border border-line bg-surface shadow-2xl shadow-black/60 p-3 pop-in" style={{ left: pop.x, top: pop.y }} onClick={(e) => e.stopPropagation()}>
++        <div className="absolute z-20 w-[220px] rounded-xl border border-line bg-surface shadow-2xl shadow-black/60 p-3 pop-in" style={{ left: pop.x, top: pop.y }} onClick={(e) => e.stopPropagation()} onPointerDown={(e) => e.stopPropagation()}>
+           <p className="text-sm font-medium break-words">{pop.task.title}</p>
+           {metaOf(pop.task, now) && <p className="text-xs text-muted mt-0.5">{metaOf(pop.task, now)}</p>}
+           <div className="mt-3 grid grid-cols-3 gap-1.5">
