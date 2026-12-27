@@ -33,20 +33,30 @@ export const eur = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'curre
 export const eur0 = (n) => Number(n || 0).toLocaleString('es-ES', { style: 'currency', currency: 'EUR', maximumFractionDigits: 0 });
 export const monthKey = (d) => localDateStamp(d).slice(0, 7);
 
+// «Me lo deben»: parte de un gasto que adelantaste por otros. Mientras no se cobra sigue fuera de tu balance,
+// pero no cuenta como gasto tuyo (el gasto real es el neto). Al cobrarlo vuelve al balance como reembolso (no es ingreso).
+export const owedOf = (t) => (t.type === 'expense' && t.owed ? Math.min(Math.max(Number(t.owedAmount) || 0, 0), t.amount) : 0);
+export const netExpense = (t) => t.amount - owedOf(t);
+export const isPending = (t) => owedOf(t) > 0 && !t.owedSettled;
+
 export function budgetSummary(transactions, month, custom = []) {
   const key = monthKey(month);
   const list = transactions.filter((t) => t.date.startsWith(key)).sort((a, b) => (a.date < b.date ? 1 : -1));
   const income = list.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0);
-  const expense = list.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0);
+  const expense = list.filter((t) => t.type === 'expense').reduce((a, t) => a + netExpense(t), 0);
   const byCat = {};
-  for (const t of list) if (t.type === 'expense') byCat[t.category] = (byCat[t.category] || 0) + t.amount;
+  for (const t of list) if (t.type === 'expense' && netExpense(t) > 0) byCat[t.category] = (byCat[t.category] || 0) + netExpense(t);
   const cats = Object.entries(byCat).map(([id, v]) => ({ ...catOf('expense', id, custom), value: v })).sort((a, b) => b.value - a.value);
-  const total = transactions.reduce((a, t) => a + (t.type === 'income' ? t.amount : -t.amount), 0);
+  // Balance real disponible: ingresos − gastos netos − lo adelantado que aún no te han devuelto
+  const pending = transactions.filter(isPending).sort((a, b) => (a.date < b.date ? 1 : -1));
+  const pendingTotal = pending.reduce((a, t) => a + owedOf(t), 0);
+  const settled = transactions.filter((t) => owedOf(t) > 0 && t.owedSettled).sort((a, b) => ((b.owedSettledAt || '') > (a.owedSettledAt || '') ? 1 : -1));
+  const total = transactions.reduce((a, t) => a + (t.type === 'income' ? t.amount : -netExpense(t)), 0) - pendingTotal;
   const saved = income - expense;
-  return { list, income, expense, balance: total, saved, savedPct: income > 0 ? saved / income : 0, cats };
+  return { list, income, expense, balance: total, saved, savedPct: income > 0 ? saved / income : 0, cats, pending, pendingTotal, settled };
 }
 
-// Ingresos y gastos de los últimos n meses (el último es `month`)
+// Ingresos y gastos (netos) de los últimos n meses (el último es `month`)
 export function monthlySeries(transactions, month, n = 6) {
   return Array.from({ length: n }, (_, i) => {
     const d = new Date(month.getFullYear(), month.getMonth() - (n - 1 - i), 1);
@@ -55,7 +65,7 @@ export function monthlySeries(transactions, month, n = 6) {
     return {
       d,
       income: l.filter((t) => t.type === 'income').reduce((a, t) => a + t.amount, 0),
-      expense: l.filter((t) => t.type === 'expense').reduce((a, t) => a + t.amount, 0),
+      expense: l.filter((t) => t.type === 'expense').reduce((a, t) => a + netExpense(t), 0),
     };
   });
 }

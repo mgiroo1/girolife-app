@@ -1,10 +1,10 @@
 import { useMemo, useState } from 'react';
-import { ChevronLeft, ChevronRight, Pencil, Plus, Repeat, Trash2 } from 'lucide-react';
+import { Check, ChevronLeft, ChevronRight, HandCoins, Pencil, Plus, Repeat, Trash2, Undo2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { fmtMonthName, fmtMonthYear, localDateStamp } from '../lib/dates.js';
 import { uid } from '../services/storage.js';
-import { allCats, budgetSummary, catOf, eur, eur0, monthlySeries } from '../lib/sections.js';
+import { allCats, budgetSummary, catOf, eur, eur0, isPending, monthlySeries, owedOf } from '../lib/sections.js';
 import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
 const GREEN = '#4ade80';
@@ -22,10 +22,16 @@ function TxEditor({ type: typeProp, tx, onClose }) {
   const [note, setNote] = useState(tx?.note || '');
   const [date, setDate] = useState(tx?.date || localDateStamp());
   const [monthly, setMonthly] = useState(false);
+  const [owed, setOwed] = useState(!!tx?.owed);
+  const [owedBy, setOwedBy] = useState(tx?.owedBy || '');
+  const [owedAmt, setOwedAmt] = useState(tx?.owed && tx.owedAmount != null ? String(tx.owedAmount).replace('.', ',') : ''); // vacío = el total del gasto
   const [adding, setAdding] = useState(false);
   const [newCat, setNewCat] = useState('');
   const val = Number(String(amount).replace(',', '.'));
-  const ok = Number.isFinite(val) && val > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date);
+  const owedVal = owedAmt.trim() === '' ? val : Number(owedAmt.replace(',', '.'));
+  const owedOn = type === 'expense' && owed && !monthly;
+  const owedOk = !owedOn || (Number.isFinite(owedVal) && owedVal > 0 && owedVal <= val + 0.0001);
+  const ok = Number.isFinite(val) && val > 0 && /^\d{4}-\d{2}-\d{2}$/.test(date) && owedOk;
 
   const addCat = () => {
     const label = newCat.trim();
@@ -39,14 +45,17 @@ function TxEditor({ type: typeProp, tx, onClose }) {
   const save = () => {
     if (!ok) return;
     const amountR = Math.round(val * 100) / 100;
+    const owedFields = owedOn
+      ? { owed: true, owedAmount: Math.round(owedVal * 100) / 100, owedBy: owedBy.trim(), owedSettled: !!tx?.owedSettled, ...(tx?.owedSettled && tx.owedSettledAt ? { owedSettledAt: tx.owedSettledAt } : {}) }
+      : { owed: false, owedAmount: undefined, owedBy: undefined, owedSettled: undefined, owedSettledAt: undefined };
     if (tx) {
-      actions.saveItem('transactions', { ...tx, amount: amountR, category, note: note.trim(), date });
+      actions.saveItem('transactions', { ...tx, amount: amountR, category, note: note.trim(), date, ...owedFields });
     } else if (monthly) {
       const rid = uid();
       actions.saveItem('budgetRecurring', { id: rid, type, amount: amountR, category, note: note.trim(), day: Number(date.slice(8, 10)), from: date.slice(0, 7), generated: [] });
       // el de este mes lo crea la sincronización (si la fecha ya llegó); si es futura se creará cuando toque
     } else {
-      actions.saveItem('transactions', { type, amount: amountR, category, note: note.trim(), date });
+      actions.saveItem('transactions', { type, amount: amountR, category, note: note.trim(), date, ...(owedOn ? owedFields : {}) });
     }
     onClose();
   };
@@ -81,6 +90,25 @@ function TxEditor({ type: typeProp, tx, onClose }) {
         <Field label="Fecha">
           <input type="date" value={date} onChange={(e) => setDate(e.target.value)} className={inputCls} />
         </Field>
+        {type === 'expense' && !monthly && (
+          <div className="rounded-xl border border-line bg-raised/50 p-3 space-y-2.5">
+            <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
+              <input type="checkbox" checked={owed} onChange={(e) => setOwed(e.target.checked)} className="accent-orange-500" />
+              <HandCoins size={14} className="text-muted" /> Me lo deben
+            </label>
+            {owed && (
+              <div className="grid grid-cols-2 gap-2.5 fade-up">
+                <Field label="¿Quién?">
+                  <input value={owedBy} onChange={(e) => setOwedBy(e.target.value)} placeholder="Nombre o grupo" aria-label="¿Quién me debe?" className={inputCls} />
+                </Field>
+                <Field label="Importe que me deben (€)">
+                  <input inputMode="decimal" value={owedAmt} onChange={(e) => setOwedAmt(e.target.value)} placeholder={amount || '0,00'} aria-label="Importe que me deben" className={`${inputCls} tabular-nums`} />
+                </Field>
+                {!owedOk && <p className="col-span-2 text-xs text-red-400">Debe ser mayor que 0 y no superar el gasto.</p>}
+              </div>
+            )}
+          </div>
+        )}
         {!tx && (
           <label className="flex items-center gap-2 text-sm cursor-pointer select-none">
             <input type="checkbox" checked={monthly} onChange={(e) => setMonthly(e.target.checked)} className="accent-orange-500" />
@@ -190,6 +218,11 @@ function TxRow({ t, custom, onEdit, onDelete }) {
         <span className="text-muted"> · {fmtShort(t.date)} · {c.label}</span>
         {t.recurringId && <Repeat size={11} className="inline ml-1.5 text-muted" aria-label="Mensual" />}
       </span>
+      {owedOf(t) > 0 && (
+        <span className={`hidden sm:inline-flex rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap ${t.owedSettled ? 'bg-emerald-500/15 text-emerald-400' : 'bg-amber-500/15 text-amber-400'}`}>
+          {t.owedSettled ? 'Cobrado' : `Me deben ${eur(owedOf(t))}${t.owedBy ? ` · ${t.owedBy}` : ''}`}
+        </span>
+      )}
       <span className={`text-sm font-medium tabular-nums ${t.type === 'income' ? 'text-emerald-400' : ''}`}>{t.type === 'income' ? '+' : '−'}{eur(t.amount)}</span>
       {onEdit && (
         <span className="flex items-center opacity-0 group-hover/row:opacity-100 transition-opacity">
@@ -198,6 +231,49 @@ function TxRow({ t, custom, onEdit, onDelete }) {
         </span>
       )}
     </li>
+  );
+}
+
+// Pendiente de cobro (Me deben)
+function OwedCard({ pending, settled, total, custom, onEdit }) {
+  const { actions } = useStore();
+  const [showSettled, setShowSettled] = useState(false);
+  const settle = (t) => actions.saveItem('transactions', { ...t, owedSettled: true, owedSettledAt: new Date().toISOString() });
+  const undo = (t) => actions.saveItem('transactions', { ...t, owedSettled: false, owedSettledAt: undefined });
+  const row = (t, done) => {
+    const c = catOf(t.type, t.category, custom);
+    return (
+      <li key={t.id} className="flex items-center gap-2.5 py-2.5">
+        <span className="flex-1 min-w-0 text-sm">
+          <span className="block truncate">{t.note || c.label}</span>
+          <span className="block text-xs text-muted truncate">{t.owedBy ? `${t.owedBy} · ` : ''}{fmtShort(t.date)}{owedOf(t) < t.amount ? ` · de ${eur(t.amount)}` : ''}</span>
+        </span>
+        <span className={`text-sm font-medium tabular-nums ${done ? 'text-muted line-through' : 'text-emerald-400'}`}>+{eur(owedOf(t))}</span>
+        {done ? (
+          <button onClick={() => undo(t)} className="inline-flex items-center gap-1 rounded-lg border border-line px-2 py-1 text-xs text-muted hover:text-ink"><Undo2 size={12} /> Deshacer</button>
+        ) : (
+          <button onClick={() => settle(t)} className="inline-flex items-center gap-1 rounded-lg border border-emerald-500/50 bg-emerald-500/10 px-2.5 py-1 text-xs text-emerald-400 hover:bg-emerald-500/20"><Check size={12} /> Cobrado</button>
+        )}
+        <button onClick={() => onEdit(t)} aria-label="Editar" className="p-1.5 rounded-lg text-muted hover:text-ink"><Pencil size={13} /></button>
+      </li>
+    );
+  };
+  return (
+    <Card>
+      <div className="flex items-center justify-between mb-1 gap-2">
+        <h2 className="font-semibold flex items-center gap-2"><HandCoins size={16} className="text-amber-400" /> Pendiente de cobro (Me deben)</h2>
+        <span className="text-lg font-semibold tabular-nums text-emerald-400">+{eur(total)}</span>
+      </div>
+      {pending.length === 0 ? <p className="text-sm text-muted py-3">Nada pendiente de cobro.</p> : (
+        <ul className="divide-y divide-line max-h-[260px] overflow-y-auto pr-1">{pending.map((t) => row(t, false))}</ul>
+      )}
+      {settled.length > 0 && (
+        <div className="mt-2 border-t border-line pt-2">
+          <button onClick={() => setShowSettled((v) => !v)} className="text-xs text-muted hover:text-ink">{showSettled ? 'Ocultar' : 'Ver'} cobrados ({settled.length})</button>
+          {showSettled && <ul className="divide-y divide-line max-h-[200px] overflow-y-auto pr-1 fade-up">{settled.map((t) => row(t, true))}</ul>}
+        </div>
+      )}
+    </Card>
   );
 }
 
@@ -257,6 +333,7 @@ export default function BudgetPage() {
   const sum = useMemo(() => budgetSummary(transactions, month, custom), [transactions, off, now.getMonth(), custom]);
   const series = useMemo(() => monthlySeries(transactions, month, 6), [transactions, off, now.getMonth()]);
   const recent = sum.list.slice(0, 5);
+  const hasOwed = sum.pending.length > 0 || sum.settled.length > 0;
 
   return (
     <div className="p-4 md:p-6 max-w-6xl mx-auto space-y-4">
@@ -277,9 +354,9 @@ export default function BudgetPage() {
       </div>
 
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
-        <Card><p className="text-sm text-muted">Balance</p><p className="text-3xl font-semibold tabular-nums mt-1">{eur0(sum.balance)}</p><p className="text-xs text-muted mt-1">Balance total acumulado</p></Card>
+        <Card><p className="text-sm text-muted">Balance</p><p className="text-3xl font-semibold tabular-nums mt-1">{eur0(sum.balance)}</p><p className="text-xs text-muted mt-1">{sum.pendingTotal > 0 ? `Real disponible · ${eur0(sum.pendingTotal)} por cobrar` : 'Balance total acumulado'}</p></Card>
         <Card><p className="text-sm text-muted">Ingresos mes</p><p className="text-3xl font-semibold tabular-nums mt-1 text-emerald-400">+{eur0(sum.income)}</p><p className="text-xs text-muted mt-1">{fmtMonthYear(month)}</p></Card>
-        <Card><p className="text-sm text-muted">Gastos mes</p><p className="text-3xl font-semibold tabular-nums mt-1 text-red-400">−{eur0(sum.expense)}</p><p className="text-xs text-muted mt-1">{fmtMonthYear(month)}</p></Card>
+        <Card><p className="text-sm text-muted">Gastos mes</p><p className="text-3xl font-semibold tabular-nums mt-1 text-red-400">−{eur0(sum.expense)}</p><p className="text-xs text-muted mt-1">{fmtMonthYear(month)} · neto</p></Card>
         <Card>
           <p className="text-sm text-muted">Ahorro</p>
           <p className="mt-1 flex items-baseline gap-2">
@@ -307,6 +384,7 @@ export default function BudgetPage() {
         </Card>
       </div>
 
+      <div className={`grid gap-3 ${hasOwed ? 'xl:grid-cols-2' : ''} items-start`}>
       <Card>
         <div className="flex items-center justify-between mb-1">
           <h2 className="font-semibold">Últimos movimientos</h2>
@@ -318,6 +396,8 @@ export default function BudgetPage() {
           </ul>
         )}
       </Card>
+      {hasOwed && <OwedCard pending={sum.pending} settled={sum.settled} total={sum.pendingTotal} custom={custom} onEdit={(x) => setEditor({ tx: x })} />}
+      </div>
 
       {editor && <TxEditor type={editor.type} tx={editor.tx} onClose={() => setEditor(null)} />}
       {all && <AllModal onClose={() => setAll(false)} onEdit={(t) => { setAll(false); setEditor({ tx: t }); }} />}

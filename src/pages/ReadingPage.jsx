@@ -272,24 +272,31 @@ export default function ReadingPage() {
         {filtered && <button onClick={clearFilters} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"><X size={12} /> Limpiar filtros</button>}
       </div>
       {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">{filtered ? 'Ningún libro coincide con los filtros. ' : 'Nada aquí todavía.'}{filtered && <button onClick={clearFilters} className="underline text-red-400">Limpiar filtros</button>}</p> : (
-        <div className="grid gap-3 grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
           {library.map((b) => {
             const I = ICON[b.status];
             return (
-              <button key={b.id} onClick={() => setSheet({ book: b })} className="text-left rounded-2xl border border-line bg-surface p-3 transition-all duration-200 hover:border-red-500/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 fade-up">
-                <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
-                <p className="mt-3 font-medium truncate">{b.title}</p>
-                <p className="text-xs text-muted truncate">{b.author || ' '}</p>
-                {bookGenres(b).length > 0 && <div className="mt-1.5"><GenrePills book={b} custom={custom} /></div>}
-                {b.status === 'done' && (
-                  <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
-                )}
-                {b.status === 'reading' && b.pages > 0 && (
-                  <div className="mt-2 h-1 rounded-full bg-raised overflow-hidden"><div className="h-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} /></div>
-                )}
-                <span className="mt-2 inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[11px] text-muted">
-                  <I size={10} /> {b.status === 'done' && b.rating ? `${STATUS_LABEL.done} · ${b.rating} ${b.rating === 1 ? 'estrella' : 'estrellas'}` : STATUS_LABEL[b.status]}
-                </span>
+              <button key={b.id} onClick={() => setSheet({ book: b })} className="text-left rounded-2xl border border-line bg-surface p-3 flex gap-3.5 items-stretch transition-all duration-200 hover:border-red-500/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 fade-up">
+                <BookCover book={b} className="w-[96px] shrink-0 aspect-[2/3] rounded-lg object-cover shadow-md shadow-black/40 self-start" />
+                <div className="min-w-0 flex-1 flex flex-col">
+                  <p className="font-medium leading-snug line-clamp-2 break-words" title={b.title}>{b.title}</p>
+                  <p className="text-xs text-muted truncate mt-0.5">{b.author || ' '}</p>
+                  {bookGenres(b).length > 0 && <div className="mt-1.5"><GenrePills book={b} custom={custom} /></div>}
+                  {b.status === 'done' && (
+                    <div className="flex gap-0.5 mt-2">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
+                  )}
+                  {b.status === 'reading' && b.pages > 0 && (
+                    <div className="mt-2">
+                      <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} /></div>
+                      <p className="mt-1 text-[11px] text-muted tabular-nums">{b.page || 0} / {b.pages} págs · {Math.round(bookPct(b) * 100)}%</p>
+                    </div>
+                  )}
+                  <span className="mt-auto pt-2 self-start">
+                    <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[11px] text-muted">
+                      <I size={10} /> {b.status === 'done' && b.rating ? `${STATUS_LABEL.done} · ${b.rating} ${b.rating === 1 ? 'estrella' : 'estrellas'}` : STATUS_LABEL[b.status]}
+                    </span>
+                  </span>
+                </div>
               </button>
             );
           })}

@@ -39,7 +39,7 @@ function WidgetShell({ id, children }) {
       </div>
       <button
         onClick={() => api() && api().panelOpen(id)}
-        className="flex-1 min-h-0 text-left px-4 pb-3 overflow-hidden hover:bg-white/[0.02] transition-colors"
+        className="flex-1 min-h-0 flex flex-col items-stretch text-left px-4 pb-3 overflow-hidden hover:bg-white/[0.02] transition-colors"
       >
         {children}
       </button>
@@ -54,12 +54,12 @@ function CalendarWidget() {
   const items = useMemo(() => todayItems(s, day), [s.fixed, s.subjects, s.exams, s.labs, s.tasks, s.categories, day.getTime()]);
   return (
     <WidgetShell id="calendar">
-      <div className="flex items-baseline gap-2">
+      <div className="flex items-baseline gap-2 shrink-0">
         <span className="text-3xl font-semibold tabular-nums leading-none">{now.getDate()}</span>
         <span className="text-sm text-red-500 capitalize">{fmtDay(now, { weekday: 'long', month: 'short' })}</span>
       </div>
-      <div className="mt-2">
-        <AgendaList items={items} now={now} limit={3} />
+      <div className="mt-2 flex-1 min-h-0 overflow-y-auto pr-1 widget-scroll">
+        <AgendaList items={items} now={now} />
       </div>
     </WidgetShell>
   );

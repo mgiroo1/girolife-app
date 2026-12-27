@@ -10,6 +10,7 @@ import { PALETTE, resolveCat } from '../lib/categories.js';
 import { daysSince, MAX_SCORE } from '../lib/balance.js';
 import { AgendaList, HabitChecks } from './Parts.jsx';
 import BookCover from '../components/BookCover.jsx';
+import MoodChart, { ENERGY, MOOD, fmt1, moodSeries } from '../components/MoodChart.jsx';
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
@@ -101,6 +102,10 @@ export default function HomePage({ go, onEditTask }) {
   const enWeek = englishWeek(s.englishSessions, now, enGoal);
   const enStreak = englishStreak(s.englishSessions, now);
   const reading = s.books.filter((b) => b.status === 'reading');
+  const moodWeek = useMemo(() => moodSeries(s.moodLog, 'week', now), [s.moodLog, now.getDate()]);
+  const mean = (k) => { const v = moodWeek.map((p) => p[k]).filter((x) => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; };
+  const moodAvg = mean('mood');
+  const energyAvg = mean('energy');
 
   const hour = now.getHours();
   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
@@ -189,7 +194,7 @@ export default function HomePage({ go, onEditTask }) {
           <div className="mt-2 max-h-[150px] overflow-y-auto">
             <HabitChecks now={now} compact />
           </div>
-          <div className="mt-3 max-w-[340px] mx-auto">
+          <div className="mt-3 w-full">
             <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
           </div>
         </Tile>
@@ -215,14 +220,28 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} >
+        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2">
           {lastBalance && balanceAreas.length >= 3 ? (
-            <>
-              <div className="max-w-[240px] mx-auto"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
-              <p className="text-center text-xs text-muted -mt-2">
-                {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
-              </p>
-            </>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
+              <div>
+                <div className="w-full"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+                <p className="text-center text-xs text-muted -mt-1">
+                  {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+                </p>
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">
+                  <span className="text-muted uppercase tracking-wider text-[10px]">Esta semana</span>
+                  <span style={{ color: MOOD }}>Ánimo {fmt1(moodAvg)}</span>
+                  <span style={{ color: ENERGY }}>Energía {fmt1(energyAvg)}</span>
+                </div>
+                {moodWeek.some((p) => p.mood != null || p.energy != null) ? (
+                  <MoodChart series={moodWeek} mode="week" />
+                ) : (
+                  <p className="text-sm text-muted py-8 text-center">Sin datos esta semana. Se rellenan en el «Cierre del día».</p>
+                )}
+              </div>
+            </div>
           ) : (
             <p className="text-sm text-muted">Aún sin evaluaciones.</p>
           )}
@@ -269,17 +288,21 @@ export default function HomePage({ go, onEditTask }) {
         </Tile>
         <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
           {reading.length ? (
-            <div className="flex gap-3">
-              <BookCover book={reading[0]} className="w-[58px] shrink-0 aspect-[120/170] self-start shadow-md shadow-black/50" />
-              <div className="min-w-0 flex-1">
-              <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
-              <p className="mt-1 font-medium truncate">{reading[0].title}</p>
-              {reading[0].author && <p className="text-xs text-muted truncate">{reading[0].author}</p>}
-              <p className="mt-2 text-sm tabular-nums">{reading[0].page || 0} / {reading[0].pages || '?'} págs · {Math.round(bookPct(reading[0]) * 100)}%</p>
-              <div className="mt-1.5 h-1.5 rounded-full bg-raised overflow-hidden">
-                <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
-              </div>
-              {reading.length > 1 && <p className="mt-2 text-xs text-muted">+{reading.length - 1} más en curso</p>}
+            <div className="flex gap-4 h-full min-h-[150px]">
+              <BookCover book={reading[0]} className="h-full min-h-[150px] max-h-[230px] w-auto aspect-[2/3] shrink-0 rounded-xl object-cover shadow-md shadow-black/50" />
+              <div className="min-w-0 flex-1 flex flex-col justify-between py-0.5">
+                <div className="min-w-0">
+                  <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
+                  <p className="mt-1 font-medium leading-snug line-clamp-2">{reading[0].title}</p>
+                  {reading[0].author && <p className="text-xs text-muted truncate mt-0.5">{reading[0].author}</p>}
+                </div>
+                <div>
+                  <p className="text-sm tabular-nums">{reading[0].page || 0} / {reading[0].pages || '?'} págs · {Math.round(bookPct(reading[0]) * 100)}%</p>
+                  <div className="mt-1.5 h-1.5 rounded-full bg-raised overflow-hidden">
+                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
+                  </div>
+                </div>
+                <p className="text-xs text-muted">{reading.length > 1 ? `+${reading.length - 1} más en curso` : '\u00a0'}</p>
               </div>
             </div>
           ) : (

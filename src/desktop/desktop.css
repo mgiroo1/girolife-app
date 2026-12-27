@@ -69,3 +69,9 @@ html.widget, html.widget body, html.widget #root { background: #050403 !importan
 svg [stroke="rgb(239 68 68)"] { stroke: rgb(249 115 22); }
 svg [fill="rgb(239 68 68)"] { fill: rgb(249 115 22); }
 svg [fill="rgb(220 38 38 / 0.30)"] { fill: rgb(249 115 22 / 0.28); }
+
+/* Scroll discreto en la lista del widget de hoy */
+.widget-scroll { scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.18) transparent; }
+.widget-scroll::-webkit-scrollbar { width: 6px; }
+.widget-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,.16); border-radius: 6px; }
+.widget-scroll::-webkit-scrollbar-track { background: transparent; }
