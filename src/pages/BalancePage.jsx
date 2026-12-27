@@ -198,12 +198,10 @@ export default function BalancePage() {
   const [areasOpen, setAreasOpen] = useState(false);
 
   const win = windowOf(mode, off, now);
-  // Evaluación del periodo = la última dentro de la ventana; si no hay, la última anterior a ella
-  const inWin = reviews.filter((r) => r.date >= win.from && r.date <= win.to);
-  const current = inWin.length ? inWin[inWin.length - 1] : [...reviews].reverse().find((r) => r.date < win.from) || null;
-  const ci = current ? reviews.indexOf(current) : -1;
-  const previous = ci > 0 ? reviews[ci - 1] : null;
-  const since = reviews.length ? daysSince(reviews[reviews.length - 1].date, now) : null;
+  // La rueda siempre muestra la última evaluación (y la anterior para comparar)
+  const current = reviews.length ? reviews[reviews.length - 1] : null;
+  const previous = reviews.length > 1 ? reviews[reviews.length - 2] : null;
+  const since = current ? daysSince(current.date, now) : null;
   const enough = areas.length >= 3;
 
   const series = useMemo(() => moodSeries(moodLog, mode, win.anchor), [moodLog, mode, off, now.getDate()]);
@@ -212,20 +210,8 @@ export default function BalancePage() {
 
   return (
     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
-      <div className="flex items-start gap-4 flex-wrap">
-        <div>
-          <h1 className="text-2xl font-semibold leading-tight">Balance</h1>
-          <p className="text-xs text-muted">{win.label}</p>
-        </div>
-        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5 mt-0.5">
-          {PERIODS.map((p) => (
-            <button key={p.v} onClick={() => { setMode(p.v); setOff(0); }} className={`px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${mode === p.v ? 'bg-red-600 text-white shadow shadow-red-600/30' : 'text-muted hover:text-ink'}`}>{p.l}</button>
-          ))}
-        </div>
-        <div className="inline-flex items-center mt-0.5">
-          <button onClick={() => setOff(off - 1)} aria-label="Periodo anterior" className="p-1.5 rounded-lg hover:bg-raised"><ChevronLeft size={16} /></button>
-          <button onClick={() => setOff(off + 1)} disabled={off >= 0} aria-label="Periodo siguiente" className="p-1.5 rounded-lg hover:bg-raised disabled:opacity-30"><ChevronRight size={16} /></button>
-        </div>
+      <div className="flex items-center gap-4 flex-wrap">
+        <h1 className="text-2xl font-semibold leading-tight">Balance</h1>
         <span className="flex-1" />
         <button onClick={() => setAreasOpen(true)} aria-label="Gestionar áreas" title="Gestionar áreas" className="p-2 rounded-xl border border-line text-muted hover:text-ink mt-0.5"><Settings2 size={16} /></button>
         <button onClick={() => setReviewOpen(true)} disabled={!areas.length} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25 disabled:opacity-40">
@@ -253,6 +239,17 @@ export default function BalancePage() {
           <div>
             <h2 className="font-semibold">Ánimo y energía</h2>
             <p className="text-xs text-muted">{win.label}</p>
+          </div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+              {PERIODS.map((p) => (
+                <button key={p.v} onClick={() => { setMode(p.v); setOff(0); }} className={`px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${mode === p.v ? 'bg-red-600 text-white shadow shadow-red-600/30' : 'text-muted hover:text-ink'}`}>{p.l}</button>
+              ))}
+            </div>
+            <div className="inline-flex items-center">
+              <button onClick={() => setOff(off - 1)} aria-label="Periodo anterior" className="p-1.5 rounded-lg hover:bg-raised"><ChevronLeft size={16} /></button>
+              <button onClick={() => setOff(off + 1)} disabled={off >= 0} aria-label="Periodo siguiente" className="p-1.5 rounded-lg hover:bg-raised disabled:opacity-30"><ChevronRight size={16} /></button>
+            </div>
           </div>
           <div className="flex gap-2 text-xs">
             <span className="rounded-full px-3 py-1" style={{ background: 'rgba(249,115,22,.14)', color: MOOD }}>Ánimo medio: {fmt1(m)}</span>

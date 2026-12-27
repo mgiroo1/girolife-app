@@ -4,12 +4,14 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { SCALE_BG, SCALE_TEXT, fmt1, habitInsights, weekMood } from '../lib/mood.js';
 import { Card } from './ui.jsx';
+import MoodChart, { ENERGY, MOOD, moodSeries } from './MoodChart.jsx';
 
 // Media semanal de Ánimo y Energía (del «Cierre del día») y su cruce con los hábitos
 export default function MoodCard() {
   const { habits, habitLog, moodLog } = useStore();
   const now = useNow(60000);
   const wm = useMemo(() => weekMood(moodLog, now), [moodLog, now]);
+  const series = useMemo(() => moodSeries(moodLog, 'week', now), [moodLog, now]);
   const insights = useMemo(() => habitInsights(habits, habitLog, moodLog, now), [habits, habitLog, moodLog, now]);
   return (
   <Card>
@@ -41,21 +43,13 @@ export default function MoodCard() {
               </div>
             ))}
           </div>
-          <div className="grid grid-cols-7 gap-1.5 mt-4">
-            {wm.days.map((d, i) => (
-              <div key={i} className="text-center space-y-1" title={d.note || undefined}>
-                <p className="text-[10px] text-muted">{'LMXJVSD'[i]}</p>
-                {[d.mood, d.energy].map((v, j) => (
-                  <div
-                    key={j}
-                    className={`h-3.5 rounded-md ${v ? SCALE_BG[v] : 'bg-raised border border-line'}`}
-                    aria-label={`${j === 0 ? 'Ánimo' : 'Energía'} ${v ?? 'sin dato'}`}
-                  />
-                ))}
-              </div>
-            ))}
+          <div className="mt-3">
+            <MoodChart series={series} mode="week" />
           </div>
-          <p className="text-[11px] text-muted mt-2">Fila de arriba: ánimo · fila de abajo: energía.</p>
+          <div className="flex gap-4 text-[11px] text-muted mt-1">
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: MOOD }} /> Ánimo</span>
+            <span className="inline-flex items-center gap-1.5"><span className="h-2 w-2 rounded-full" style={{ background: ENERGY }} /> Energía</span>
+          </div>
           {wm.days.filter((d) => d.note).slice(-1).map((d) => (
             <p key="n" className="text-sm mt-2 italic text-muted">«{d.note}»</p>
           ))}

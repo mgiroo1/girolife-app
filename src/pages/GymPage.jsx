@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { Dumbbell, Pencil, Play, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { uid } from '../services/storage.js';
-import { blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, routineColor, sessionFromActive, sessionVolume } from '../lib/gym.js';
+import { fmtKg, blankSets, exerciseNames, exKey, fmtNum, lastSets, progressSeries, routineColor, sessionFromActive, sessionVolume } from '../lib/gym.js';
 import { Card, ConfirmButton, Modal, Segmented, inputCls } from '../components/ui.jsx';
 import SetsEditor from '../components/SetsEditor.jsx';
 import RoutineEditor from '../components/RoutineEditor.jsx';
@@ -183,7 +183,7 @@ function History() {
                 <p className="text-xs text-muted capitalize">{fmtDate(s.date)}</p>
               </div>
               <p className="text-xs text-muted truncate mt-0.5">
-                {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''} · {Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg
+                {s.exercises.length} ejercicios · {sets} series{s.minutes ? ` · ${s.minutes} min` : ''} · {fmtKg(sessionVolume(s))} kg
               </p>
               <p className="text-xs text-muted truncate">{s.exercises.map((e) => e.name).join(', ')}</p>
             </button>

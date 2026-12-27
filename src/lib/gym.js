@@ -159,3 +159,6 @@ export function routineSeries(sessions, routineName, metric) {
 }
 // ¿Hay algún peso > 0 registrado en la rutina?
 export const routineHasWeight = (sessions, routineName) => routineSeries(sessions, routineName, 'kg').some((p) => p.value > 0);
+
+// Formato único de kg con separador de miles (5.489)
+export const fmtKg = (n) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, '.');

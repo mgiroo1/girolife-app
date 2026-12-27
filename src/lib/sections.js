@@ -146,6 +146,7 @@ export function lastReadLabel(log, bookId, now) {
 export const DEFAULT_GENRES = ['Ciencia ficción', 'Terror', 'Ciencia', 'Fantasía', 'Filosofía', 'Desarrollo', 'Biografía', 'Otros'];
 const GENRE_COLORS = ['#38bdf8', '#f87171', '#2dd4bf', '#c084fc', '#facc15', '#fb923c', '#f472b6', '#a3a3a3'];
 export const allGenres = (custom = []) => [...DEFAULT_GENRES, ...custom.filter((g) => g && !DEFAULT_GENRES.includes(g))];
+export const bookGenres = (b) => (Array.isArray(b.genres) ? b.genres : b.genre ? [b.genre] : []);
 export function genreColor(genre, custom = []) {
   const i = allGenres(custom).indexOf(genre);
   return GENRE_COLORS[(i < 0 ? 7 : i) % GENRE_COLORS.length];
@@ -161,7 +162,7 @@ export const BOOK_SORTS = [
 ];
 // Filtra y ordena la biblioteca (no modifica el array original)
 export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent' } = {}) {
-  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || b.genre === genre));
+  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || bookGenres(b).includes(genre)));
   const added = (b) => b.addedAt || '';
   const cmp = {
     recent: (a, b) => added(b).localeCompare(added(a)),

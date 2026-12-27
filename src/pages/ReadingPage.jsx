@@ -3,15 +3,24 @@ import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload, X 
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { localDateStamp } from '../lib/dates.js';
-import { BOOK_SORTS, BOOK_STATUS, allGenres, bookPct, genreColor, lastReadLabel, librarySort, readingStats } from '../lib/sections.js';
+import { BOOK_SORTS, BOOK_STATUS, allGenres, bookGenres, bookPct, genreColor, lastReadLabel, librarySort, readingStats } from '../lib/sections.js';
 import BookCover from '../components/BookCover.jsx';
 import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
-// Píldora discreta con el género (solo si el libro lo tiene)
-function GenrePill({ genre, custom }) {
-  if (!genre) return null;
-  const c = genreColor(genre, custom);
-  return <span className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px]" style={{ color: c, background: `${c}1f`, border: `1px solid ${c}40` }}>{genre}</span>;
+// Píldoras de género: máximo 2 y un badge +N con el resto
+function GenrePills({ book, custom }) {
+  const list = bookGenres(book);
+  if (!list.length) return null;
+  const pill = (g) => {
+    const c = genreColor(g, custom);
+    return <span key={g} className="inline-flex items-center rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap" style={{ color: c, background: `${c}1f`, border: `1px solid ${c}40` }}>{g}</span>;
+  };
+  return (
+    <div className="flex flex-wrap gap-1 items-center">
+      {list.slice(0, 2).map(pill)}
+      {list.length > 2 && <span title={list.slice(2).join(', ')} className="inline-flex rounded-full px-1.5 py-0.5 text-[11px] text-muted border border-line">+{list.length - 2}</span>}
+    </div>
+  );
 }
 
 const STATUS_LABEL = { reading: 'Leyendo', want: 'Pendiente', done: 'Leído' };
@@ -42,13 +51,13 @@ function BookSheet({ book, onClose }) {
   const { actions, settings } = useStore();
   const custom = settings.bookGenres || [];
   const [newG, setNewG] = useState(null); // null = cerrado
-  const [f, setF] = useState(() => ({ title: '', author: '', genre: '', pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book }));
+  const [f, setF] = useState(() => ({ title: '', author: '', genres: [], pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book, genres: bookGenres(book) }));
   const fileRef = useRef(null);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const addGenre = () => {
     const g = (newG || '').trim();
     if (g && !allGenres(custom).some((x) => x.toLowerCase() === g.toLowerCase())) actions.setSettings({ bookGenres: [...custom, g] });
-    if (g) set({ genre: allGenres(custom).find((x) => x.toLowerCase() === g.toLowerCase()) || g });
+    if (g) { const name = allGenres(custom).find((x) => x.toLowerCase() === g.toLowerCase()) || g; set({ genres: f.genres.includes(name) ? f.genres : [...f.genres, name] }); }
     setNewG(null);
   };
   const save = () => {
@@ -88,13 +97,13 @@ function BookSheet({ book, onClose }) {
             <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
             <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
           </div>
-          <Field label="Género (opcional)">
+          <Field label="Géneros (opcional, puedes elegir varios)">
             <div className="flex flex-wrap gap-1.5">
               {allGenres(custom).map((g) => {
                 const c = genreColor(g, custom);
-                const on = f.genre === g;
+                const on = f.genres.includes(g);
                 return (
-                  <button key={g} type="button" onClick={() => set({ genre: on ? '' : g })} className="rounded-full px-2.5 py-1 text-xs transition-colors" style={{ color: on ? '#fff' : c, background: on ? `${c}66` : `${c}14`, border: `1px solid ${c}${on ? 'aa' : '40'}` }}>{g}</button>
+                  <button key={g} type="button" onClick={() => set({ genres: on ? f.genres.filter((x) => x !== g) : [...f.genres, g] })} className="rounded-full px-2.5 py-1 text-xs transition-colors" style={{ color: on ? '#fff' : c, background: on ? `${c}66` : `${c}14`, border: `1px solid ${c}${on ? 'aa' : '40'}` }}>{g}</button>
                 );
               })}
               {newG === null ? (
@@ -138,8 +147,7 @@ function AddPages({ book, onDone }) {
     const v = Math.round(Number(n));
     if (!(v > 0)) return;
     const page = book.pages ? Math.min(book.page + v, book.pages) : (book.page || 0) + v;
-    const finished = book.pages > 0 && page >= book.pages;
-    actions.saveItem('books', { ...book, page, ...(finished ? { status: 'done', finishedAt: new Date().toISOString() } : {}) });
+    actions.saveItem('books', { ...book, page });
     actions.saveItem('readingLog', { bookId: book.id, date: localDateStamp(), pages: page - (book.page || 0) });
     onDone();
   };
@@ -152,7 +160,9 @@ function AddPages({ book, onDone }) {
 }
 
 function Hero({ book, log, now, onOpen, custom }) {
+  const { actions } = useStore();
   const [adding, setAdding] = useState(false);
+  const [dismissed, setDismissed] = useState(false);
   const pct = bookPct(book);
   const last = lastReadLabel(log, book.id, now);
   return (
@@ -165,7 +175,7 @@ function Hero({ book, log, now, onOpen, custom }) {
         <div className="flex-1 min-w-0 flex flex-col justify-center">
           <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
           {book.author && <p className="text-muted mt-1">{book.author}</p>}
-          {book.genre && <div className="mt-2"><GenrePill genre={book.genre} custom={custom} /></div>}
+          <div className="mt-2"><GenrePills book={book} custom={custom} /></div>
           <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
           <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
             <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
@@ -176,6 +186,13 @@ function Hero({ book, log, now, onOpen, custom }) {
               <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:border-red-500/60 hover:text-red-400"><Plus size={12} /> Páginas</button>
             )}
           </div>
+          {pct >= 1 && book.status === 'reading' && !dismissed && (
+            <div className="mt-3 flex items-center gap-2 flex-wrap rounded-xl border border-red-500/40 bg-red-600/10 px-3 py-2 text-sm fade-up">
+              <span>¿Marcar como leído?</span>
+              <button onClick={() => actions.saveItem('books', { ...book, status: 'done', finishedAt: new Date().toISOString() })} className="rounded-lg bg-red-600 text-white px-3 py-1 text-xs">Sí, leído</button>
+              <button onClick={() => setDismissed(true)} className="rounded-lg border border-line px-3 py-1 text-xs text-muted hover:text-ink">Ahora no</button>
+            </div>
+          )}
           {last && <p className="mt-3 text-xs text-muted">Última lectura: {last}</p>}
         </div>
       </div>
@@ -196,7 +213,7 @@ export default function ReadingPage() {
   const reading = books.filter((b) => b.status === 'reading');
   const hero = reading.find((b) => b.id === heroId) || reading[0];
   const library = librarySort(books, { status: tab, genre: genreF, sort });
-  const usedGenres = allGenres(custom).filter((g) => books.some((b) => b.genre === g));
+  const usedGenres = allGenres(custom).filter((g) => books.some((b) => bookGenres(b).includes(g)));
   const filtered = tab !== 'all' || genreF !== 'all';
   const clearFilters = () => { setTab('all'); setGenreF('all'); };
   const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
@@ -263,7 +280,7 @@ export default function ReadingPage() {
                 <BookCover book={b} className="w-[72px] aspect-[120/170] shadow-md shadow-black/40" />
                 <p className="mt-3 font-medium truncate">{b.title}</p>
                 <p className="text-xs text-muted truncate">{b.author || ' '}</p>
-                {b.genre && <div className="mt-1.5"><GenrePill genre={b.genre} custom={custom} /></div>}
+                {bookGenres(b).length > 0 && <div className="mt-1.5"><GenrePills book={b} custom={custom} /></div>}
                 {b.status === 'done' && (
                   <div className="flex gap-0.5 mt-1.5">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
                 )}

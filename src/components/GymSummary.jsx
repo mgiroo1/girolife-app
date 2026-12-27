@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { fmtMonthYear, localDateStamp } from '../lib/dates.js';
-import { exKey, fmtNum, routineColor, routineSeries, sessionSets, sessionVolume, weekStreak } from '../lib/gym.js';
+import { fmtKg, exKey, fmtNum, routineColor, routineSeries, sessionSets, sessionVolume, weekStreak } from '../lib/gym.js';
 import { Card, Segmented, inputCls } from './ui.jsx';
 import SessionEditor from './SessionEditor.jsx';
 
@@ -117,7 +117,7 @@ function TrainingCalendar({ sessions, names, now, onOpen }) {
             <button key={s.id} onClick={() => onOpen(s)} className="w-full text-left rounded-lg border border-line bg-surface p-2.5">
               <p className="text-sm font-semibold" style={{ color: routineColor(s.routineName, names) }}>{s.routineName}</p>
               <p className="text-xs text-muted">
-                {s.exercises.length} ejercicios · {sessionSets(s)} series{s.minutes ? ` · ${s.minutes} min` : ''} · {Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg
+                {s.exercises.length} ejercicios · {sessionSets(s)} series{s.minutes ? ` · ${s.minutes} min` : ''} · {fmtKg(sessionVolume(s))} kg
               </p>
               <p className="text-xs text-muted truncate">{s.exercises.map((e) => `${e.name}`).join(', ')}</p>
               <p className="text-[11px] mt-1" style={{ color: ORANGE }}>Toca para ver y editar</p>
@@ -192,7 +192,7 @@ function RoutineEvolution({ sessions, routines, names }) {
           <g>
             <rect x={Math.min(Math.max(xy[hover][0] - 48, 2), W - 98)} y={Math.max(xy[hover][1] - 30, 2)} width="96" height="20" rx="6" fill="#27272a" stroke={ORANGE} />
             <text x={Math.min(Math.max(xy[hover][0] - 48, 2), W - 98) + 48} y={Math.max(xy[hover][1] - 30, 2) + 13} textAnchor="middle" fontSize="10" fill="#ffffff">
-              {fmtShort(pts[hover].date)} · {Math.round(pts[hover].value).toLocaleString('es-ES')} {unit}
+              {fmtShort(pts[hover].date)} · {fmtKg(pts[hover].value)} {unit}
             </text>
           </g>
         )}
@@ -221,7 +221,7 @@ function RoutineEvolution({ sessions, routines, names }) {
           <div className="relative">
             {body}
             <span className="absolute right-1 top-0 rounded-full px-2.5 py-1 text-[11px] font-semibold" style={{ background: `${ORANGE}26`, color: ORANGE }}>
-              Mejor: {Math.round(best.value).toLocaleString('es-ES')} {unit}{delta > 0 ? ` (+${Math.round(delta).toLocaleString('es-ES')})` : ''}
+              Mejor: {fmtKg(best.value)} {unit}{delta > 0 ? ` (+${fmtKg(delta)})` : ''}
             </span>
           </div>
           <p className="text-[11px] text-muted">{mt === 'vol' ? 'Peso total (suma de kg × reps)' : 'Repeticiones totales'} por sesión de <span style={{ color: col }}>{name}</span>.</p>
@@ -250,7 +250,7 @@ function LatestSessions({ sessions, names, onOpen, onAll }) {
               <span className="block text-xs text-muted">{fmtLong(s.date)}{s.minutes ? ` · ${s.minutes} min` : ''}</span>
             </span>
             <span className="text-right text-xs text-muted shrink-0">
-              {s.exercises.length} ejercicios · {sessionSets(s)} series<br /><b style={{ color: ORANGE }}>{Math.round(sessionVolume(s)).toLocaleString('es-ES')} kg</b>
+              {s.exercises.length} ejercicios · {sessionSets(s)} series<br /><b style={{ color: ORANGE }}>{fmtKg(sessionVolume(s))} kg</b>
             </span>
           </button>
         );

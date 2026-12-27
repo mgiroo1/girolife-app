@@ -88,7 +88,9 @@ export function normalize(raw) {
     readingLog: arr(raw.readingLog).filter((x) => x && x.id && x.bookId && typeof x.date === 'string' && Number.isFinite(Number(x.pages))),
     englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
     englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
-    books: arr(raw.books).filter((x) => x && x.id && typeof x.title === 'string'),
+    books: arr(raw.books)
+      .filter((x) => x && x.id && typeof x.title === 'string')
+      .map(({ genre, ...x }) => ({ ...x, genres: Array.isArray(x.genres) ? x.genres.filter(Boolean) : genre ? [genre] : [] })),
     settings: { ...base.settings, ...(raw.settings || {}) },
     meta: { ...base.meta, ...(raw.meta || {}) },
   };

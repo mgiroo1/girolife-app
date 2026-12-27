@@ -68,7 +68,7 @@ function separate(nodes, pinned) {
   }
 }
 
-function buildGraph(categories, tasks, now, pins) {
+function buildGraph(categories, tasks, now, pins, showAll) {
   const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54, hw: 70, hh: 70 }];
   const edges = [];
   const n = Math.max(categories.length, 1);
@@ -76,7 +76,7 @@ function buildGraph(categories, tasks, now, pins) {
     const mine = tasks.filter((t) => t.category === c.id);
     const subIds = new Set((c.subs || []).map((s) => s.id));
     const direct = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory));
-    const items = [...(c.subs || []).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
+    const items = [...(c.subs || []).filter((s) => showAll || mine.some((t) => t.subcategory === s.id)).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
     const th = -Math.PI / 2 + (i * 2 * Math.PI) / n + 0.35;
     const R = 270 + Math.min(items.length * 12, 100);
     const color = hexOf(c.color);
@@ -92,7 +92,7 @@ function buildGraph(categories, tasks, now, pins) {
         const sx = cx + Math.cos(a) * 125;
         const sy = cy + Math.sin(a) * 125;
         const st = mine.filter((t) => t.subcategory === it.s.id);
-        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 24, hw: 36, hh: 32, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
+        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 16, w: Math.max(64, 7.2 * it.s.label.length + 40), h: 30, hw: Math.max(64, 7.2 * it.s.label.length + 40) / 2, hh: 15, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
         nodes.push(sn);
         edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
         const sspan = st.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * st.length);
@@ -125,8 +125,8 @@ const extent = (list, posOf = (n) => n) => {
   let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
   for (const n of list) {
     const p = posOf(n);
-    const hw = n.kind === 'task' ? n.w / 2 : n.hw || n.r;
-    const hh = n.kind === 'task' ? n.h / 2 : n.hh || n.r;
+    const hw = n.hw || n.r;
+    const hh = n.hh || n.r;
     x0 = Math.min(x0, p.x - hw); x1 = Math.max(x1, p.x + hw); y0 = Math.min(y0, p.y - hh); y1 = Math.max(y1, p.y + hh);
   }
   return { x0, y0, x1, y1 };
@@ -279,7 +279,7 @@ function Graph({ onEdit, defaultCatChange }) {
     [allCats, live, showAll],
   );
   const pins = settings.graphPos || null;
-  const g = useMemo(() => buildGraph(categories, live, now, pins), [categories, live, now.getDate(), pins]);
+  const g = useMemo(() => buildGraph(categories, live, now, pins, showAll), [categories, live, now.getDate(), pins, showAll]);
 
   const [exp, setExp] = useState(() => new Set()); // categorías desplegadas
   const [openSubs, setOpenSubs] = useState(() => new Set()); // subcategorías con sus tareas visibles
@@ -375,22 +375,18 @@ function Graph({ onEdit, defaultCatChange }) {
     return pt.matrixTransform(svg.getScreenCTM().inverse());
   };
 
-  const toggleCat = (id) =>
-    setExp((s) => {
-      const nx = new Set(s);
-      if (nx.has(id)) {
-        nx.delete(id);
-        if (focusCat === id) setFocusSub(null);
-      } else nx.add(id);
-      return nx;
-    });
-  const closeFocus = () => {
-    if (focusSub) setOpenSubs((s) => { const nx = new Set(s); nx.delete(focusSub); return nx; });
-    setFocusSub(null);
+  // Categoría: despliega subcategorías y todas sus tareas; otro clic la colapsa
+  const toggleCat = (id) => {
+    const subs = g.nodes.filter((n) => n.kind === 'sub' && n.catId === id).map((n) => n.subId);
+    const opening = !exp.has(id);
+    setExp((s) => { const nx = new Set(s); if (opening) nx.add(id); else nx.delete(id); return nx; });
+    setOpenSubs((s) => { const nx = new Set(s); subs.forEach((x) => (opening ? nx.add(x) : nx.delete(x))); return nx; });
+    if (!opening && focusCat === id) setFocusSub(null);
   };
+  const closeFocus = () => setFocusSub(null); // quita el opacado, la categoría sigue desplegada
   const toggleSub = (n) => {
     if (focusSub === n.subId) { closeFocus(); return; }
-    setOpenSubs((s) => { const nx = new Set(s); if (focusSub) nx.delete(focusSub); nx.add(n.subId); return nx; });
+    setOpenSubs((s) => new Set(s).add(n.subId));
     setFocusSub(n.subId);
   };
   // Un nivel atrás: subcategoría → categoría → vista global
@@ -512,9 +508,8 @@ function Graph({ onEdit, defaultCatChange }) {
             return (
               <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
                 <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
-                  <circle r={n.r} fill={n.color} fillOpacity="0.22" stroke={n.color} strokeWidth={focusSub === n.subId ? 3 : 1.5} />
-                  <text textAnchor="middle" y="1" fontSize="10.5" fontWeight="500" fill="currentColor">{n.label.length > 10 ? `${n.label.slice(0, 9)}…` : n.label}</text>
-                  <text textAnchor="middle" y="12" fontSize="8.5" fill="currentColor" opacity="0.6">{n.count}</text>
+                  <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx={n.h / 2} fill={n.color} fillOpacity="0.22" stroke={n.color} strokeWidth={focusSub === n.subId ? 3 : 1.5} />
+                  <text textAnchor="middle" y="4" fontSize="11.5" fontWeight="500" fill="currentColor">{n.label} <tspan opacity="0.6" fontSize="10">· {n.count}</tspan></text>
                 </g>
               </g>
             );
