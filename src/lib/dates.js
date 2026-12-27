@@ -68,3 +68,10 @@ export const fmtMonthYear = (d) => {
   return cap(`${MONTHS[x.getMonth()]} de ${x.getFullYear()}`);
 };
 export const fmtMonthName = (d) => cap(MONTHS[new Date(d).getMonth()]);
+
+// «Domingo, 27 de diciembre» (día en mayúscula inicial, resto en minúscula)
+export const fmtDayLongComma = (d) => {
+  const x = new Date(d);
+  const w = x.toLocaleDateString('es-ES', { weekday: 'long' });
+  return `${w.charAt(0).toUpperCase()}${w.slice(1)}, ${x.getDate()} de ${x.toLocaleDateString('es-ES', { month: 'long' })}`;
+};

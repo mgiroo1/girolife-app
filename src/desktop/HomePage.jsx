@@ -1,5 +1,5 @@
 import { useMemo } from 'react';
-import { BookOpen, ChevronRight, Compass, Languages, Wallet, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
+import { BookOpen, ChevronRight, Compass, Wallet, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek, fmtLongDay } from '../lib/dates.js';
@@ -14,7 +14,7 @@ import MoodChart, { ENERGY, MOOD, fmt1, moodSeries } from '../components/MoodCha
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
-import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur0 } from '../lib/sections.js';
+import { bookPct, budgetSummary, eur0 } from '../lib/sections.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
 function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
@@ -53,7 +53,7 @@ const when = (t) => {
 
 export default function HomePage({ go, onEditTask }) {
   const s = useStore();
-  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, balanceLog, balanceAreas, categories } = s;
+  const { tasks, habits, habitLog, subjects, exams, assignments, labs, balanceLog, balanceAreas, categories } = s;
   const now = useNow(30000);
   const day = startOfDay(now);
 
@@ -69,7 +69,6 @@ export default function HomePage({ go, onEditTask }) {
   const dueHabits = habits.filter((h) => isDue(h, now));
   const doneHabits = dueHabits.filter((h) => isDone(habitLog, h.id, stamp)).length;
 
-  const lastSession = [...gymSessions].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
   const lastBalance = balanceLog[balanceLog.length - 1];
   const balAvg =
     lastBalance && balanceAreas.length
@@ -98,9 +97,6 @@ export default function HomePage({ go, onEditTask }) {
 
   // Widgets de las secciones nuevas
   const bud = budgetSummary(s.transactions, now, s.settings.budgetCats || []);
-  const enGoal = Number(s.settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
-  const enWeek = englishWeek(s.englishSessions, now, enGoal);
-  const enStreak = englishStreak(s.englishSessions, now);
   const reading = s.books.filter((b) => b.status === 'reading');
   const moodWeek = useMemo(() => moodSeries(s.moodLog, 'week', now), [s.moodLog, now.getDate()]);
   const mean = (k) => { const v = moodWeek.map((p) => p[k]).filter((x) => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; };
@@ -122,9 +118,11 @@ export default function HomePage({ go, onEditTask }) {
         </div>
       </div>
 
-      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 grid-flow-dense auto-rows-[minmax(175px,auto)]">
-        <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')} className="xl:row-span-2">
-          <AgendaList items={items} now={now} limit={7} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
+      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 items-stretch">
+        <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')}>
+          <div className="max-h-[230px] overflow-y-auto pr-1 widget-scroll">
+            <AgendaList items={items} now={now} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
+          </div>
           {dueList.length > 0 && (
             <p className="mt-2 text-xs text-muted">
               + {dueList.length} {dueList.length === 1 ? 'tarea' : 'tareas'} para hoy sin hora
@@ -186,17 +184,44 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')} className="xl:row-span-2">
+        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
           <Big sub="hoy">
             {doneHabits}
             <span className="text-muted text-xl">/{dueHabits.length}</span>
           </Big>
-          <div className="mt-2 max-h-[150px] overflow-y-auto">
+          <div className="mt-2 max-h-[178px] overflow-y-auto pr-1 widget-scroll">
             <HabitChecks now={now} compact />
           </div>
           <div className="mt-3 w-full">
             <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
           </div>
+        </Tile>
+
+        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2 xl:col-span-2">
+          {lastBalance && balanceAreas.length >= 3 ? (
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <div>
+                <div className="mx-auto w-full max-w-[250px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+                <p className="text-center text-xs text-muted -mt-1">
+                  {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+                </p>
+              </div>
+              <div>
+                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">
+                  <span className="text-muted uppercase tracking-wider text-[10px]">Esta semana</span>
+                  <span style={{ color: MOOD }}>Ánimo {fmt1(moodAvg)}</span>
+                  <span style={{ color: ENERGY }}>Energía {fmt1(energyAvg)}</span>
+                </div>
+                {moodWeek.some((p) => p.mood != null || p.energy != null) ? (
+                  <MoodChart series={moodWeek} mode="week" compact />
+                ) : (
+                  <p className="text-sm text-muted py-6 text-center">Sin datos esta semana. Se rellenan en el «Cierre del día».</p>
+                )}
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted">Aún sin evaluaciones.</p>
+          )}
         </Tile>
 
         <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
@@ -220,47 +245,6 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2">
-          {lastBalance && balanceAreas.length >= 3 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
-              <div>
-                <div className="w-full"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
-                <p className="text-center text-xs text-muted -mt-1">
-                  {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
-                </p>
-              </div>
-              <div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">
-                  <span className="text-muted uppercase tracking-wider text-[10px]">Esta semana</span>
-                  <span style={{ color: MOOD }}>Ánimo {fmt1(moodAvg)}</span>
-                  <span style={{ color: ENERGY }}>Energía {fmt1(energyAvg)}</span>
-                </div>
-                {moodWeek.some((p) => p.mood != null || p.energy != null) ? (
-                  <MoodChart series={moodWeek} mode="week" />
-                ) : (
-                  <p className="text-sm text-muted py-8 text-center">Sin datos esta semana. Se rellenan en el «Cierre del día».</p>
-                )}
-              </div>
-            </div>
-          ) : (
-            <p className="text-sm text-muted">Aún sin evaluaciones.</p>
-          )}
-        </Tile>
-
-        <Tile title="Gym" icon={Dumbbell} onOpen={() => go('gym')}>
-          {lastSession ? (
-            <>
-              <Big sub="última sesión">{lastSession.routineName || 'Sesión'}</Big>
-              <p className="mt-1 text-sm text-muted">
-                {fmtDay(new Date(`${lastSession.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'short' })}
-                {lastSession.minutes ? ` · ${lastSession.minutes} min` : ''}
-              </p>
-            </>
-          ) : (
-            <p className="text-sm text-muted">Aún sin sesiones.</p>
-          )}
-          <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
-        </Tile>
         <Tile title="Budget" icon={Wallet} onOpen={() => go('budget')}>
           <Big sub="balance">{eur0(bud.balance)}</Big>
           <p className="mt-1.5 text-sm tabular-nums">
@@ -278,13 +262,6 @@ export default function HomePage({ go, onEditTask }) {
               <div className={`h-full rounded-full transition-[width] duration-700 ${bud.saved < 0 ? 'bg-red-500' : 'bg-emerald-500'}`} style={{ width: `${Math.min(Math.max(bud.savedPct, 0), 1) * 100}%` }} />
             </div>
           </div>
-        </Tile>
-        <Tile title="English" icon={Languages} onOpen={() => go('english')}>
-          <Big sub={`/ ${enGoal} min`}>{enWeek.minutes}</Big>
-          <div className="mt-3 h-1.5 rounded-full bg-raised overflow-hidden">
-            <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${enWeek.pct * 100}%` }} />
-          </div>
-          <p className="mt-2 text-xs text-muted">{enStreak ? `🔥 racha de ${enStreak} ${enStreak === 1 ? 'día' : 'días'}` : 'Sin racha todavía'}</p>
         </Tile>
         <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
           {reading.length ? (

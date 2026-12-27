@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { uid } from '../services/storage.js';
-import { addDays, fmtDay, fromLocalInput, isSameDay, startOfDay, startOfWeek, toLocalInput } from '../lib/dates.js';
+import { addDays, fmtDay, fmtMonthYear, fromLocalInput, isSameDay, startOfDay, startOfWeek, toLocalInput } from '../lib/dates.js';
 import { countdown, evalNum, fmtGrade, gradeColor } from '../lib/uni.js';
 import { hhmmToMin, minToHHMM } from '../lib/fixed.js';
 import { subjectPalette } from './SubjectEditor.jsx';
@@ -35,7 +35,7 @@ function MiniMonth({ selected, now, marks, onPick }) {
         <button type="button" onClick={() => shift(-1)} aria-label="Mes anterior" className="p-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronLeft size={16} />
         </button>
-        <span className="text-sm font-semibold capitalize">{fmtDay(cursor, { month: 'long', year: 'numeric' })}</span>
+        <span className="text-sm font-semibold">{fmtMonthYear(cursor)}</span>
         <button type="button" onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg text-muted hover:text-ink">
           <ChevronRight size={16} />
         </button>

@@ -1,0 +1,551 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index a4cdd9d..c8cf0d0 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.17.0",
++  "version": "0.18.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/EvalEditor.jsx b/src/components/EvalEditor.jsx
+index 3447757..6168079 100644
+--- a/src/components/EvalEditor.jsx
++++ b/src/components/EvalEditor.jsx
+@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react';
+ import { ChevronLeft, ChevronRight, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { uid } from '../services/storage.js';
+-import { addDays, fmtDay, fromLocalInput, isSameDay, startOfDay, startOfWeek, toLocalInput } from '../lib/dates.js';
++import { addDays, fmtDay, fmtMonthYear, fromLocalInput, isSameDay, startOfDay, startOfWeek, toLocalInput } from '../lib/dates.js';
+ import { countdown, evalNum, fmtGrade, gradeColor } from '../lib/uni.js';
+ import { hhmmToMin, minToHHMM } from '../lib/fixed.js';
+ import { subjectPalette } from './SubjectEditor.jsx';
+@@ -35,7 +35,7 @@ function MiniMonth({ selected, now, marks, onPick }) {
+         <button type="button" onClick={() => shift(-1)} aria-label="Mes anterior" className="p-1.5 rounded-lg text-muted hover:text-ink">
+           <ChevronLeft size={16} />
+         </button>
+-        <span className="text-sm font-semibold capitalize">{fmtDay(cursor, { month: 'long', year: 'numeric' })}</span>
++        <span className="text-sm font-semibold">{fmtMonthYear(cursor)}</span>
+         <button type="button" onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg text-muted hover:text-ink">
+           <ChevronRight size={16} />
+         </button>
+diff --git a/src/components/MonthCalendar.jsx b/src/components/MonthCalendar.jsx
+index b0d7819..a0472f1 100644
+--- a/src/components/MonthCalendar.jsx
++++ b/src/components/MonthCalendar.jsx
+@@ -1,6 +1,6 @@
+ import { useEffect, useState } from 'react';
+ import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
+-import { addDays, fmtDay, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
++import { addDays, fmtMonthYear, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
+ 
+ const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
+ 
+@@ -39,10 +39,10 @@ export default function MonthCalendar({ value, now, onPick }) {
+         </button>
+         <button
+           onClick={() => onPick(startOfDay(now))}
+-          className="text-sm font-semibold capitalize tracking-wide"
++          className="text-sm font-semibold tracking-wide"
+           aria-label="Ir a hoy"
+         >
+-          {fmtDay(month, { month: 'long', year: 'numeric' })}
++          {fmtMonthYear(month)}
+         </button>
+         <div className="flex items-center">
+           <button onClick={() => shift(1)} aria-label="Siguiente" className="p-2 rounded-lg text-muted hover:text-ink">
+diff --git a/src/components/MoodChart.jsx b/src/components/MoodChart.jsx
+index 752fa65..1d54cf3 100644
+--- a/src/components/MoodChart.jsx
++++ b/src/components/MoodChart.jsx
+@@ -47,9 +47,10 @@ const segments = (pts) => {
+   return out;
+ };
+ 
+-export default function MoodChart({ series, mode }) {
++export default function MoodChart({ series, mode, compact = false }) {
+   const [hov, setHov] = useState(null);
+-  const W = 1000, H = 230, L = 34, R = 14, T = 12, B = 26;
++  const W = compact ? 520 : 1000, H = compact ? 175 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
++  const fs = compact ? 13 : 11;
+   const n = series.length;
+   const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
+   const y = (v) => T + ((5 - v) / 4) * (H - T - B);
+@@ -83,11 +84,11 @@ export default function MoodChart({ series, mode }) {
+         {[1, 2, 3, 4, 5].map((v) => (
+           <g key={v}>
+             <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" opacity={v === 1 ? 0.18 : 0.08} strokeDasharray={v === 1 ? '' : '3 5'} />
+-            <text x={L - 10} y={y(v) + 3} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.5">{v}</text>
++            <text x={L - 10} y={y(v) + 3} textAnchor="end" fontSize={fs} fill="currentColor" opacity="0.5">{v}</text>
+           </g>
+         ))}
+         {tickIdx.map((i) => (
+-          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="currentColor" opacity="0.5">{series[i].label}</text>
++          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize={fs} fill="currentColor" opacity="0.5">{series[i].label}</text>
+         ))}
+         <g key={mode + n} className="fade-in-soft">
+           {lines.map((s) => s.segs.map((seg, j) => (
+diff --git a/src/components/OccurrenceModal.jsx b/src/components/OccurrenceModal.jsx
+index 7219069..069453d 100644
+--- a/src/components/OccurrenceModal.jsx
++++ b/src/components/OccurrenceModal.jsx
+@@ -1,7 +1,7 @@
+ import { useState } from 'react';
+ import { Ban, RotateCcw } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+-import { fmtDay } from '../lib/dates.js';
++import { fmtDayLongComma } from '../lib/dates.js';
+ import { blockKind, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
+ import FixedEditor from './FixedEditor.jsx';
+ import { Field, Modal, inputCls } from './ui.jsx';
+@@ -20,7 +20,7 @@ export default function OccurrenceModal({ occ, onClose }) {
+   if (!block) return null;
+   if (step === 'series') return <FixedEditor fixed={block} onClose={onClose} />;
+ 
+-  const dayLabel = fmtDay(stampToDate(occ.date), { weekday: 'long', day: 'numeric', month: 'long' });
++  const dayLabel = fmtDayLongComma(stampToDate(occ.date));
+   const valid = date && start && end && hhmmToMin(end) > hhmmToMin(start);
+   const override = (o) => {
+     actions.overrideFixed(block.id, occ.occKey, o);
+@@ -35,7 +35,7 @@ export default function OccurrenceModal({ occ, onClose }) {
+ 
+   return (
+     <Modal open onClose={onClose} title={occ.title}>
+-      <p className="text-sm text-muted capitalize mb-4">
++      <p className="text-sm text-muted mb-4">
+         {dayLabel} · {minToHHMM(occ.startMin)}–{minToHHMM(occ.endMin)}
+         {occ.cancelled ? ' · cancelado' : occ.modified ? ' · cambiado' : ''}
+       </p>
+diff --git a/src/components/ScheduleView.jsx b/src/components/ScheduleView.jsx
+index f2481e2..cf52d1f 100644
+--- a/src/components/ScheduleView.jsx
++++ b/src/components/ScheduleView.jsx
+@@ -1,6 +1,6 @@
+ import { useMemo, useState } from 'react';
+ import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
+-import { addDays, fmtDay, startOfDay, startOfWeek } from '../lib/dates.js';
++import { addDays, fmtDay, fmtDayLongComma, startOfDay, startOfWeek } from '../lib/dates.js';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { calendarEvents } from '../lib/uni.js';
+ import CalendarView from './CalendarView.jsx';
+@@ -31,7 +31,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
+   const label =
+     mode === 'week'
+       ? `${weekStart.getDate()} – ${addDays(weekStart, 6).getDate()} ${fmtDay(addDays(weekStart, 6), { month: 'long' })}`
+-      : fmtDay(anchor, { weekday: 'long', day: 'numeric', month: 'long' });
++      : fmtDayLongComma(anchor);
+ 
+   return (
+     <div className="fixed inset-0 z-50 bg-bg flex flex-col pt-[env(safe-area-inset-top)]">
+@@ -64,7 +64,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
+           <button onClick={() => setAnchor(addDays(anchor, step))} className="p-2 rounded-lg hover:bg-raised" aria-label="Siguiente">
+             <ChevronRight size={18} />
+           </button>
+-          <span className="ml-2 text-sm font-medium capitalize">{label}</span>
++          <span className="ml-2 text-sm font-medium">{label}</span>
+         </div>
+         <CategoryFilter hidden={hidden} setHidden={setHidden} showNone={fixed.some((f) => !f.category)} />
+       </div>
+diff --git a/src/components/SubjectView.jsx b/src/components/SubjectView.jsx
+index 2fa308a..d5440c8 100644
+--- a/src/components/SubjectView.jsx
++++ b/src/components/SubjectView.jsx
+@@ -1,15 +1,16 @@
+ import { useMemo, useState } from 'react';
+-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
++import { CalendarPlus, Check, ChevronLeft, ChevronRight, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { useMedia } from '../hooks/useMedia.js';
+-import { addDays, fmtDay, fmtTime, isSameDay, startOfWeek } from '../lib/dates.js';
++import { addDays, fmtDay, fmtDayLongComma, fmtMonthYear, fmtTime, isSameDay, localDateStamp, startOfWeek } from '../lib/dates.js';
+ import { countdown, fmtGrade, fmtNum, gradeColor } from '../lib/uni.js';
+ import { minToHHMM } from '../lib/fixed.js';
+ import GradeSummary from './GradeSummary.jsx';
+ import EvalEditor from './EvalEditor.jsx';
+ import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
+-import { ConfirmButton, Segmented, inputCls } from './ui.jsx';
++import { ConfirmButton, Field, Modal, Segmented, inputCls } from './ui.jsx';
++import TaskEditor from './TaskEditor.jsx';
+ 
+ const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
+ const pad = (n) => String(n).padStart(2, '0');
+@@ -186,8 +187,85 @@ const LEVELS = [
+ export const topicProgress = (topics) =>
+   topics.length ? Math.round((topics.reduce((s, t) => s + t.level / 2, 0) / topics.length) * 100) : 0;
+ 
++// Programar un tema del temario como bloque de estudio en el calendario
++const DURATIONS = [{ m: 30, l: '30 min' }, { m: 60, l: '1 h' }, { m: 90, l: '1 h 30' }, { m: 120, l: '2 h' }];
++function ScheduleTopicModal({ subject, topic, onClose }) {
++  const { actions, categories } = useStore();
++  const uni = categories.find((c) => c.id === 'uni') || categories[0];
++  const study = uni?.subs?.find((x) => /estudio/i.test(x.label)) || null;
++  const [title, setTitle] = useState(`${subject.code || subject.name} · ${topic.name}`);
++  const [category, setCategory] = useState(uni?.id ?? null);
++  const [sub, setSub] = useState(study?.id ?? '');
++  const [date, setDate] = useState(localDateStamp(new Date()));
++  const [time, setTime] = useState('10:00');
++  const [duration, setDuration] = useState(60);
++  const cat = categories.find((c) => c.id === category);
++  const ok = title.trim() && category && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && duration > 0;
++  const save = () => {
++    if (!ok) return;
++    actions.createTask({
++      title: title.trim(),
++      category,
++      subcategory: sub || null,
++      start: new Date(`${date}T${time}:00`).toISOString(),
++      duration: Number(duration),
++      priority: 2,
++      topicId: topic.id,
++      subjectId: subject.id,
++    });
++    onClose();
++  };
++  return (
++    <Modal open onClose={onClose} title="Programar en calendario">
++      <div className="space-y-3">
++        <Field label="Título">
++          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} aria-label="Título del bloque" className={inputCls} />
++        </Field>
++        <div className="grid grid-cols-2 gap-2.5">
++          <Field label="Categoría">
++            <select value={category ?? ''} onChange={(e) => { setCategory(e.target.value); setSub(''); }} aria-label="Categoría" className={inputCls}>
++              {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
++            </select>
++          </Field>
++          <Field label="Subcategoría">
++            <select value={sub} onChange={(e) => setSub(e.target.value)} aria-label="Subcategoría" className={inputCls}>
++              <option value="">—</option>
++              {(cat?.subs || []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
++            </select>
++          </Field>
++          <Field label="Fecha"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha" className={inputCls} /></Field>
++          <Field label="Hora de inicio"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Hora" className={inputCls} /></Field>
++        </div>
++        <Field label="Duración">
++          <div className="flex flex-wrap gap-1.5 items-center">
++            {DURATIONS.map((d) => (
++              <button key={d.m} type="button" onClick={() => setDuration(d.m)} className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${duration === d.m ? 'bg-red-600 border-red-600 text-white' : 'bg-raised border-line text-muted hover:text-ink'}`}>{d.l}</button>
++            ))}
++            <span className="inline-flex items-center gap-1 text-sm text-muted">
++              <input type="number" min="5" step="5" value={duration} onChange={(e) => setDuration(Number(e.target.value))} aria-label="Minutos" className="w-20 rounded-xl bg-raised border border-line px-2 py-1.5 text-ink" /> min
++            </span>
++          </div>
++        </Field>
++        <button disabled={!ok} onClick={save} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">Programar</button>
++      </div>
++    </Modal>
++  );
++}
++
+ function TopicsTab({ subject }) {
+-  const { topics, actions } = useStore();
++  const { topics, tasks, actions } = useStore();
++  const [sched, setSched] = useState(null); // tema que se está programando
++  const [editTask, setEditTask] = useState(null);
++  const now = useNow(60000);
++  // Próximo bloque de estudio pendiente por tema
++  const nextBlock = useMemo(() => {
++    const m = new Map();
++    tasks
++      .filter((t) => t.topicId && t.status !== 'done' && t.start)
++      .sort((a, b) => new Date(a.start) - new Date(b.start))
++      .forEach((t) => { if (!m.has(t.topicId)) m.set(t.topicId, t); });
++    return m;
++  }, [tasks]);
+   const [name, setName] = useState('');
+   const list = topics.filter((t) => t.subjectId === subject.id);
+   const pct = topicProgress(list);
+@@ -233,6 +311,18 @@ function TopicsTab({ subject }) {
+             <li key={t.id} className="px-4 py-3 space-y-2">
+               <div className="flex items-center gap-2">
+                 <span className="flex-1 min-w-0 text-sm font-medium break-words">{t.name}</span>
++                {nextBlock.get(t.id) && (
++                  <button
++                    onClick={() => setEditTask(nextBlock.get(t.id))}
++                    title="Editar el bloque de estudio"
++                    className="shrink-0 rounded-full border border-red-500/40 bg-red-600/10 px-2.5 py-0.5 text-[11px] text-red-400 tabular-nums hover:bg-red-600/20"
++                  >
++                    {fmtDay(nextBlock.get(t.id).start, { weekday: 'short', day: 'numeric' }).replace(/\.$/, '')} · {fmtTime(nextBlock.get(t.id).start)}
++                  </button>
++                )}
++                <button onClick={() => setSched(t)} aria-label={`Programar ${t.name} en calendario`} title="Programar en calendario" className="shrink-0 rounded-lg border border-line p-1.5 text-muted hover:text-red-500 hover:border-red-500/50">
++                  <CalendarPlus size={13} />
++                </button>
+                 <ConfirmButton
+                   icon={<Trash2 size={13} />}
+                   confirmLabel="¿Borrar?"
+@@ -259,6 +349,8 @@ function TopicsTab({ subject }) {
+       ) : (
+         <p className="text-sm text-muted">Sin temas. Añade los de la asignatura para seguir tu progreso.</p>
+       )}
++      {sched && <ScheduleTopicModal subject={subject} topic={sched} onClose={() => setSched(null)} />}
++      {editTask && <TaskEditor key={editTask.id} task={editTask} initialStart={null} onClose={() => setEditTask(null)} />}
+     </div>
+   );
+ }
+@@ -311,9 +403,9 @@ function SubjectCalendar({ subject }) {
+               setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
+               setSel(new Date(now));
+             }}
+-            className="text-sm font-semibold capitalize min-w-[120px] text-center"
++            className="text-sm font-semibold min-w-[120px] text-center"
+           >
+-            {fmtDay(cursor, { month: 'long', year: 'numeric' })}
++            {fmtMonthYear(cursor)}
+           </button>
+           <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg text-muted hover:text-ink">
+             <ChevronRight size={16} />
+@@ -361,7 +453,7 @@ function SubjectCalendar({ subject }) {
+         </p>
+       </div>
+       <div className="border-t border-line pt-3 space-y-1.5">
+-        <p className="text-xs text-muted capitalize">{fmtDay(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
++        <p className="text-xs text-muted">{fmtDayLongComma(sel)}</p>
+         {dayEvents.length ? (
+           dayEvents.map((x, i) => (
+             <p key={i} className="flex items-center gap-2 text-sm">
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+index e910c76..8344585 100644
+--- a/src/desktop/HomePage.jsx
++++ b/src/desktop/HomePage.jsx
+@@ -1,5 +1,5 @@
+ import { useMemo } from 'react';
+-import { BookOpen, ChevronRight, Compass, Languages, Wallet, Dumbbell, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
++import { BookOpen, ChevronRight, Compass, Wallet, GraduationCap, Inbox, ListChecks, Repeat, CalendarDays } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { addDays, fmtDay, isSameDay, localDateStamp, startOfDay, startOfWeek, fmtLongDay } from '../lib/dates.js';
+@@ -14,7 +14,7 @@ import MoodChart, { ENERGY, MOOD, fmt1, moodSeries } from '../components/MoodCha
+ import { MonthChart } from '../pages/HabitsPage.jsx';
+ import { Radar } from '../pages/BalancePage.jsx';
+ import { todayItems } from './today.js';
+-import { DEFAULT_ENGLISH_GOAL, bookPct, budgetSummary, englishStreak, englishWeek, eur0 } from '../lib/sections.js';
++import { bookPct, budgetSummary, eur0 } from '../lib/sections.js';
+ 
+ // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
+ function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
+@@ -53,7 +53,7 @@ const when = (t) => {
+ 
+ export default function HomePage({ go, onEditTask }) {
+   const s = useStore();
+-  const { tasks, habits, habitLog, subjects, exams, assignments, labs, gymSessions, gymRoutines, balanceLog, balanceAreas, categories } = s;
++  const { tasks, habits, habitLog, subjects, exams, assignments, labs, balanceLog, balanceAreas, categories } = s;
+   const now = useNow(30000);
+   const day = startOfDay(now);
+ 
+@@ -69,7 +69,6 @@ export default function HomePage({ go, onEditTask }) {
+   const dueHabits = habits.filter((h) => isDue(h, now));
+   const doneHabits = dueHabits.filter((h) => isDone(habitLog, h.id, stamp)).length;
+ 
+-  const lastSession = [...gymSessions].sort((a, b) => (a.date < b.date ? 1 : -1))[0];
+   const lastBalance = balanceLog[balanceLog.length - 1];
+   const balAvg =
+     lastBalance && balanceAreas.length
+@@ -98,9 +97,6 @@ export default function HomePage({ go, onEditTask }) {
+ 
+   // Widgets de las secciones nuevas
+   const bud = budgetSummary(s.transactions, now, s.settings.budgetCats || []);
+-  const enGoal = Number(s.settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
+-  const enWeek = englishWeek(s.englishSessions, now, enGoal);
+-  const enStreak = englishStreak(s.englishSessions, now);
+   const reading = s.books.filter((b) => b.status === 'reading');
+   const moodWeek = useMemo(() => moodSeries(s.moodLog, 'week', now), [s.moodLog, now.getDate()]);
+   const mean = (k) => { const v = moodWeek.map((p) => p[k]).filter((x) => x != null); return v.length ? v.reduce((a, c) => a + c, 0) / v.length : null; };
+@@ -122,9 +118,11 @@ export default function HomePage({ go, onEditTask }) {
+         </div>
+       </div>
+ 
+-      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 grid-flow-dense auto-rows-[minmax(175px,auto)]">
+-        <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')} className="xl:row-span-2">
+-          <AgendaList items={items} now={now} limit={7} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
++      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 items-stretch">
++        <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')}>
++          <div className="max-h-[230px] overflow-y-auto pr-1 widget-scroll">
++            <AgendaList items={items} now={now} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
++          </div>
+           {dueList.length > 0 && (
+             <p className="mt-2 text-xs text-muted">
+               + {dueList.length} {dueList.length === 1 ? 'tarea' : 'tareas'} para hoy sin hora
+@@ -186,12 +184,12 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+         </Tile>
+ 
+-        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')} className="xl:row-span-2">
++        <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
+           <Big sub="hoy">
+             {doneHabits}
+             <span className="text-muted text-xl">/{dueHabits.length}</span>
+           </Big>
+-          <div className="mt-2 max-h-[150px] overflow-y-auto">
++          <div className="mt-2 max-h-[178px] overflow-y-auto pr-1 widget-scroll">
+             <HabitChecks now={now} compact />
+           </div>
+           <div className="mt-3 w-full">
+@@ -199,32 +197,11 @@ export default function HomePage({ go, onEditTask }) {
+           </div>
+         </Tile>
+ 
+-        <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
+-          <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
+-          <ul className="mt-2 space-y-1">
+-            {topTodos.map((t) => {
+-              const cat = resolveCat(categories, t.category, t.subcategory);
+-              return (
+-                <li key={t.id} className="flex items-center gap-2 text-sm text-muted">
+-                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cat ? cat.dot : 'bg-muted/50'}`} title={cat ? cat.full : 'Sin categoría'} />
+-                  <span className="truncate flex-1 min-w-0">{t.title}</span>
+-                  {when(t) && <span className="shrink-0 text-xs text-red-500 capitalize tabular-nums">{when(t)}</span>}
+-                </li>
+-              );
+-            })}
+-          </ul>
+-          {inbox > 0 && (
+-            <p className="mt-1 text-xs text-red-500 inline-flex items-center gap-1">
+-              <Inbox size={12} /> {inbox} sin clasificar
+-            </p>
+-          )}
+-        </Tile>
+-
+-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2">
++        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2 xl:col-span-2">
+           {lastBalance && balanceAreas.length >= 3 ? (
+-            <div className="grid grid-cols-1 md:grid-cols-2 gap-5 items-center">
++            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+               <div>
+-                <div className="w-full"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
++                <div className="mx-auto w-full max-w-[250px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+                 <p className="text-center text-xs text-muted -mt-1">
+                   {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+                 </p>
+@@ -236,9 +213,9 @@ export default function HomePage({ go, onEditTask }) {
+                   <span style={{ color: ENERGY }}>Energía {fmt1(energyAvg)}</span>
+                 </div>
+                 {moodWeek.some((p) => p.mood != null || p.energy != null) ? (
+-                  <MoodChart series={moodWeek} mode="week" />
++                  <MoodChart series={moodWeek} mode="week" compact />
+                 ) : (
+-                  <p className="text-sm text-muted py-8 text-center">Sin datos esta semana. Se rellenan en el «Cierre del día».</p>
++                  <p className="text-sm text-muted py-6 text-center">Sin datos esta semana. Se rellenan en el «Cierre del día».</p>
+                 )}
+               </div>
+             </div>
+@@ -247,20 +224,27 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+         </Tile>
+ 
+-        <Tile title="Gym" icon={Dumbbell} onOpen={() => go('gym')}>
+-          {lastSession ? (
+-            <>
+-              <Big sub="última sesión">{lastSession.routineName || 'Sesión'}</Big>
+-              <p className="mt-1 text-sm text-muted">
+-                {fmtDay(new Date(`${lastSession.date}T12:00:00`), { weekday: 'long', day: 'numeric', month: 'short' })}
+-                {lastSession.minutes ? ` · ${lastSession.minutes} min` : ''}
+-              </p>
+-            </>
+-          ) : (
+-            <p className="text-sm text-muted">Aún sin sesiones.</p>
++        <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
++          <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
++          <ul className="mt-2 space-y-1">
++            {topTodos.map((t) => {
++              const cat = resolveCat(categories, t.category, t.subcategory);
++              return (
++                <li key={t.id} className="flex items-center gap-2 text-sm text-muted">
++                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${cat ? cat.dot : 'bg-muted/50'}`} title={cat ? cat.full : 'Sin categoría'} />
++                  <span className="truncate flex-1 min-w-0">{t.title}</span>
++                  {when(t) && <span className="shrink-0 text-xs text-red-500 capitalize tabular-nums">{when(t)}</span>}
++                </li>
++              );
++            })}
++          </ul>
++          {inbox > 0 && (
++            <p className="mt-1 text-xs text-red-500 inline-flex items-center gap-1">
++              <Inbox size={12} /> {inbox} sin clasificar
++            </p>
+           )}
+-          <p className="mt-2 text-xs text-muted">{gymRoutines.length} rutinas</p>
+         </Tile>
++
+         <Tile title="Budget" icon={Wallet} onOpen={() => go('budget')}>
+           <Big sub="balance">{eur0(bud.balance)}</Big>
+           <p className="mt-1.5 text-sm tabular-nums">
+@@ -279,13 +263,6 @@ export default function HomePage({ go, onEditTask }) {
+             </div>
+           </div>
+         </Tile>
+-        <Tile title="English" icon={Languages} onOpen={() => go('english')}>
+-          <Big sub={`/ ${enGoal} min`}>{enWeek.minutes}</Big>
+-          <div className="mt-3 h-1.5 rounded-full bg-raised overflow-hidden">
+-            <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${enWeek.pct * 100}%` }} />
+-          </div>
+-          <p className="mt-2 text-xs text-muted">{enStreak ? `🔥 racha de ${enStreak} ${enStreak === 1 ? 'día' : 'días'}` : 'Sin racha todavía'}</p>
+-        </Tile>
+         <Tile title="Reading List" icon={BookOpen} onOpen={() => go('reading')}>
+           {reading.length ? (
+             <div className="flex gap-4 h-full min-h-[150px]">
+diff --git a/src/lib/dates.js b/src/lib/dates.js
+index 5325b53..21fd1c5 100644
+--- a/src/lib/dates.js
++++ b/src/lib/dates.js
+@@ -68,3 +68,10 @@ export const fmtMonthYear = (d) => {
+   return cap(`${MONTHS[x.getMonth()]} de ${x.getFullYear()}`);
+ };
+ export const fmtMonthName = (d) => cap(MONTHS[new Date(d).getMonth()]);
++
++// «Domingo, 27 de diciembre» (día en mayúscula inicial, resto en minúscula)
++export const fmtDayLongComma = (d) => {
++  const x = new Date(d);
++  const w = x.toLocaleDateString('es-ES', { weekday: 'long' });
++  return `${w.charAt(0).toUpperCase()}${w.slice(1)}, ${x.getDate()} de ${x.toLocaleDateString('es-ES', { month: 'long' })}`;
++};
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 34a254f..1b09c6e 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -35,6 +35,10 @@ const normalizeTask = (t) => {
+   return { ...t, status: 'inbox' };
+ };
+ 
++// Al completar una tarea vinculada a un tema del temario: «Sin empezar» pasa a «Estudiado» (nunca baja de nivel)
++const bumpTopics = (topics, task) =>
++  task.topicId ? topics.map((tp) => (tp.id === task.topicId && tp.level === 0 ? { ...tp, level: 1 } : tp)) : topics;
++
+ const tomorrowSameTime = (start) =>
+   withDay(start || new Date().toISOString(), addDays(startOfDay(new Date()), 1));
+ 
+@@ -72,9 +76,12 @@ function reducer(s, a) {
+     case 'CREATE':
+       return { ...s, tasks: [normalizeTask({ ...newTask(a.task.title), ...a.task }), ...s.tasks] };
+ 
+-    case 'UPDATE':
++    case 'UPDATE': {
++      const prev = s.tasks.find((t) => t.id === a.id);
++      const closing = prev && prev.status !== 'done' && a.patch.status === 'done';
+       return {
+         ...s,
++        topics: closing ? bumpTopics(s.topics, prev) : s.topics,
+         tasks: s.tasks.map((t) => {
+           if (t.id !== a.id) return t;
+           const next = { ...t, ...a.patch };
+@@ -82,6 +89,7 @@ function reducer(s, a) {
+           return normalizeTask(next);
+         }),
+       };
++    }
+ 
+     case 'DELETE':
+       return { ...s, tasks: s.tasks.filter((t) => t.id !== a.id) };
+@@ -92,6 +100,7 @@ function reducer(s, a) {
+       const entry = logEntry(t, 'done', { firstTry: (t.postponedCount || 0) === 0 });
+       return {
+         ...s,
++        topics: bumpTopics(s.topics, t),
+         tasks: s.tasks.map((x) => (x.id === t.id ? { ...x, status: 'done', completedAt: entry.at } : x)),
+         log: [...s.log, entry],
+       };

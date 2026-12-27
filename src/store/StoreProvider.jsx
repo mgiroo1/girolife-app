@@ -35,6 +35,10 @@ const normalizeTask = (t) => {
   return { ...t, status: 'inbox' };
 };
 
+// Al completar una tarea vinculada a un tema del temario: «Sin empezar» pasa a «Estudiado» (nunca baja de nivel)
+const bumpTopics = (topics, task) =>
+  task.topicId ? topics.map((tp) => (tp.id === task.topicId && tp.level === 0 ? { ...tp, level: 1 } : tp)) : topics;
+
 const tomorrowSameTime = (start) =>
   withDay(start || new Date().toISOString(), addDays(startOfDay(new Date()), 1));
 
@@ -72,9 +76,12 @@ function reducer(s, a) {
     case 'CREATE':
       return { ...s, tasks: [normalizeTask({ ...newTask(a.task.title), ...a.task }), ...s.tasks] };
 
-    case 'UPDATE':
+    case 'UPDATE': {
+      const prev = s.tasks.find((t) => t.id === a.id);
+      const closing = prev && prev.status !== 'done' && a.patch.status === 'done';
       return {
         ...s,
+        topics: closing ? bumpTopics(s.topics, prev) : s.topics,
         tasks: s.tasks.map((t) => {
           if (t.id !== a.id) return t;
           const next = { ...t, ...a.patch };
@@ -82,6 +89,7 @@ function reducer(s, a) {
           return normalizeTask(next);
         }),
       };
+    }
 
     case 'DELETE':
       return { ...s, tasks: s.tasks.filter((t) => t.id !== a.id) };
@@ -92,6 +100,7 @@ function reducer(s, a) {
       const entry = logEntry(t, 'done', { firstTry: (t.postponedCount || 0) === 0 });
       return {
         ...s,
+        topics: bumpTopics(s.topics, t),
         tasks: s.tasks.map((x) => (x.id === t.id ? { ...x, status: 'done', completedAt: entry.at } : x)),
         log: [...s.log, entry],
       };

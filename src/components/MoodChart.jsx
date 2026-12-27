@@ -47,9 +47,10 @@ const segments = (pts) => {
   return out;
 };
 
-export default function MoodChart({ series, mode }) {
+export default function MoodChart({ series, mode, compact = false }) {
   const [hov, setHov] = useState(null);
-  const W = 1000, H = 230, L = 34, R = 14, T = 12, B = 26;
+  const W = compact ? 520 : 1000, H = compact ? 175 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
+  const fs = compact ? 13 : 11;
   const n = series.length;
   const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
   const y = (v) => T + ((5 - v) / 4) * (H - T - B);
@@ -83,11 +84,11 @@ export default function MoodChart({ series, mode }) {
         {[1, 2, 3, 4, 5].map((v) => (
           <g key={v}>
             <line x1={L} x2={W - R} y1={y(v)} y2={y(v)} stroke="currentColor" opacity={v === 1 ? 0.18 : 0.08} strokeDasharray={v === 1 ? '' : '3 5'} />
-            <text x={L - 10} y={y(v) + 3} textAnchor="end" fontSize="11" fill="currentColor" opacity="0.5">{v}</text>
+            <text x={L - 10} y={y(v) + 3} textAnchor="end" fontSize={fs} fill="currentColor" opacity="0.5">{v}</text>
           </g>
         ))}
         {tickIdx.map((i) => (
-          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize="11" fill="currentColor" opacity="0.5">{series[i].label}</text>
+          <text key={i} x={x(i)} y={H - 6} textAnchor="middle" fontSize={fs} fill="currentColor" opacity="0.5">{series[i].label}</text>
         ))}
         <g key={mode + n} className="fade-in-soft">
           {lines.map((s) => s.segs.map((seg, j) => (

@@ -1,6 +1,6 @@
 import { useMemo, useState } from 'react';
 import { ChevronLeft, ChevronRight, Plus } from 'lucide-react';
-import { addDays, fmtDay, startOfDay, startOfWeek } from '../lib/dates.js';
+import { addDays, fmtDay, fmtDayLongComma, startOfDay, startOfWeek } from '../lib/dates.js';
 import { useStore } from '../store/StoreProvider.jsx';
 import { calendarEvents } from '../lib/uni.js';
 import CalendarView from './CalendarView.jsx';
@@ -31,7 +31,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
   const label =
     mode === 'week'
       ? `${weekStart.getDate()} – ${addDays(weekStart, 6).getDate()} ${fmtDay(addDays(weekStart, 6), { month: 'long' })}`
-      : fmtDay(anchor, { weekday: 'long', day: 'numeric', month: 'long' });
+      : fmtDayLongComma(anchor);
 
   return (
     <div className="fixed inset-0 z-50 bg-bg flex flex-col pt-[env(safe-area-inset-top)]">
@@ -64,7 +64,7 @@ export default function ScheduleView({ tasks, fixed, now, anchor, setAnchor, onC
           <button onClick={() => setAnchor(addDays(anchor, step))} className="p-2 rounded-lg hover:bg-raised" aria-label="Siguiente">
             <ChevronRight size={18} />
           </button>
-          <span className="ml-2 text-sm font-medium capitalize">{label}</span>
+          <span className="ml-2 text-sm font-medium">{label}</span>
         </div>
         <CategoryFilter hidden={hidden} setHidden={setHidden} showNone={fixed.some((f) => !f.category)} />
       </div>

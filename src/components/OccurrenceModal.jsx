@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Ban, RotateCcw } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
-import { fmtDay } from '../lib/dates.js';
+import { fmtDayLongComma } from '../lib/dates.js';
 import { blockKind, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
 import FixedEditor from './FixedEditor.jsx';
 import { Field, Modal, inputCls } from './ui.jsx';
@@ -20,7 +20,7 @@ export default function OccurrenceModal({ occ, onClose }) {
   if (!block) return null;
   if (step === 'series') return <FixedEditor fixed={block} onClose={onClose} />;
 
-  const dayLabel = fmtDay(stampToDate(occ.date), { weekday: 'long', day: 'numeric', month: 'long' });
+  const dayLabel = fmtDayLongComma(stampToDate(occ.date));
   const valid = date && start && end && hhmmToMin(end) > hhmmToMin(start);
   const override = (o) => {
     actions.overrideFixed(block.id, occ.occKey, o);
@@ -35,7 +35,7 @@ export default function OccurrenceModal({ occ, onClose }) {
 
   return (
     <Modal open onClose={onClose} title={occ.title}>
-      <p className="text-sm text-muted capitalize mb-4">
+      <p className="text-sm text-muted mb-4">
         {dayLabel} · {minToHHMM(occ.startMin)}–{minToHHMM(occ.endMin)}
         {occ.cancelled ? ' · cancelado' : occ.modified ? ' · cambiado' : ''}
       </p>

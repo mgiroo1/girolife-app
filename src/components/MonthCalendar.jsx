@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { ChevronDown, ChevronLeft, ChevronRight, ChevronUp } from 'lucide-react';
-import { addDays, fmtDay, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
+import { addDays, fmtMonthYear, isSameDay, startOfDay, startOfWeek } from '../lib/dates.js';
 
 const WEEKDAYS = ['L', 'M', 'X', 'J', 'V', 'S', 'D'];
 
@@ -39,10 +39,10 @@ export default function MonthCalendar({ value, now, onPick }) {
         </button>
         <button
           onClick={() => onPick(startOfDay(now))}
-          className="text-sm font-semibold capitalize tracking-wide"
+          className="text-sm font-semibold tracking-wide"
           aria-label="Ir a hoy"
         >
-          {fmtDay(month, { month: 'long', year: 'numeric' })}
+          {fmtMonthYear(month)}
         </button>
         <div className="flex items-center">
           <button onClick={() => shift(1)} aria-label="Siguiente" className="p-2 rounded-lg text-muted hover:text-ink">

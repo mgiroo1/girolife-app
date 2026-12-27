@@ -1,15 +1,16 @@
 import { useMemo, useState } from 'react';
-import { Check, ChevronLeft, ChevronRight, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
+import { CalendarPlus, Check, ChevronLeft, ChevronRight, Pencil, Plus, ShieldAlert, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { useMedia } from '../hooks/useMedia.js';
-import { addDays, fmtDay, fmtTime, isSameDay, startOfWeek } from '../lib/dates.js';
+import { addDays, fmtDay, fmtDayLongComma, fmtMonthYear, fmtTime, isSameDay, localDateStamp, startOfWeek } from '../lib/dates.js';
 import { countdown, fmtGrade, fmtNum, gradeColor } from '../lib/uni.js';
 import { minToHHMM } from '../lib/fixed.js';
 import GradeSummary from './GradeSummary.jsx';
 import EvalEditor from './EvalEditor.jsx';
 import { SubjectEditor, subjectPalette } from './SubjectEditor.jsx';
-import { ConfirmButton, Segmented, inputCls } from './ui.jsx';
+import { ConfirmButton, Field, Modal, Segmented, inputCls } from './ui.jsx';
+import TaskEditor from './TaskEditor.jsx';
 
 const when = (iso) => `${fmtDay(iso, { weekday: 'short', day: 'numeric', month: 'short' })} · ${fmtTime(iso)}`;
 const pad = (n) => String(n).padStart(2, '0');
@@ -186,8 +187,85 @@ const LEVELS = [
 export const topicProgress = (topics) =>
   topics.length ? Math.round((topics.reduce((s, t) => s + t.level / 2, 0) / topics.length) * 100) : 0;
 
+// Programar un tema del temario como bloque de estudio en el calendario
+const DURATIONS = [{ m: 30, l: '30 min' }, { m: 60, l: '1 h' }, { m: 90, l: '1 h 30' }, { m: 120, l: '2 h' }];
+function ScheduleTopicModal({ subject, topic, onClose }) {
+  const { actions, categories } = useStore();
+  const uni = categories.find((c) => c.id === 'uni') || categories[0];
+  const study = uni?.subs?.find((x) => /estudio/i.test(x.label)) || null;
+  const [title, setTitle] = useState(`${subject.code || subject.name} · ${topic.name}`);
+  const [category, setCategory] = useState(uni?.id ?? null);
+  const [sub, setSub] = useState(study?.id ?? '');
+  const [date, setDate] = useState(localDateStamp(new Date()));
+  const [time, setTime] = useState('10:00');
+  const [duration, setDuration] = useState(60);
+  const cat = categories.find((c) => c.id === category);
+  const ok = title.trim() && category && /^\d{4}-\d{2}-\d{2}$/.test(date) && /^\d{2}:\d{2}$/.test(time) && duration > 0;
+  const save = () => {
+    if (!ok) return;
+    actions.createTask({
+      title: title.trim(),
+      category,
+      subcategory: sub || null,
+      start: new Date(`${date}T${time}:00`).toISOString(),
+      duration: Number(duration),
+      priority: 2,
+      topicId: topic.id,
+      subjectId: subject.id,
+    });
+    onClose();
+  };
+  return (
+    <Modal open onClose={onClose} title="Programar en calendario">
+      <div className="space-y-3">
+        <Field label="Título">
+          <input autoFocus value={title} onChange={(e) => setTitle(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} aria-label="Título del bloque" className={inputCls} />
+        </Field>
+        <div className="grid grid-cols-2 gap-2.5">
+          <Field label="Categoría">
+            <select value={category ?? ''} onChange={(e) => { setCategory(e.target.value); setSub(''); }} aria-label="Categoría" className={inputCls}>
+              {categories.map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Subcategoría">
+            <select value={sub} onChange={(e) => setSub(e.target.value)} aria-label="Subcategoría" className={inputCls}>
+              <option value="">—</option>
+              {(cat?.subs || []).map((x) => <option key={x.id} value={x.id}>{x.label}</option>)}
+            </select>
+          </Field>
+          <Field label="Fecha"><input type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Fecha" className={inputCls} /></Field>
+          <Field label="Hora de inicio"><input type="time" value={time} onChange={(e) => setTime(e.target.value)} aria-label="Hora" className={inputCls} /></Field>
+        </div>
+        <Field label="Duración">
+          <div className="flex flex-wrap gap-1.5 items-center">
+            {DURATIONS.map((d) => (
+              <button key={d.m} type="button" onClick={() => setDuration(d.m)} className={`rounded-full border px-3 py-1.5 text-sm transition-colors ${duration === d.m ? 'bg-red-600 border-red-600 text-white' : 'bg-raised border-line text-muted hover:text-ink'}`}>{d.l}</button>
+            ))}
+            <span className="inline-flex items-center gap-1 text-sm text-muted">
+              <input type="number" min="5" step="5" value={duration} onChange={(e) => setDuration(Number(e.target.value))} aria-label="Minutos" className="w-20 rounded-xl bg-raised border border-line px-2 py-1.5 text-ink" /> min
+            </span>
+          </div>
+        </Field>
+        <button disabled={!ok} onClick={save} className="w-full rounded-xl bg-red-600 text-white py-2.5 font-medium disabled:opacity-40">Programar</button>
+      </div>
+    </Modal>
+  );
+}
+
 function TopicsTab({ subject }) {
-  const { topics, actions } = useStore();
+  const { topics, tasks, actions } = useStore();
+  const [sched, setSched] = useState(null); // tema que se está programando
+  const [editTask, setEditTask] = useState(null);
+  const now = useNow(60000);
+  // Próximo bloque de estudio pendiente por tema
+  const nextBlock = useMemo(() => {
+    const m = new Map();
+    tasks
+      .filter((t) => t.topicId && t.status !== 'done' && t.start)
+      .sort((a, b) => new Date(a.start) - new Date(b.start))
+      .forEach((t) => { if (!m.has(t.topicId)) m.set(t.topicId, t); });
+    return m;
+  }, [tasks]);
   const [name, setName] = useState('');
   const list = topics.filter((t) => t.subjectId === subject.id);
   const pct = topicProgress(list);
@@ -233,6 +311,18 @@ function TopicsTab({ subject }) {
             <li key={t.id} className="px-4 py-3 space-y-2">
               <div className="flex items-center gap-2">
                 <span className="flex-1 min-w-0 text-sm font-medium break-words">{t.name}</span>
+                {nextBlock.get(t.id) && (
+                  <button
+                    onClick={() => setEditTask(nextBlock.get(t.id))}
+                    title="Editar el bloque de estudio"
+                    className="shrink-0 rounded-full border border-red-500/40 bg-red-600/10 px-2.5 py-0.5 text-[11px] text-red-400 tabular-nums hover:bg-red-600/20"
+                  >
+                    {fmtDay(nextBlock.get(t.id).start, { weekday: 'short', day: 'numeric' }).replace(/\.$/, '')} · {fmtTime(nextBlock.get(t.id).start)}
+                  </button>
+                )}
+                <button onClick={() => setSched(t)} aria-label={`Programar ${t.name} en calendario`} title="Programar en calendario" className="shrink-0 rounded-lg border border-line p-1.5 text-muted hover:text-red-500 hover:border-red-500/50">
+                  <CalendarPlus size={13} />
+                </button>
                 <ConfirmButton
                   icon={<Trash2 size={13} />}
                   confirmLabel="¿Borrar?"
@@ -259,6 +349,8 @@ function TopicsTab({ subject }) {
       ) : (
         <p className="text-sm text-muted">Sin temas. Añade los de la asignatura para seguir tu progreso.</p>
       )}
+      {sched && <ScheduleTopicModal subject={subject} topic={sched} onClose={() => setSched(null)} />}
+      {editTask && <TaskEditor key={editTask.id} task={editTask} initialStart={null} onClose={() => setEditTask(null)} />}
     </div>
   );
 }
@@ -311,9 +403,9 @@ function SubjectCalendar({ subject }) {
               setCursor(new Date(now.getFullYear(), now.getMonth(), 1));
               setSel(new Date(now));
             }}
-            className="text-sm font-semibold capitalize min-w-[120px] text-center"
+            className="text-sm font-semibold min-w-[120px] text-center"
           >
-            {fmtDay(cursor, { month: 'long', year: 'numeric' })}
+            {fmtMonthYear(cursor)}
           </button>
           <button onClick={() => shift(1)} aria-label="Mes siguiente" className="p-1.5 rounded-lg text-muted hover:text-ink">
             <ChevronRight size={16} />
@@ -361,7 +453,7 @@ function SubjectCalendar({ subject }) {
         </p>
       </div>
       <div className="border-t border-line pt-3 space-y-1.5">
-        <p className="text-xs text-muted capitalize">{fmtDay(sel, { weekday: 'long', day: 'numeric', month: 'long' })}</p>
+        <p className="text-xs text-muted">{fmtDayLongComma(sel)}</p>
         {dayEvents.length ? (
           dayEvents.map((x, i) => (
             <p key={i} className="flex items-center gap-2 text-sm">

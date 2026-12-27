@@ -1,7 +1,7 @@
 {
   "name": "girolife-pc",
   "productName": "GiroLife",
-  "version": "0.17.0",
+  "version": "0.18.0",
   "description": "GiroLife para Windows",
   "author": "mgiroo1",
   "main": "main.cjs",
