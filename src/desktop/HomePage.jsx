@@ -107,8 +107,8 @@ export default function HomePage({ go, onEditTask }) {
   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
 
   return (
-    <div className="h-full overflow-y-auto p-5">
-      <div className="flex items-end justify-between mb-4 pop-in">
+    <div className="h-full overflow-y-auto p-5 pt-4">
+      <div className="flex items-end justify-between mb-3 pop-in">
         <div>
           <h1 className="text-2xl font-semibold">{greet}</h1>
           <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
@@ -118,9 +118,11 @@ export default function HomePage({ go, onEditTask }) {
         </div>
       </div>
 
-      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 items-stretch">
+      <div className="stagger space-y-4">
+      {/* Fila 1 */}
+      <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
         <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')}>
-          <div className="max-h-[230px] overflow-y-auto pr-1 widget-scroll">
+          <div className="max-h-[190px] overflow-y-auto pr-1 widget-scroll">
             <AgendaList items={items} now={now} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
           </div>
           {dueList.length > 0 && (
@@ -184,29 +186,37 @@ export default function HomePage({ go, onEditTask }) {
           )}
         </Tile>
 
+      </div>
+
+      {/* Fila 2: Hábitos | Balance (50/50) */}
+      <div className="grid gap-4 grid-cols-1 xl:grid-cols-2 items-stretch">
         <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
-          <Big sub="hoy">
-            {doneHabits}
-            <span className="text-muted text-xl">/{dueHabits.length}</span>
-          </Big>
-          <div className="mt-2 max-h-[178px] overflow-y-auto pr-1 widget-scroll">
-            <HabitChecks now={now} compact />
-          </div>
-          <div className="mt-3 w-full">
-            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
+          <div className="grid grid-cols-[minmax(190px,0.9fr)_1.2fr] gap-4 items-center h-full">
+            <div className="min-w-0">
+              <Big sub="hoy">
+                {doneHabits}
+                <span className="text-muted text-xl">/{dueHabits.length}</span>
+              </Big>
+              <div className="mt-2 h-[184px] overflow-y-auto pr-1 widget-scroll">
+                <HabitChecks now={now} compact />
+              </div>
+            </div>
+            <div className="min-w-0">
+              <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare hint={false} />
+            </div>
           </div>
         </Tile>
 
-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2 xl:col-span-2">
+        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')}>
           {lastBalance && balanceAreas.length >= 3 ? (
-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-              <div>
-                <div className="mx-auto w-full max-w-[250px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+            <div className="grid grid-cols-2 gap-4 items-center h-full">
+              <div className="min-w-0 flex flex-col items-center justify-center">
+                <div className="w-full max-w-[210px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
                 <p className="text-center text-xs text-muted -mt-1">
                   {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
                 </p>
               </div>
-              <div>
+              <div className="min-w-0">
                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">
                   <span className="text-muted uppercase tracking-wider text-[10px]">Esta semana</span>
                   <span style={{ color: MOOD }}>Ánimo {fmt1(moodAvg)}</span>
@@ -223,7 +233,10 @@ export default function HomePage({ go, onEditTask }) {
             <p className="text-sm text-muted">Aún sin evaluaciones.</p>
           )}
         </Tile>
+      </div>
 
+      {/* Fila 3 */}
+      <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
         <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
           <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
           <ul className="mt-2 space-y-1">
@@ -286,6 +299,7 @@ export default function HomePage({ go, onEditTask }) {
             <p className="text-sm text-muted">Ningún libro en curso.</p>
           )}
         </Tile>
+      </div>
       </div>
     </div>
   );

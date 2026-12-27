@@ -180,7 +180,7 @@ function MiniCal({ habits, habitId, onPick, now }) {
 }
 
 // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
-export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false }) {
+export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true }) {
   const [sel, setSel] = useState(null);
   const [off, setOff] = useState(0); // desplazamiento de mes propio del gráfico (solo con nav)
   const month = nav ? new Date(monthProp.getFullYear(), monthProp.getMonth() + off, 1) : monthProp;
@@ -219,7 +219,9 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
     <Wrap className="space-y-3">
       <div className="flex items-end justify-between">
         <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
-        <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
+        <span className="text-xs text-muted tabular-nums">
+          {!hint && sel !== null && shown[sel] !== null ? `Día ${sel + 1}: ${shown[sel]} de ${total}` : `media ${Number(avg.toFixed(1))} / ${total}`}
+        </span>
       </div>
       {nav && (
         <div className="flex items-center justify-between">
@@ -274,11 +276,13 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
           <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => setSel(sel === i ? null : i)} />
         ))}
       </svg>
-      <p className="text-xs text-muted">
-        {sel !== null && shown[sel] !== null
-          ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
-          : 'Pasa el ratón por un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
-      </p>
+      {hint && (
+        <p className="text-xs text-muted">
+          {sel !== null && shown[sel] !== null
+            ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
+            : 'Pasa el ratón por un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
+        </p>
+      )}
     </Wrap>
   );
 }

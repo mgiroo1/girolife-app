@@ -1,0 +1,169 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index c8cf0d0..376e6fe 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.18.0",
++  "version": "0.19.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/MoodChart.jsx b/src/components/MoodChart.jsx
+index 1d54cf3..721f510 100644
+--- a/src/components/MoodChart.jsx
++++ b/src/components/MoodChart.jsx
+@@ -49,7 +49,7 @@ const segments = (pts) => {
+ 
+ export default function MoodChart({ series, mode, compact = false }) {
+   const [hov, setHov] = useState(null);
+-  const W = compact ? 520 : 1000, H = compact ? 175 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
++  const W = compact ? 520 : 1000, H = compact ? 210 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
+   const fs = compact ? 13 : 11;
+   const n = series.length;
+   const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
+diff --git a/src/desktop/HomePage.jsx b/src/desktop/HomePage.jsx
+index 8344585..7fda592 100644
+--- a/src/desktop/HomePage.jsx
++++ b/src/desktop/HomePage.jsx
+@@ -107,8 +107,8 @@ export default function HomePage({ go, onEditTask }) {
+   const greet = hour < 6 ? 'Buenas noches' : hour < 13 ? 'Buenos días' : hour < 21 ? 'Buenas tardes' : 'Buenas noches';
+ 
+   return (
+-    <div className="h-full overflow-y-auto p-5">
+-      <div className="flex items-end justify-between mb-4 pop-in">
++    <div className="h-full overflow-y-auto p-5 pt-4">
++      <div className="flex items-end justify-between mb-3 pop-in">
+         <div>
+           <h1 className="text-2xl font-semibold">{greet}</h1>
+           <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
+@@ -118,9 +118,11 @@ export default function HomePage({ go, onEditTask }) {
+         </div>
+       </div>
+ 
+-      <div className="stagger grid gap-4 grid-cols-2 xl:grid-cols-3 items-stretch">
++      <div className="stagger space-y-4">
++      {/* Fila 1 */}
++      <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
+         <Tile title="Hoy" icon={CalendarDays} onOpen={() => go('calendar')}>
+-          <div className="max-h-[230px] overflow-y-auto pr-1 widget-scroll">
++          <div className="max-h-[190px] overflow-y-auto pr-1 widget-scroll">
+             <AgendaList items={items} now={now} onTask={(id) => onEditTask(tasks.find((t) => t.id === id))} />
+           </div>
+           {dueList.length > 0 && (
+@@ -184,29 +186,37 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+         </Tile>
+ 
++      </div>
++
++      {/* Fila 2: Hábitos | Balance (50/50) */}
++      <div className="grid gap-4 grid-cols-1 xl:grid-cols-2 items-stretch">
+         <Tile title="Hábitos" icon={Repeat} onOpen={() => go('habits')}>
+-          <Big sub="hoy">
+-            {doneHabits}
+-            <span className="text-muted text-xl">/{dueHabits.length}</span>
+-          </Big>
+-          <div className="mt-2 max-h-[178px] overflow-y-auto pr-1 widget-scroll">
+-            <HabitChecks now={now} compact />
+-          </div>
+-          <div className="mt-3 w-full">
+-            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare />
++          <div className="grid grid-cols-[minmax(190px,0.9fr)_1.2fr] gap-4 items-center h-full">
++            <div className="min-w-0">
++              <Big sub="hoy">
++                {doneHabits}
++                <span className="text-muted text-xl">/{dueHabits.length}</span>
++              </Big>
++              <div className="mt-2 h-[184px] overflow-y-auto pr-1 widget-scroll">
++                <HabitChecks now={now} compact />
++              </div>
++            </div>
++            <div className="min-w-0">
++              <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} bare hint={false} />
++            </div>
+           </div>
+         </Tile>
+ 
+-        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')} className="col-span-2 xl:col-span-2">
++        <Tile title="Balance" icon={Compass} onOpen={() => go('balance')}>
+           {lastBalance && balanceAreas.length >= 3 ? (
+-            <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+-              <div>
+-                <div className="mx-auto w-full max-w-[250px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
++            <div className="grid grid-cols-2 gap-4 items-center h-full">
++              <div className="min-w-0 flex flex-col items-center justify-center">
++                <div className="w-full max-w-[210px]"><Radar areas={balanceAreas} current={lastBalance} previous={prevBalance} /></div>
+                 <p className="text-center text-xs text-muted -mt-1">
+                   {balAvg !== null ? `${balAvg.toFixed(1).replace('.', ',')} de media · ` : ''}hace {daysSince(lastBalance.date, now)} días
+                 </p>
+               </div>
+-              <div>
++              <div className="min-w-0">
+                 <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs mb-1">
+                   <span className="text-muted uppercase tracking-wider text-[10px]">Esta semana</span>
+                   <span style={{ color: MOOD }}>Ánimo {fmt1(moodAvg)}</span>
+@@ -223,7 +233,10 @@ export default function HomePage({ go, onEditTask }) {
+             <p className="text-sm text-muted">Aún sin evaluaciones.</p>
+           )}
+         </Tile>
++      </div>
+ 
++      {/* Fila 3 */}
++      <div className="grid gap-4 grid-cols-1 xl:grid-cols-3 items-stretch">
+         <Tile title="Tareas" icon={ListChecks} onOpen={() => go('tasks')}>
+           <Big sub={inbox ? `pendientes · ${inbox} en inbox` : 'pendientes'}>{pending}</Big>
+           <ul className="mt-2 space-y-1">
+@@ -287,6 +300,7 @@ export default function HomePage({ go, onEditTask }) {
+           )}
+         </Tile>
+       </div>
++      </div>
+     </div>
+   );
+ }
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index 9804227..e501e5a 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -180,7 +180,7 @@ function MiniCal({ habits, habitId, onPick, now }) {
+ }
+ 
+ // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
+-export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false }) {
++export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true }) {
+   const [sel, setSel] = useState(null);
+   const [off, setOff] = useState(0); // desplazamiento de mes propio del gráfico (solo con nav)
+   const month = nav ? new Date(monthProp.getFullYear(), monthProp.getMonth() + off, 1) : monthProp;
+@@ -219,7 +219,9 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
+     <Wrap className="space-y-3">
+       <div className="flex items-end justify-between">
+         <h2 className="text-sm font-semibold">Hábitos completados por día</h2>
+-        <span className="text-xs text-muted tabular-nums">media {Number(avg.toFixed(1))} / {total}</span>
++        <span className="text-xs text-muted tabular-nums">
++          {!hint && sel !== null && shown[sel] !== null ? `Día ${sel + 1}: ${shown[sel]} de ${total}` : `media ${Number(avg.toFixed(1))} / ${total}`}
++        </span>
+       </div>
+       {nav && (
+         <div className="flex items-center justify-between">
+@@ -274,11 +276,13 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
+           <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => setSel(sel === i ? null : i)} />
+         ))}
+       </svg>
+-      <p className="text-xs text-muted">
+-        {sel !== null && shown[sel] !== null
+-          ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
+-          : 'Pasa el ratón por un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
+-      </p>
++      {hint && (
++        <p className="text-xs text-muted">
++          {sel !== null && shown[sel] !== null
++            ? `Día ${sel + 1}: ${shown[sel]} de ${total} hábitos`
++            : 'Pasa el ratón por un día para ver su cifra. Cada punto es el nº de hábitos cumplidos ese día.'}
++        </p>
++      )}
+     </Wrap>
+   );
+ }

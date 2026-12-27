@@ -49,7 +49,7 @@ const segments = (pts) => {
 
 export default function MoodChart({ series, mode, compact = false }) {
   const [hov, setHov] = useState(null);
-  const W = compact ? 520 : 1000, H = compact ? 175 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
+  const W = compact ? 520 : 1000, H = compact ? 210 : 230, L = compact ? 26 : 34, R = 14, T = 12, B = compact ? 24 : 26;
   const fs = compact ? 13 : 11;
   const n = series.length;
   const x = (i) => (n === 1 ? (L + W - R) / 2 : L + (i * (W - L - R)) / (n - 1));
