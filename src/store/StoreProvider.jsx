@@ -3,7 +3,8 @@ import { isDone, isDue } from '../lib/habits.js';
 import { stampToDate } from '../lib/fixed.js';
 import { isDayCheck } from '../lib/mood.js';
 import { blankSets, isGymHabit, sessionFromActive } from '../lib/gym.js';
-import { createContext, useContext, useEffect, useMemo, useReducer } from 'react';
+import { createContext, useContext, useEffect, useMemo, useReducer, useRef } from 'react';
+import { TOPIC_PROMPT_EVENT } from '../lib/events.js';
 import { STORAGE_KEY, emptyState, loadState, parseStored, saveState, uid } from '../services/storage.js';
 import { addDays, localDateStamp, startOfDay, withDay } from '../lib/dates.js';
 import { seedData } from '../lib/seed.js';
@@ -35,7 +36,7 @@ const normalizeTask = (t) => {
   return { ...t, status: 'inbox' };
 };
 
-// Al completar una tarea vinculada a un tema del temario: «Sin empezar» pasa a «Estudiado» (nunca baja de nivel)
+// Al completar una tarea vinculada a un tema del temario: «Sin empezar» pasa a «Estudiando» (nunca baja de nivel)
 const bumpTopics = (topics, task) =>
   task.topicId ? topics.map((tp) => (tp.id === task.topicId && tp.level === 0 ? { ...tp, level: 1 } : tp)) : topics;
 
@@ -567,13 +568,31 @@ export function StoreProvider({ children }) {
     return () => window.removeEventListener('storage', onStorage);
   }, []);
 
+  // Estado actual accesible desde las acciones (sin recrearlas)
+  const stateRef = useRef(state);
+  stateRef.current = state;
+  // Al completar un bloque de un tema que ya estaba «Estudiando» (nivel 1) → aviso para pasarlo a «Estudiado»
+  const promptTopic = (task) => {
+    if (!task || !task.topicId || task.status === 'done') return;
+    const tp = stateRef.current.topics.find((x) => x.id === task.topicId);
+    if (tp && tp.level === 1 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent(TOPIC_PROMPT_EVENT, { detail: { topicId: tp.id } }));
+    }
+  };
+
   const actions = useMemo(
     () => ({
       addInbox: (title) => dispatch({ type: 'ADD_INBOX', title }),
       createTask: (task) => dispatch({ type: 'CREATE', task }),
-      updateTask: (id, patch) => dispatch({ type: 'UPDATE', id, patch }),
+      updateTask: (id, patch) => {
+        if (patch && patch.status === 'done') promptTopic(stateRef.current.tasks.find((t) => t.id === id));
+        dispatch({ type: 'UPDATE', id, patch });
+      },
       deleteTask: (id) => dispatch({ type: 'DELETE', id }),
-      completeTask: (id) => dispatch({ type: 'COMPLETE', id }),
+      completeTask: (id) => {
+        promptTopic(stateRef.current.tasks.find((t) => t.id === id));
+        dispatch({ type: 'COMPLETE', id });
+      },
       failTask: (id, action, date) => dispatch({ type: 'FAIL', id, action, date }),
       rescheduleTask: (id) => dispatch({ type: 'RESCHEDULE', id }),
       saveFixed: (fixed) => dispatch({ type: 'FIXED_SAVE', fixed: { ...fixed, id: fixed.id || uid() } }),

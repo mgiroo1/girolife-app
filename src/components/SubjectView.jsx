@@ -180,8 +180,8 @@ function LabsTab({ subject }) {
 // ---------- Temario ----------
 const LEVELS = [
   { v: 0, l: 'Sin empezar', on: 'bg-raised text-ink border-ink/40' },
-  { v: 1, l: 'Estudiado', on: 'bg-amber-500/20 text-amber-500 border-amber-500/60' },
-  { v: 2, l: 'Dominado', on: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/60' },
+  { v: 1, l: 'Estudiando', on: 'bg-amber-500/20 text-amber-500 border-amber-500/60' },
+  { v: 2, l: 'Estudiado', on: 'bg-emerald-500/20 text-emerald-500 border-emerald-500/60' },
 ];
 
 export const topicProgress = (topics) =>
@@ -266,6 +266,20 @@ function TopicsTab({ subject }) {
       .forEach((t) => { if (!m.has(t.topicId)) m.set(t.topicId, t); });
     return m;
   }, [tasks]);
+  // Tiempo y sesiones completadas por tema
+  const studied = useMemo(() => {
+    const m = new Map();
+    tasks.filter((t) => t.topicId && t.status === 'done').forEach((t) => {
+      const c = m.get(t.topicId) || { min: 0, n: 0 };
+      c.min += Number(t.duration) || 0; c.n += 1; m.set(t.topicId, c);
+    });
+    return m;
+  }, [tasks]);
+  const fmtStudy = (c) => {
+    const h = Math.floor(c.min / 60), mm = c.min % 60;
+    const t = h && mm ? `${h}h ${String(mm).padStart(2, '0')}` : h ? `${h}h` : `${mm} min`;
+    return `${t} · ${c.n} ses.`;
+  };
   const [name, setName] = useState('');
   const list = topics.filter((t) => t.subjectId === subject.id);
   const pct = topicProgress(list);
@@ -287,7 +301,7 @@ function TopicsTab({ subject }) {
           <div className="h-full rounded-full bg-red-500 transition-[width] duration-700 ease-out" style={{ width: `${pct}%` }} />
         </div>
         <p className="text-xs text-muted mt-2">
-          {list.filter((t) => t.level === 2).length} dominados · {list.filter((t) => t.level === 1).length} estudiados ·{' '}
+          {list.filter((t) => t.level === 2).length} estudiados · {list.filter((t) => t.level === 1).length} estudiando ·{' '}
           {list.filter((t) => t.level === 0).length} sin empezar
         </p>
       </div>
@@ -311,6 +325,9 @@ function TopicsTab({ subject }) {
             <li key={t.id} className="px-4 py-3 space-y-2">
               <div className="flex items-center gap-2">
                 <span className="flex-1 min-w-0 text-sm font-medium break-words">{t.name}</span>
+                {studied.get(t.id) && studied.get(t.id).n > 0 && (
+                  <span title="Tiempo y sesiones completadas" className="shrink-0 text-[11px] text-muted tabular-nums">{fmtStudy(studied.get(t.id))}</span>
+                )}
                 {nextBlock.get(t.id) && (
                   <button
                     onClick={() => setEditTask(nextBlock.get(t.id))}

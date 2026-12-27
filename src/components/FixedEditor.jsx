@@ -54,6 +54,8 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
       endMin,
       track: false,
       until: d.kind === 'weekly' && d.hasEnd && d.until ? d.until : null,
+      // Serie nueva: empieza el día clicado (no aparece en fechas anteriores). Una serie ya existente conserva su inicio.
+      ...(!fixed && d.kind === 'weekly' && d.date ? { from: d.date } : {}),
     });
     onClose();
   };
@@ -179,7 +181,7 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
         <p className="text-xs text-muted mt-3">Necesita nombre, {d.kind === 'once' ? 'una fecha' : 'al menos un día'} y que termine después de empezar.</p>
       )}
       <p className="text-xs text-muted mt-2">
-        {d.kind === 'once' ? 'Solo aparece ese día.' : 'Se repite cada semana.'}
+        {d.kind === 'once' ? 'Solo aparece ese día.' : (!fixed && d.date ? `Se repite cada semana a partir del ${d.date.split('-').reverse().join('/')}.` : 'Se repite cada semana.')}
       </p>
     </Modal>
   );

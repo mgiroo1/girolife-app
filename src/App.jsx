@@ -14,6 +14,7 @@ import GymPage from './pages/GymPage.jsx';
 import NotesPage from './pages/NotesPage.jsx';
 import { LITE, LITE_TABS } from './config.js';
 import RestTimer from './components/RestTimer.jsx';
+import TopicToast from './components/TopicToast.jsx';
 import { cancelAll } from './services/notifications.js';
 
 export default function App() {
@@ -71,6 +72,7 @@ export default function App() {
         </main>
       </div>
 
+      <TopicToast />
       <BottomNav tab={tab} setTab={setTab} inboxCount={inboxCount} />
       {tab === 'today' && <QuickCapture />}
       <RestTimer active={!!gymActive} onGymTab={tab === 'gym'} />

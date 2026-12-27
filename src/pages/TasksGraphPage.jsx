@@ -68,7 +68,8 @@ function separate(nodes, pinned) {
   }
 }
 
-function buildGraph(categories, tasks, now, pins, showAll) {
+function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+  const subjMap = new Map(subjects.map((x) => [x.id, x]));
   const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54, hw: 70, hh: 70 }];
   const edges = [];
   const n = Math.max(categories.length, 1);
@@ -95,13 +96,42 @@ function buildGraph(categories, tasks, now, pins, showAll) {
         const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 16, w: Math.max(64, 7.2 * it.s.label.length + 40), h: 30, hw: Math.max(64, 7.2 * it.s.label.length + 40) / 2, hh: 15, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
         nodes.push(sn);
         edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
-        const sspan = st.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * st.length);
-        st.forEach((t, j) => {
-          const bb = st.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / st.length;
-          const p = pill(t, now);
-          const d = 75 + p.w / 2 + (j % 2) * 24;
-          nodes.push({ id: `t:${t.id}`, kind: 'task', x: sx + Math.cos(bb) * d, y: sy + Math.sin(bb) * d, task: t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: it.s.id, chain: [...sn.chain, `t:${t.id}`] });
-          edges.push({ from: sn.id, to: `t:${t.id}`, color, bend: 0.25, chain: [...sn.chain, `t:${t.id}`] });
+        // Dentro de una subcategoría (p. ej. Uni › Estudio) las tareas de una asignatura cuelgan de un nodo de asignatura
+        const byS = new Map();
+        const loose = [];
+        st.forEach((t) => {
+          const sj = subjMap.get(t.subjectId);
+          if (!sj) { loose.push(t); return; }
+          if (!byS.has(sj.id)) byS.set(sj.id, { sj, list: [] });
+          byS.get(sj.id).list.push(t);
+        });
+        const kids = [...[...byS.values()].map((x) => ({ kind: 'grp', ...x })), ...loose.map((t) => ({ kind: 'task', t }))];
+        const sspan = kids.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * kids.length);
+        kids.forEach((kd, j) => {
+          const bb = kids.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / kids.length;
+          if (kd.kind === 'task') {
+            const p = pill(kd.t, now);
+            const d = 75 + p.w / 2 + (j % 2) * 24;
+            nodes.push({ id: `t:${kd.t.id}`, kind: 'task', x: sx + Math.cos(bb) * d, y: sy + Math.sin(bb) * d, task: kd.t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: it.s.id, grpId: null, chain: [...sn.chain, `t:${kd.t.id}`] });
+            edges.push({ from: sn.id, to: `t:${kd.t.id}`, color, bend: 0.25, chain: [...sn.chain, `t:${kd.t.id}`] });
+            return;
+          }
+          const gid = `grp:${it.s.id}:${kd.sj.id}`;
+          const label = kd.sj.code || kd.sj.name;
+          const gw = Math.max(54, 7.2 * label.length + 34);
+          const gx = sx + Math.cos(bb) * 120;
+          const gy = sy + Math.sin(bb) * 120;
+          const gn = { id: gid, kind: 'grp', x: gx, y: gy, w: gw, h: 26, hw: gw / 2, hh: 13, label, count: kd.list.length, color, catId: c.id, subId: it.s.id, chain: [...sn.chain, gid] };
+          nodes.push(gn);
+          edges.push({ from: sn.id, to: gid, color, bend: 0.2, chain: gn.chain });
+          const gspan = kd.list.length <= 1 ? 0 : Math.min(Math.PI * 1.2, 0.5 * kd.list.length);
+          kd.list.forEach((t, m) => {
+            const cc = kd.list.length <= 1 ? bb : bb - gspan / 2 + (gspan * (m + 0.5)) / kd.list.length;
+            const p = pill(t, now);
+            const d = 70 + p.w / 2 + (m % 2) * 22;
+            nodes.push({ id: `t:${t.id}`, kind: 'task', x: gx + Math.cos(cc) * d, y: gy + Math.sin(cc) * d, task: t, color, ...p, hw: p.w / 2, hh: p.h / 2, catId: c.id, subId: it.s.id, grpId: gid, chain: [...gn.chain, `t:${t.id}`] });
+            edges.push({ from: gid, to: `t:${t.id}`, color, bend: 0.25, chain: [...gn.chain, `t:${t.id}`] });
+          });
         });
       } else {
         const p = pill(it.t, now);
@@ -151,7 +181,8 @@ function Chip({ active, color, onClick, children, dashed }) {
 }
 
 function NewTaskPanel({ open, defaultCat, onClose }) {
-  const { categories, actions } = useStore();
+  const { categories, subjects, actions } = useStore();
+  const [subj, setSubj] = useState(null);
   const [title, setTitle] = useState('');
   const [cat, setCat] = useState(null);
   const [sub, setSub] = useState(null);
@@ -163,6 +194,10 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
   const [newSub, setNewSub] = useState('');
   const inputRef = useRef(null);
   const c = categories.find((x) => x.id === cat);
+  // Uni › Estudio: se puede elegir la asignatura (agrupa las tareas en el grafo)
+  const subLabel = c?.subs?.find((x) => x.id === sub)?.label || '';
+  const showSubjects = cat === 'uni' && /estudio/i.test(subLabel);
+  const openSubjects = subjects.filter((x) => !x.closed);
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +207,7 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
   }, [open, defaultCat]);
 
   const reset = () => {
-    setTitle(''); setSub(null); setWhen('none'); setDt(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
+    setTitle(''); setSub(null); setSubj(null); setWhen('none'); setDt(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
   };
   const addSub = () => {
     const label = newSub.trim();
@@ -187,6 +222,7 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
     if (!title.trim()) return;
     const now = new Date();
     const t = { title: title.trim(), category: cat, subcategory: cat ? sub : null, priority: prio, duration: dur };
+    if (showSubjects && subj) t.subjectId = subj;
     if (when === 'today') t.due = localDateStamp(now);
     else if (when === 'tomorrow') t.due = localDateStamp(addDays(now, 1));
     else if (when === 'time' && dt) t.start = new Date(dt).toISOString();
@@ -232,6 +268,16 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
               ) : (
                 <Chip dashed onClick={() => setAddingSub(true)}>+ Añadir</Chip>
               )}
+        {showSubjects && openSubjects.length > 0 && (
+          <div>
+            <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Asignatura <span className="normal-case tracking-normal">(opcional)</span></p>
+            <div className="flex flex-wrap gap-1.5">
+              {openSubjects.map((x) => (
+                <Chip key={x.id} active={subj === x.id} color={hexOf(c.color)} onClick={() => setSubj(subj === x.id ? null : x.id)}>{x.code || x.name}</Chip>
+              ))}
+            </div>
+          </div>
+        )}
             </div>
           </div>
         )}
@@ -270,7 +316,7 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
 
 // ---------- Grafo ----------
 function Graph({ onEdit, defaultCatChange }) {
-  const { categories: allCats, tasks, settings, actions } = useStore();
+  const { categories: allCats, tasks, subjects, settings, actions } = useStore();
   const now = useNow(60000);
   const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category), [tasks]);
   const showAll = !!settings.graphAll;
@@ -279,10 +325,11 @@ function Graph({ onEdit, defaultCatChange }) {
     [allCats, live, showAll],
   );
   const pins = settings.graphPos || null;
-  const g = useMemo(() => buildGraph(categories, live, now, pins, showAll), [categories, live, now.getDate(), pins, showAll]);
+  const g = useMemo(() => buildGraph(categories, live, now, pins, showAll, subjects), [categories, live, now.getDate(), pins, showAll, subjects]);
 
   const [exp, setExp] = useState(() => new Set()); // categorías desplegadas
   const [openSubs, setOpenSubs] = useState(() => new Set()); // subcategorías con sus tareas visibles
+  const [openGrps, setOpenGrps] = useState(() => new Set()); // asignaturas con sus tareas visibles
   const [focusSub, setFocusSub] = useState(null);
   const [hover, setHover] = useState(null);
   const [pop, setPop] = useState(null);
@@ -298,15 +345,16 @@ function Graph({ onEdit, defaultCatChange }) {
       if (n.kind === 'root' || n.kind === 'cat') return true;
       if (!exp.has(n.catId)) return false;
       if (n.kind === 'sub') return true;
-      return !n.subId || openSubs.has(n.subId);
+      if (n.subId && !openSubs.has(n.subId)) return false;
+      return !n.grpId || openGrps.has(n.grpId);
     },
-    [exp, openSubs],
+    [exp, openSubs, openGrps],
   );
   const focusCat = focusSub ? g.byId[`sub:${focusSub}`]?.catId : null;
   const inFocus = (n) => !focusSub || n.id === 'root' || n.id === `cat:${focusCat}` || n.chain?.includes(`sub:${focusSub}`);
 
   // Encuadre: depende de qué está desplegado, no de dónde arrastras
-  const fitKey = [[...exp].join(','), [...openSubs].join(','), focusSub, showAll, fitTick, categories.map((c) => c.id).join(',')].join('|');
+  const fitKey = [[...exp].join(','), [...openSubs].join(','), [...openGrps].join(','), focusSub, showAll, fitTick, categories.map((c) => c.id).join(',')].join('|');
   const nodesRef = useRef(g);
   nodesRef.current = g;
   const visRef = useRef(visible);
@@ -381,8 +429,11 @@ function Graph({ onEdit, defaultCatChange }) {
     const opening = !exp.has(id);
     setExp((s) => { const nx = new Set(s); if (opening) nx.add(id); else nx.delete(id); return nx; });
     setOpenSubs((s) => { const nx = new Set(s); subs.forEach((x) => (opening ? nx.add(x) : nx.delete(x))); return nx; });
+    // Las asignaturas quedan plegadas al abrir (se ve cuántas tareas tiene cada una); se abren con un clic
+    if (!opening) setOpenGrps((s) => { const nx = new Set(s); g.nodes.filter((n) => n.kind === 'grp' && n.catId === id).forEach((n) => nx.delete(n.id)); return nx; });
     if (!opening && focusCat === id) setFocusSub(null);
   };
+  const toggleGrp = (n) => setOpenGrps((s) => { const nx = new Set(s); if (nx.has(n.id)) nx.delete(n.id); else nx.add(n.id); return nx; });
   const closeFocus = () => setFocusSub(null); // quita el opacado, la categoría sigue desplegada
   const toggleSub = (n) => {
     if (focusSub === n.subId) { closeFocus(); return; }
@@ -392,10 +443,10 @@ function Graph({ onEdit, defaultCatChange }) {
   // Un nivel atrás: subcategoría → categoría → vista global
   const back = () => {
     if (focusSub) closeFocus();
-    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); }
+    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); }
   };
-  const expandAll = () => { setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setFocusSub(null); };
-  const collapseAll = () => { setExp(new Set()); setOpenSubs(new Set()); setFocusSub(null); };
+  const expandAll = () => { setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setOpenGrps(new Set(g.nodes.filter((n) => n.kind === 'grp').map((n) => n.id))); setFocusSub(null); };
+  const collapseAll = () => { setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); setFocusSub(null); };
   const allOpen = categories.length > 0 && categories.every((c) => exp.has(c.id));
   const reset = () => { actions.setSettings({ graphPos: {} }); setFitTick((x) => x + 1); };
 
@@ -439,6 +490,7 @@ function Graph({ onEdit, defaultCatChange }) {
       } else if (!d.moved) {
         if (d.n.kind === 'task') openPop(d.ev, d.n.task);
         else if (d.n.kind === 'sub') toggleSub(d.n);
+        else if (d.n.kind === 'grp') toggleGrp(d.n);
       }
     } else if (!d.moved) { setPop(null); back(); }
   };
@@ -510,6 +562,17 @@ function Graph({ onEdit, defaultCatChange }) {
                 <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
                   <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx={n.h / 2} fill={n.color} fillOpacity="0.22" stroke={n.color} strokeWidth={focusSub === n.subId ? 3 : 1.5} />
                   <text textAnchor="middle" y="4" fontSize="11.5" fontWeight="500" fill="currentColor">{n.label} <tspan opacity="0.6" fontSize="10">· {n.count}</tspan></text>
+                </g>
+              </g>
+            );
+          }
+          if (n.kind === 'grp') {
+            const isOpen = openGrps.has(n.id);
+            return (
+              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
+                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
+                  <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx={n.h / 2} fill={n.color} fillOpacity={isOpen ? 0.3 : 0.12} stroke={n.color} strokeWidth={isOpen ? 2 : 1.2} strokeDasharray="4 3" />
+                  <text textAnchor="middle" y="4" fontSize="11" fontWeight="500" fill="currentColor">{n.label} <tspan opacity="0.6" fontSize="10">· {n.count}</tspan></text>
                 </g>
               </g>
             );
