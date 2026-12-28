@@ -1,0 +1,331 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index fc8faee..36adc2c 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.20.1",
++  "version": "0.21.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/lib/taskFilter.js b/src/lib/taskFilter.js
+new file mode 100644
+index 0000000..28e33a2
+--- /dev/null
++++ b/src/lib/taskFilter.js
+@@ -0,0 +1,31 @@
++import { addDays, startOfDay } from './dates.js';
++
++// Filtro temporal de «Tareas» (Grafo y Lista)
++export const TASK_FILTERS = [
++  { v: 'unscheduled', l: 'Sin agendar' },
++  { v: 'today', l: 'Hoy' },
++  { v: 'week', l: '7 días' },
++  { v: 'all', l: 'Todas' },
++];
++export const DEFAULT_TASK_FILTER = 'unscheduled';
++export const validFilter = (v) => (TASK_FILTERS.some((f) => f.v === v) ? v : DEFAULT_TASK_FILTER);
++
++// Sin agendar: sin día/hora (aunque tengan fecha límite). Hoy / 7 días: agendadas hasta ese límite,
++// incluidas las atrasadas que siguen pendientes. Las tareas hechas nunca pasan (no son «pendientes»).
++export function passesFilter(t, filter, now) {
++  if (t.status === 'done') return false;
++  if (filter === 'all') return true;
++  if (filter === 'unscheduled') return !t.start;
++  if (!t.start) return false;
++  const limit = addDays(startOfDay(now), filter === 'today' ? 1 : 8).getTime();
++  return new Date(t.start).getTime() < limit;
++}
++
++// Orden «más cercana primero»: con fecha (por fecha) y luego sin fecha (por prioridad)
++export function closestFirst(a, b) {
++  const da = a.start || a.due || null;
++  const db = b.start || b.due || null;
++  if (!!da !== !!db) return da ? -1 : 1;
++  if (da && db && da !== db) return String(da).localeCompare(String(db));
++  return (a.priority ?? 2) - (b.priority ?? 2) || String(a.createdAt || '').localeCompare(String(b.createdAt || ''));
++}
+diff --git a/src/pages/TasksGraphPage.jsx b/src/pages/TasksGraphPage.jsx
+index 43dcf5b..d38839a 100644
+--- a/src/pages/TasksGraphPage.jsx
++++ b/src/pages/TasksGraphPage.jsx
+@@ -8,6 +8,9 @@ import { DURATIONS, PRIORITIES } from '../lib/constants.js';
+ import { uid } from '../services/storage.js';
+ import TaskEditor from '../components/TaskEditor.jsx';
+ import TasksPage from './TasksPage.jsx';
++import { TASK_FILTERS, closestFirst, passesFilter, validFilter } from '../lib/taskFilter.js';
++
++const MAX_SHOWN = 10; // tareas máximas por categoría/subcategoría en el grafo
+ import InboxPage from './InboxPage.jsx';
+ 
+ const ORANGE = '#f97316';
+@@ -68,6 +71,13 @@ function separate(nodes, pinned) {
+   }
+ }
+ 
++// Nodo discreto «+N más → ver en Lista»
++function moreNode(id, n, x, y, color, catId, subId, parentChain) {
++  const label = `+${n} más → ver en Lista`;
++  const w = 7 * label.length + 22;
++  return { id, kind: 'more', x, y, w, h: 24, hw: w / 2, hh: 12, label, color, catId, subId, grpId: null, chain: [...parentChain, id] };
++}
++
+ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+   const subjMap = new Map(subjects.map((x) => [x.id, x]));
+   const nodes = [{ id: 'root', kind: 'root', x: 0, y: 0, r: 54, hw: 70, hh: 70 }];
+@@ -76,8 +86,10 @@ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+   categories.forEach((c, i) => {
+     const mine = tasks.filter((t) => t.category === c.id);
+     const subIds = new Set((c.subs || []).map((s) => s.id));
+-    const direct = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory));
+-    const items = [...(c.subs || []).filter((s) => showAll || mine.some((t) => t.subcategory === s.id)).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t }))];
++    const directAll = mine.filter((t) => !t.subcategory || !subIds.has(t.subcategory)).sort(closestFirst);
++    const direct = directAll.slice(0, MAX_SHOWN);
++    const directMore = directAll.length - direct.length;
++    const items = [...(c.subs || []).filter((s) => showAll || mine.some((t) => t.subcategory === s.id)).map((s) => ({ kind: 'sub', s })), ...direct.map((t) => ({ kind: 'task', t })), ...(directMore > 0 ? [{ kind: 'more', n: directMore }] : [])];
+     const th = -Math.PI / 2 + (i * 2 * Math.PI) / n + 0.35;
+     const R = 270 + Math.min(items.length * 12, 100);
+     const color = hexOf(c.color);
+@@ -92,8 +104,10 @@ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+       if (it.kind === 'sub') {
+         const sx = cx + Math.cos(a) * 125;
+         const sy = cy + Math.sin(a) * 125;
+-        const st = mine.filter((t) => t.subcategory === it.s.id);
+-        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 16, w: Math.max(64, 7.2 * it.s.label.length + 40), h: 30, hw: Math.max(64, 7.2 * it.s.label.length + 40) / 2, hh: 15, label: it.s.label, count: st.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
++        const stAll = mine.filter((t) => t.subcategory === it.s.id).sort(closestFirst);
++        const st = stAll.slice(0, MAX_SHOWN);
++        const stMore = stAll.length - st.length;
++        const sn = { id: `sub:${it.s.id}`, kind: 'sub', x: sx, y: sy, r: 16, w: Math.max(64, 7.2 * it.s.label.length + 40), h: 30, hw: Math.max(64, 7.2 * it.s.label.length + 40) / 2, hh: 15, label: it.s.label, count: stAll.length, color, catId: c.id, subId: it.s.id, chain: [...cat.chain, `sub:${it.s.id}`] };
+         nodes.push(sn);
+         edges.push({ from: cat.id, to: sn.id, color, bend: 0.2, chain: sn.chain });
+         // Dentro de una subcategoría (p. ej. Uni › Estudio) las tareas de una asignatura cuelgan de un nodo de asignatura
+@@ -105,10 +119,15 @@ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+           if (!byS.has(sj.id)) byS.set(sj.id, { sj, list: [] });
+           byS.get(sj.id).list.push(t);
+         });
+-        const kids = [...[...byS.values()].map((x) => ({ kind: 'grp', ...x })), ...loose.map((t) => ({ kind: 'task', t }))];
++        const kids = [...[...byS.values()].map((x) => ({ kind: 'grp', ...x })), ...loose.map((t) => ({ kind: 'task', t })), ...(stMore > 0 ? [{ kind: 'more', n: stMore }] : [])];
+         const sspan = kids.length <= 1 ? 0 : Math.min(Math.PI * 1.1, 0.7 * kids.length);
+         kids.forEach((kd, j) => {
+           const bb = kids.length <= 1 ? a : a - sspan / 2 + (sspan * (j + 0.5)) / kids.length;
++          if (kd.kind === 'more') {
++            nodes.push(moreNode(`more:sub:${it.s.id}`, kd.n, sx + Math.cos(bb) * 120, sy + Math.sin(bb) * 120, color, c.id, it.s.id, sn.chain));
++            edges.push({ from: sn.id, to: `more:sub:${it.s.id}`, color, bend: 0.25, chain: [...sn.chain, `more:sub:${it.s.id}`] });
++            return;
++          }
+           if (kd.kind === 'task') {
+             const p = pill(kd.t, now);
+             const d = 75 + p.w / 2 + (j % 2) * 24;
+@@ -121,7 +140,7 @@ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+           const gw = Math.max(54, 7.2 * label.length + 34);
+           const gx = sx + Math.cos(bb) * 120;
+           const gy = sy + Math.sin(bb) * 120;
+-          const gn = { id: gid, kind: 'grp', x: gx, y: gy, w: gw, h: 26, hw: gw / 2, hh: 13, label, count: kd.list.length, color, catId: c.id, subId: it.s.id, chain: [...sn.chain, gid] };
++          const gn = { id: gid, kind: 'grp', x: gx, y: gy, w: gw, h: 26, hw: gw / 2, hh: 13, label, count: stAll.filter((t) => t.subjectId === kd.sj.id).length, color, catId: c.id, subId: it.s.id, chain: [...sn.chain, gid] };
+           nodes.push(gn);
+           edges.push({ from: sn.id, to: gid, color, bend: 0.2, chain: gn.chain });
+           const gspan = kd.list.length <= 1 ? 0 : Math.min(Math.PI * 1.2, 0.5 * kd.list.length);
+@@ -133,6 +152,9 @@ function buildGraph(categories, tasks, now, pins, showAll, subjects = []) {
+             edges.push({ from: gid, to: `t:${t.id}`, color, bend: 0.25, chain: [...gn.chain, `t:${t.id}`] });
+           });
+         });
++      } else if (it.kind === 'more') {
++        nodes.push(moreNode(`more:cat:${c.id}`, it.n, cx + Math.cos(a) * 130, cy + Math.sin(a) * 130, color, c.id, null, cat.chain));
++        edges.push({ from: cat.id, to: `more:cat:${c.id}`, color, bend: 0.22, chain: [...cat.chain, `more:cat:${c.id}`] });
+       } else {
+         const p = pill(it.t, now);
+         const d = 75 + p.w / 2 + (k % 2) * 26;
+@@ -315,10 +337,10 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+ }
+ 
+ // ---------- Grafo ----------
+-function Graph({ onEdit, defaultCatChange }) {
++function Graph({ onEdit, defaultCatChange, filter, onMore }) {
+   const { categories: allCats, tasks, subjects, settings, actions } = useStore();
+   const now = useNow(60000);
+-  const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category), [tasks]);
++  const live = useMemo(() => tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category && passesFilter(t, filter, now)), [tasks, filter, now.getDate(), Math.floor(now.getTime() / 60000)]); // eslint-disable-line
+   const showAll = !!settings.graphAll;
+   const categories = useMemo(
+     () => (showAll ? allCats : allCats.filter((c) => !isSport(c) && live.some((t) => t.category === c.id))),
+@@ -330,6 +352,7 @@ function Graph({ onEdit, defaultCatChange }) {
+   const [exp, setExp] = useState(() => new Set()); // categorías desplegadas
+   const [openSubs, setOpenSubs] = useState(() => new Set()); // subcategorías con sus tareas visibles
+   const [openGrps, setOpenGrps] = useState(() => new Set()); // asignaturas con sus tareas visibles
++  const [multi, setMulti] = useState(false); // «Expandir todo»: permite varias categorías abiertas a la vez
+   const [focusSub, setFocusSub] = useState(null);
+   const [hover, setHover] = useState(null);
+   const [pop, setPop] = useState(null);
+@@ -427,6 +450,14 @@ function Graph({ onEdit, defaultCatChange }) {
+   const toggleCat = (id) => {
+     const subs = g.nodes.filter((n) => n.kind === 'sub' && n.catId === id).map((n) => n.subId);
+     const opening = !exp.has(id);
++    if (opening && !multi) {
++      // Solo una categoría abierta: al abrir otra se pliega la anterior
++      setExp(new Set([id]));
++      setOpenSubs(new Set(subs));
++      setOpenGrps(new Set());
++      if (focusCat && focusCat !== id) setFocusSub(null);
++      return;
++    }
+     setExp((s) => { const nx = new Set(s); if (opening) nx.add(id); else nx.delete(id); return nx; });
+     setOpenSubs((s) => { const nx = new Set(s); subs.forEach((x) => (opening ? nx.add(x) : nx.delete(x))); return nx; });
+     // Las asignaturas quedan plegadas al abrir (se ve cuántas tareas tiene cada una); se abren con un clic
+@@ -443,10 +474,10 @@ function Graph({ onEdit, defaultCatChange }) {
+   // Un nivel atrás: subcategoría → categoría → vista global
+   const back = () => {
+     if (focusSub) closeFocus();
+-    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); }
++    else if (exp.size) { setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); setMulti(false); }
+   };
+-  const expandAll = () => { setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setOpenGrps(new Set(g.nodes.filter((n) => n.kind === 'grp').map((n) => n.id))); setFocusSub(null); };
+-  const collapseAll = () => { setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); setFocusSub(null); };
++  const expandAll = () => { setMulti(true); setExp(new Set(categories.map((c) => c.id))); setOpenSubs(new Set(g.nodes.filter((n) => n.kind === 'sub').map((n) => n.subId))); setOpenGrps(new Set(g.nodes.filter((n) => n.kind === 'grp').map((n) => n.id))); setFocusSub(null); };
++  const collapseAll = () => { setMulti(false); setExp(new Set()); setOpenSubs(new Set()); setOpenGrps(new Set()); setFocusSub(null); };
+   const allOpen = categories.length > 0 && categories.every((c) => exp.has(c.id));
+   const reset = () => { actions.setSettings({ graphPos: {} }); setFitTick((x) => x + 1); };
+ 
+@@ -491,6 +522,7 @@ function Graph({ onEdit, defaultCatChange }) {
+         if (d.n.kind === 'task') openPop(d.ev, d.n.task);
+         else if (d.n.kind === 'sub') toggleSub(d.n);
+         else if (d.n.kind === 'grp') toggleGrp(d.n);
++        else if (d.n.kind === 'more') onMore({ catId: d.n.catId, subId: d.n.subId });
+       }
+     } else if (!d.moved) { setPop(null); back(); }
+   };
+@@ -577,6 +609,16 @@ function Graph({ onEdit, defaultCatChange }) {
+               </g>
+             );
+           }
++          if (n.kind === 'more') {
++            return (
++              <g key={n.id} data-hit transform={`translate(${p.x} ${p.y})`}>
++                <g style={{ ...inner, cursor: 'pointer' }} onMouseEnter={() => setHover(n.id)} onMouseLeave={() => setHover(null)} onPointerDown={(e) => onNodeDown(e, n)}>
++                  <rect x={-n.w / 2} y={-n.h / 2} width={n.w} height={n.h} rx={n.h / 2} fill="none" stroke={n.color} strokeOpacity="0.6" strokeWidth="1.2" strokeDasharray="2 3" />
++                  <text textAnchor="middle" y="4" fontSize="10.5" fill="currentColor" opacity="0.75">{n.label}</text>
++                </g>
++              </g>
++            );
++          }
+           const t = n.task;
+           const on = hot?.has(n.id);
+           return (
+@@ -606,7 +648,7 @@ function Graph({ onEdit, defaultCatChange }) {
+         <button onClick={reset} className={tbtn} title={hasPins ? 'Quitar posiciones guardadas y recolocar' : 'Recolocar y encuadrar'}>Reordenar</button>
+       </div>
+       {live.length === 0 && (
+-        <p className="absolute inset-x-0 bottom-6 text-center text-sm text-muted pointer-events-none">Aún no hay tareas con categoría. Pulsa N o «Nueva tarea».</p>
++        <p className="absolute inset-x-0 bottom-6 text-center text-sm text-muted pointer-events-none">{filter === 'all' ? 'Aún no hay tareas con categoría. Pulsa N o «Nueva tarea».' : 'Ninguna tarea con este filtro. Cambia a «Todas» para ver el resto.'}</p>
+       )}
+ 
+       {pop && (
+@@ -625,7 +667,9 @@ function Graph({ onEdit, defaultCatChange }) {
+ }
+ 
+ export default function TasksGraphPage() {
+-  const { tasks, categories } = useStore();
++  const { tasks, settings, actions } = useStore();
++  const filter = validFilter(settings.taskFilter);
++  const [preset, setPreset] = useState(null); // { catId, subId } al venir de «+N más → ver en Lista»
+   const [view, setView] = useState('graph'); // graph | list | inbox
+   const [panel, setPanel] = useState(false);
+   const [focusCat, setFocusCat] = useState(null);
+@@ -654,11 +698,18 @@ export default function TasksGraphPage() {
+         <h1 className="text-2xl font-semibold">Tareas</h1>
+         <div className="inline-flex rounded-xl border border-line bg-surface p-0.5">
+           {[{ v: 'graph', l: 'Grafo', I: Network }, { v: 'list', l: 'Lista', I: ListChecks }].map(({ v, l, I }) => (
+-            <button key={v} onClick={() => setView(v)} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${view === v ? 'bg-red-600/20 text-red-500 border border-red-500/40' : 'text-muted border border-transparent'}`}>
++            <button key={v} onClick={() => { setView(v); setPreset(null); }} className={`inline-flex items-center gap-1.5 px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${view === v ? 'bg-red-600/20 text-red-500 border border-red-500/40' : 'text-muted border border-transparent'}`}>
+               <I size={14} /> {l}
+             </button>
+           ))}
+         </div>
++        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5" role="group" aria-label="Filtro temporal">
++          {TASK_FILTERS.map((f) => (
++            <button key={f.v} onClick={() => actions.setSettings({ taskFilter: f.v })} className={`px-3 py-1 text-sm rounded-[10px] transition-all duration-200 ${filter === f.v ? 'bg-red-600/20 text-red-500 border border-red-500/40' : 'text-muted border border-transparent'}`}>
++              {f.l}
++            </button>
++          ))}
++        </div>
+         <button onClick={() => setView('inbox')} className={`inline-flex items-center gap-1.5 rounded-xl border px-3 py-1 text-sm ${inbox ? 'border-red-500/60 text-red-400' : 'border-line text-muted'} hover:text-ink`}>
+           <Inbox size={14} /> Inbox ({inbox})
+         </button>
+@@ -669,9 +720,9 @@ export default function TasksGraphPage() {
+       </div>
+       <div className="flex-1 min-h-0 relative px-3 pb-3">
+         {view === 'graph' ? (
+-          <Graph onEdit={(t) => setEditing(t)} defaultCatChange={onFocus} />
++          <Graph onEdit={(t) => setEditing(t)} defaultCatChange={onFocus} filter={filter} onMore={(p) => { setPreset(p); setView('list'); }} />
+         ) : (
+-          <div className="h-full overflow-y-auto px-3"><TasksPage embedded /></div>
++          <div className="h-full overflow-y-auto px-3"><TasksPage embedded filter={filter} preset={preset} onClearPreset={() => setPreset(null)} /></div>
+         )}
+         <NewTaskPanel open={panel} defaultCat={focusCat} onClose={() => setPanel(false)} />
+       </div>
+diff --git a/src/pages/TasksPage.jsx b/src/pages/TasksPage.jsx
+index 0576f1b..f0e542b 100644
+--- a/src/pages/TasksPage.jsx
++++ b/src/pages/TasksPage.jsx
+@@ -1,10 +1,11 @@
+ import { useState } from 'react';
+-import { Check, ChevronRight, Inbox, Plus } from 'lucide-react';
++import { Check, ChevronRight, Inbox, Plus, X } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { DURATIONS, PRIORITIES } from '../lib/constants.js';
+ import { isSameDay } from '../lib/dates.js';
+ import { dueLabel, isStale, todoTasks } from '../lib/selectors.js';
++import { closestFirst, passesFilter } from '../lib/taskFilter.js';
+ import TaskEditor from '../components/TaskEditor.jsx';
+ import { Card } from '../components/ui.jsx';
+ import { CatTag, CategoryFilter, isHidden } from '../components/CategoryUI.jsx';
+@@ -12,7 +13,8 @@ import { resolveCat } from '../lib/categories.js';
+ import InboxPage from './InboxPage.jsx';
+ 
+ // Lista general de tareas SIN hora (p. ej. "Ordenar ropa") + acceso al Inbox.
+-export default function TasksPage({ embedded = false }) {
++// filter: filtro temporal (solo en Tareas de escritorio) · preset: { catId, subId } viene de «+N más → ver en Lista»
++export default function TasksPage({ embedded = false, filter = null, preset = null, onClearPreset = null }) {
+   const { tasks, categories, actions } = useStore();
+   const now = useNow(60000);
+   const [view, setView] = useState('list');
+@@ -23,7 +25,14 @@ export default function TasksPage({ embedded = false }) {
+ 
+   const inbox = tasks.filter((t) => t.status === 'inbox');
+   const stale = inbox.filter((t) => isStale(t, now)).length;
+-  const todos = todoTasks(tasks).filter((t) => !isHidden(hidden, t));
++  const base = filter
++    ? tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category && passesFilter(t, filter, now)).sort(closestFirst)
++    : todoTasks(tasks);
++  const todos = base
++    .filter((t) => !isHidden(hidden, t))
++    .filter((t) => !preset || (t.category === preset.catId && (!preset.subId || t.subcategory === preset.subId)));
++  const presetCat = preset ? categories.find((c) => c.id === preset.catId) : null;
++  const presetLabel = presetCat ? [presetCat.label, presetCat.subs?.find((x) => x.id === preset.subId)?.label].filter(Boolean).join(' › ') : '';
+   const doneToday = tasks.filter(
+     (t) => t.status === 'done' && !t.start && t.completedAt && isSameDay(new Date(t.completedAt), now),
+   );
+@@ -77,6 +86,11 @@ export default function TasksPage({ embedded = false }) {
+         </>
+       )}
+ 
++      {preset && presetLabel && (
++        <button onClick={onClearPreset} className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-600/10 px-2.5 py-1 text-xs text-ink">
++          {presetLabel} <X size={12} />
++        </button>
++      )}
+       <CategoryFilter hidden={hidden} setHidden={setHidden} />
+ 
+       {todos.length ? (
+@@ -112,7 +126,7 @@ export default function TasksPage({ embedded = false }) {
+         </Card>
+       ) : (
+         <div className="flex flex-col items-center text-center py-12 gap-3">
+-          <p className="font-medium">Sin tareas pendientes.</p>
++          <p className="font-medium">{filter ? 'Ninguna tarea con este filtro.' : 'Sin tareas pendientes.'}</p>
+           <p className="text-sm text-muted">Añade una con «Nueva tarea» o clasifica algo del Inbox.</p>
+         </div>
+       )}

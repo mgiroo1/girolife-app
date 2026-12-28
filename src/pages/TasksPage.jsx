@@ -1,10 +1,11 @@
 import { useState } from 'react';
-import { Check, ChevronRight, Inbox, Plus } from 'lucide-react';
+import { Check, ChevronRight, Inbox, Plus, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { DURATIONS, PRIORITIES } from '../lib/constants.js';
 import { isSameDay } from '../lib/dates.js';
 import { dueLabel, isStale, todoTasks } from '../lib/selectors.js';
+import { closestFirst, passesFilter } from '../lib/taskFilter.js';
 import TaskEditor from '../components/TaskEditor.jsx';
 import { Card } from '../components/ui.jsx';
 import { CatTag, CategoryFilter, isHidden } from '../components/CategoryUI.jsx';
@@ -12,7 +13,8 @@ import { resolveCat } from '../lib/categories.js';
 import InboxPage from './InboxPage.jsx';
 
 // Lista general de tareas SIN hora (p. ej. "Ordenar ropa") + acceso al Inbox.
-export default function TasksPage({ embedded = false }) {
+// filter: filtro temporal (solo en Tareas de escritorio) · preset: { catId, subId } viene de «+N más → ver en Lista»
+export default function TasksPage({ embedded = false, filter = null, preset = null, onClearPreset = null }) {
   const { tasks, categories, actions } = useStore();
   const now = useNow(60000);
   const [view, setView] = useState('list');
@@ -23,7 +25,14 @@ export default function TasksPage({ embedded = false }) {
 
   const inbox = tasks.filter((t) => t.status === 'inbox');
   const stale = inbox.filter((t) => isStale(t, now)).length;
-  const todos = todoTasks(tasks).filter((t) => !isHidden(hidden, t));
+  const base = filter
+    ? tasks.filter((t) => (t.status === 'todo' || t.status === 'planned') && t.category && passesFilter(t, filter, now)).sort(closestFirst)
+    : todoTasks(tasks);
+  const todos = base
+    .filter((t) => !isHidden(hidden, t))
+    .filter((t) => !preset || (t.category === preset.catId && (!preset.subId || t.subcategory === preset.subId)));
+  const presetCat = preset ? categories.find((c) => c.id === preset.catId) : null;
+  const presetLabel = presetCat ? [presetCat.label, presetCat.subs?.find((x) => x.id === preset.subId)?.label].filter(Boolean).join(' › ') : '';
   const doneToday = tasks.filter(
     (t) => t.status === 'done' && !t.start && t.completedAt && isSameDay(new Date(t.completedAt), now),
   );
@@ -77,6 +86,11 @@ export default function TasksPage({ embedded = false }) {
         </>
       )}
 
+      {preset && presetLabel && (
+        <button onClick={onClearPreset} className="inline-flex items-center gap-1.5 rounded-lg border border-red-500/50 bg-red-600/10 px-2.5 py-1 text-xs text-ink">
+          {presetLabel} <X size={12} />
+        </button>
+      )}
       <CategoryFilter hidden={hidden} setHidden={setHidden} />
 
       {todos.length ? (
@@ -112,7 +126,7 @@ export default function TasksPage({ embedded = false }) {
         </Card>
       ) : (
         <div className="flex flex-col items-center text-center py-12 gap-3">
-          <p className="font-medium">Sin tareas pendientes.</p>
+          <p className="font-medium">{filter ? 'Ninguna tarea con este filtro.' : 'Sin tareas pendientes.'}</p>
           <p className="text-sm text-muted">Añade una con «Nueva tarea» o clasifica algo del Inbox.</p>
         </div>
       )}
