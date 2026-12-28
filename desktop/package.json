@@ -1,11 +1,14 @@
 {
   "name": "girolife-pc",
   "productName": "GiroLife",
-  "version": "0.21.0",
+  "version": "0.21.1",
   "description": "GiroLife para Windows",
   "author": "mgiroo1",
   "main": "main.cjs",
   "private": true,
+  "scripts": {
+    "build:beta": "node build-beta.cjs"
+  },
   "devDependencies": {
     "electron": "^33.2.1",
     "electron-builder": "^25.1.8"

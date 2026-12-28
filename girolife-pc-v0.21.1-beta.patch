@@ -1,0 +1,207 @@
+diff --git a/.github/workflows/build-desktop.yml b/.github/workflows/build-desktop.yml
+index 47e5593..45e7f20 100644
+--- a/.github/workflows/build-desktop.yml
++++ b/.github/workflows/build-desktop.yml
+@@ -1,11 +1,12 @@
+ name: Build PC (Windows)
+ 
++# Rama main → GiroLife (estable). Rama beta → GiroLife Beta (programa aparte, datos aparte, release marcada como pre-release).
+ # Cada push a main: si la versión de desktop/package.json es NUEVA, compila el programa de PC,
+ # crea la release (tag pc-vX.Y.Z) y adjunta GiroLife-PC-X.Y.Z-setup.exe.
+ # Si esa versión ya está publicada no hace nada (sube "version" en desktop/package.json).
+ on:
+   push:
+-    branches: [main]
++    branches: [main, beta]
+   workflow_dispatch:
+ 
+ permissions:
+@@ -25,6 +26,18 @@ jobs:
+         run: |
+           V="$(node -p "require('./desktop/package.json').version")"
+           TAG="pc-v${V}"
++          if [ "${GITHUB_REF_NAME}" = "beta" ]; then
++            # Beta: cada push es una versión nueva (0.21.1-beta.<nº de ejecución>), sin tocar la release estable
++            V="${V}-beta.${GITHUB_RUN_NUMBER}"
++            TAG="pc-beta-v${V}"
++            echo "beta=true" >> "$GITHUB_OUTPUT"
++            echo "file=GiroLife-Beta-Setup-${V}.exe" >> "$GITHUB_OUTPUT"
++            echo "name=GiroLife Beta ${V}" >> "$GITHUB_OUTPUT"
++          else
++            echo "beta=false" >> "$GITHUB_OUTPUT"
++            echo "file=GiroLife-PC-${V}-setup.exe" >> "$GITHUB_OUTPUT"
++            echo "name=GiroLife PC ${V}" >> "$GITHUB_OUTPUT"
++          fi
+           if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
+             echo "new=false" >> "$GITHUB_OUTPUT"
+             echo "::notice::La versión ${TAG} ya está publicada. Sube 'version' en desktop/package.json para generar un instalador nuevo."
+@@ -46,6 +59,8 @@ jobs:
+ 
+       - name: Compilar la interfaz de PC
+         if: steps.v.outputs.new == 'true'
++        env:
++          VITE_GIRO_BETA: ${{ steps.v.outputs.beta == 'true' && '1' || '0' }}
+         run: npx vite build --config vite.desktop.config.js
+ 
+       - name: Instalar Electron
+@@ -58,7 +73,12 @@ jobs:
+         working-directory: desktop
+         env:
+           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+-        run: npx electron-builder --win --publish never
++        run: |
++          if [ "${{ steps.v.outputs.beta }}" = "true" ]; then
++            GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs
++          else
++            npx electron-builder --win --publish never
++          fi
+ 
+       - name: Crear release con el instalador
+         if: steps.v.outputs.new == 'true'
+@@ -66,6 +86,8 @@ jobs:
+         with:
+           tag_name: ${{ steps.v.outputs.tag }}
+           target_commitish: ${{ github.sha }}
+-          name: GiroLife PC ${{ steps.v.outputs.version }}
++          name: ${{ steps.v.outputs.name }}
++          prerelease: ${{ steps.v.outputs.beta == 'true' }}
++          make_latest: ${{ steps.v.outputs.beta != 'true' }}
+           generate_release_notes: true
+-          files: desktop/release/GiroLife-PC-${{ steps.v.outputs.version }}-setup.exe
++          files: desktop/${{ steps.v.outputs.beta == 'true' && 'release-beta' || 'release' }}/${{ steps.v.outputs.file }}
+diff --git a/.gitignore b/.gitignore
+index 60d584c..69c0d02 100644
+--- a/.gitignore
++++ b/.gitignore
+@@ -6,3 +6,4 @@ android
+ *.log
+ .env
+ desktop/release
++desktop/release-beta
+diff --git a/desktop/build-beta.cjs b/desktop/build-beta.cjs
+new file mode 100644
+index 0000000..634bd6d
+--- /dev/null
++++ b/desktop/build-beta.cjs
+@@ -0,0 +1,26 @@
++// Compila «GiroLife Beta»: otro appId, otro nombre, otro instalador y otros datos.
++// No modifica ningún archivo del repositorio: parte de la config de package.json y la ajusta en memoria.
++// Uso (desde desktop/):  npm run build:beta       (versión opcional: GIRO_BETA_VERSION=0.22.0-beta.3)
++const { build, Platform } = require('electron-builder');
++const pkg = require('./package.json');
++
++const version = process.env.GIRO_BETA_VERSION || `${pkg.version}-beta`;
++const config = {
++  ...pkg.build,
++  appId: `${pkg.build.appId}.beta`,
++  productName: 'GiroLife Beta',
++  directories: { ...pkg.build.directories, output: 'release-beta' },
++  nsis: {
++    ...pkg.build.nsis,
++    artifactName: 'GiroLife-Beta-Setup-${version}.exe',
++    shortcutName: 'GiroLife Beta',
++  },
++  extraMetadata: { name: 'girolife-pc-beta', productName: 'GiroLife Beta', version, beta: true },
++};
++
++build({ targets: Platform.WINDOWS.createTarget(), config, publish: 'never' })
++  .then((files) => console.log('Instalador beta:', files.join(', ')))
++  .catch((e) => {
++    console.error(e);
++    process.exit(1);
++  });
+diff --git a/desktop/main.cjs b/desktop/main.cjs
+index 46c85c3..a2f67bd 100644
+--- a/desktop/main.cjs
++++ b/desktop/main.cjs
+@@ -4,6 +4,16 @@ const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell } =
+ const fs = require('fs');
+ const path = require('path');
+ 
++// Modo Beta: programa independiente («GiroLife Beta») con su propia carpeta de datos.
++// Se activa en la compilación (extraMetadata.beta en el package.json empaquetado) o en desarrollo con GIRO_BETA=1.
++const BETA = !!require('./package.json').beta || process.env.GIRO_BETA === '1';
++const APP_NAME = BETA ? 'GiroLife Beta' : 'GiroLife';
++if (BETA) {
++  // Carpeta userData distinta (localStorage, ajustes de widgets, bloqueo de instancia única…). La estable no se toca.
++  app.setName(APP_NAME);
++  app.setPath('userData', path.join(app.getPath('appData'), APP_NAME));
++}
++
+ const WEB = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist-desktop');
+ const ICON = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, '..', 'build', 'icon.png');
+ const PAGE = path.join(WEB, 'desktop.html');
+@@ -73,7 +83,7 @@ function openMain(tab) {
+     minWidth: 980,
+     minHeight: 640,
+     backgroundColor: '#0a0806',
+-    title: 'GiroLife',
++    title: APP_NAME,
+     icon: ICON,
+     titleBarStyle: 'hidden',
+     titleBarOverlay: { color: '#0a0806', symbolColor: '#fb923c', height: 38 },
+@@ -81,6 +91,7 @@ function openMain(tab) {
+     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
+   });
+   main.setMenuBarVisibility(false);
++  main.on('page-title-updated', (e) => e.preventDefault()); // el título de la ventana no lo cambia la página
+   main.loadFile(PAGE, { hash: tab ? `/app/${tab}` : '/app' });
+   main.once('ready-to-show', () => main.show());
+   main.webContents.setWindowOpenHandler(({ url }) => {
+@@ -274,7 +285,7 @@ function setOnTop(on) {
+ function setAutostart(on) {
+   prefs.autostart = on;
+   savePrefs();
+-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
++  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'], ...(BETA ? { name: APP_NAME } : {}) });
+   buildTray();
+   broadcastPrefs();
+ }
+@@ -284,11 +295,11 @@ function buildTray() {
+   if (!tray) {
+     const img = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
+     tray = new Tray(img);
+-    tray.setToolTip('GiroLife');
++    tray.setToolTip(APP_NAME);
+     tray.on('click', () => openMain());
+   }
+   const items = [
+-    { label: 'Abrir GiroLife', click: () => openMain() },
++    { label: `Abrir ${APP_NAME}`, click: () => openMain() },
+     { type: 'separator' },
+     ...Object.keys(WIDGETS).map((id) => ({
+       label: WIDGETS[id].label,
+diff --git a/desktop/package.json b/desktop/package.json
+index 36adc2c..3bcdf6d 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,11 +1,14 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.21.0",
++  "version": "0.21.1",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+   "private": true,
++  "scripts": {
++    "build:beta": "node build-beta.cjs"
++  },
+   "devDependencies": {
+     "electron": "^33.2.1",
+     "electron-builder": "^25.1.8"
+diff --git a/src/desktop/DesktopApp.jsx b/src/desktop/DesktopApp.jsx
+index 62c9131..de81567 100644
+--- a/src/desktop/DesktopApp.jsx
++++ b/src/desktop/DesktopApp.jsx
+@@ -93,6 +93,9 @@ export default function DesktopApp({ initialTab }) {
+       <div className="drag h-[38px] shrink-0 flex items-center gap-2 pl-4 pr-[150px] border-b border-line bg-bg/80">
+         <span className="h-2.5 w-2.5 rounded-full bg-red-500 pulse-dot" />
+         <span className="font-semibold tracking-tight text-sm">GiroLife</span>
++        {import.meta.env.VITE_GIRO_BETA === '1' && (
++          <span className="rounded-full px-2 py-px text-[10px] font-bold tracking-wider" style={{ color: '#fbbf24', background: 'rgba(251,191,36,.15)', border: '1px solid rgba(251,191,36,.45)' }}>BETA</span>
++        )}
+       </div>
+ 
+       <div className="flex-1 min-h-0 flex">

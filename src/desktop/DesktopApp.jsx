@@ -93,6 +93,9 @@ export default function DesktopApp({ initialTab }) {
       <div className="drag h-[38px] shrink-0 flex items-center gap-2 pl-4 pr-[150px] border-b border-line bg-bg/80">
         <span className="h-2.5 w-2.5 rounded-full bg-red-500 pulse-dot" />
         <span className="font-semibold tracking-tight text-sm">GiroLife</span>
+        {import.meta.env.VITE_GIRO_BETA === '1' && (
+          <span className="rounded-full px-2 py-px text-[10px] font-bold tracking-wider" style={{ color: '#fbbf24', background: 'rgba(251,191,36,.15)', border: '1px solid rgba(251,191,36,.45)' }}>BETA</span>
+        )}
       </div>
 
       <div className="flex-1 min-h-0 flex">

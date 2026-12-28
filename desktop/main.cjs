@@ -4,6 +4,16 @@ const { app, BrowserWindow, Menu, Tray, ipcMain, nativeImage, screen, shell } = 
 const fs = require('fs');
 const path = require('path');
 
+// Modo Beta: programa independiente («GiroLife Beta») con su propia carpeta de datos.
+// Se activa en la compilación (extraMetadata.beta en el package.json empaquetado) o en desarrollo con GIRO_BETA=1.
+const BETA = !!require('./package.json').beta || process.env.GIRO_BETA === '1';
+const APP_NAME = BETA ? 'GiroLife Beta' : 'GiroLife';
+if (BETA) {
+  // Carpeta userData distinta (localStorage, ajustes de widgets, bloqueo de instancia única…). La estable no se toca.
+  app.setName(APP_NAME);
+  app.setPath('userData', path.join(app.getPath('appData'), APP_NAME));
+}
+
 const WEB = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist-desktop');
 const ICON = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, '..', 'build', 'icon.png');
 const PAGE = path.join(WEB, 'desktop.html');
@@ -73,7 +83,7 @@ function openMain(tab) {
     minWidth: 980,
     minHeight: 640,
     backgroundColor: '#0a0806',
-    title: 'GiroLife',
+    title: APP_NAME,
     icon: ICON,
     titleBarStyle: 'hidden',
     titleBarOverlay: { color: '#0a0806', symbolColor: '#fb923c', height: 38 },
@@ -81,6 +91,7 @@ function openMain(tab) {
     webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false },
   });
   main.setMenuBarVisibility(false);
+  main.on('page-title-updated', (e) => e.preventDefault()); // el título de la ventana no lo cambia la página
   main.loadFile(PAGE, { hash: tab ? `/app/${tab}` : '/app' });
   main.once('ready-to-show', () => main.show());
   main.webContents.setWindowOpenHandler(({ url }) => {
@@ -274,7 +285,7 @@ function setOnTop(on) {
 function setAutostart(on) {
   prefs.autostart = on;
   savePrefs();
-  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'] });
+  if (app.isPackaged) app.setLoginItemSettings({ openAtLogin: on, args: ['--hidden'], ...(BETA ? { name: APP_NAME } : {}) });
   buildTray();
   broadcastPrefs();
 }
@@ -284,11 +295,11 @@ function buildTray() {
   if (!tray) {
     const img = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
     tray = new Tray(img);
-    tray.setToolTip('GiroLife');
+    tray.setToolTip(APP_NAME);
     tray.on('click', () => openMain());
   }
   const items = [
-    { label: 'Abrir GiroLife', click: () => openMain() },
+    { label: `Abrir ${APP_NAME}`, click: () => openMain() },
     { type: 'separator' },
     ...Object.keys(WIDGETS).map((id) => ({
       label: WIDGETS[id].label,
