@@ -11,6 +11,22 @@ contextBridge.exposeInMainWorld('giroDesktop', {
   setWidget: (id, enabled) => ipcRenderer.invoke('widget:set', id, !!enabled),
   setOnTop: (on) => ipcRenderer.invoke('app:ontop', !!on),
   setAutostart: (on) => ipcRenderer.invoke('app:autostart', !!on),
+  // Actualizaciones: acciones y eventos (update:checking / available / not-available / progress / downloaded / error)
+  update: {
+    state: () => ipcRenderer.invoke('update:state'),
+    check: () => ipcRenderer.invoke('update:check'),
+    download: () => ipcRenderer.invoke('update:download'),
+    install: () => ipcRenderer.invoke('update:install'),
+    on: (cb) => {
+      const names = ['update:checking', 'update:available', 'update:not-available', 'update:progress', 'update:downloaded', 'update:error'];
+      const fns = names.map((n) => {
+        const fn = (_e, payload) => cb(n, payload);
+        ipcRenderer.on(n, fn);
+        return [n, fn];
+      });
+      return () => fns.forEach(([n, fn]) => ipcRenderer.removeListener(n, fn));
+    },
+  },
   onNavigate: (cb) => {
     const fn = (_e, tab) => cb(tab);
     ipcRenderer.on('nav', fn);

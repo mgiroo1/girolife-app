@@ -27,6 +27,7 @@ import NotesPage from '../pages/NotesPage.jsx';
 import SettingsPage from '../pages/SettingsPage.jsx';
 import TaskEditor from '../components/TaskEditor.jsx';
 import TopicToast from '../components/TopicToast.jsx';
+import UpdateBanner from './UpdateBanner.jsx';
 import CalendarPage from './CalendarPage.jsx';
 import HomePage from './HomePage.jsx';
 import CierrePage from './CierrePage.jsx';
@@ -89,6 +90,7 @@ export default function DesktopApp({ initialTab }) {
   return (
     <div className="h-screen flex flex-col text-ink">
       <TopicToast />
+      <UpdateBanner />
       {/* Barra superior: se arrastra la ventana; los botones de Windows quedan a la derecha */}
       <div className="drag h-[38px] shrink-0 flex items-center gap-2 pl-4 pr-[150px] border-b border-line bg-bg/80">
         <span className="h-2.5 w-2.5 rounded-full bg-red-500 pulse-dot" />

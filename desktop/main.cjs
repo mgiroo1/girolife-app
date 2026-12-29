@@ -332,6 +332,8 @@ if (!app.requestSingleInstanceLock()) {
   });
   app.whenReady().then(() => {
     loadPrefs();
+    // Actualizaciones automáticas (solo con la app instalada). Cada edición busca SOLO sus propios instaladores.
+    require('./updater.cjs').setupUpdater({ beta: BETA, getMain: () => main, beforeInstall: () => { quitting = true; } });
     buildTray();
     for (const id of Object.keys(WIDGETS)) if (prefs.widgets[id].enabled) openWidget(id);
     const hidden = process.argv.includes('--hidden');

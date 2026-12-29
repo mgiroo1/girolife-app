@@ -14,7 +14,7 @@ import MoodChart, { ENERGY, MOOD, fmt1, moodSeries } from '../components/MoodCha
 import { MonthChart } from '../pages/HabitsPage.jsx';
 import { Radar } from '../pages/BalancePage.jsx';
 import { todayItems } from './today.js';
-import { bookPct, budgetSummary, eur0 } from '../lib/sections.js';
+import { budgetSummary, eur0 } from '../lib/sections.js';
 
 // Tarjeta de Home: título + «entrar» a la sección; el contenido son los datos mínimos.
 function Tile({ title, icon: Icon, onOpen, children, className = '' }) {
@@ -285,12 +285,6 @@ export default function HomePage({ go, onEditTask }) {
                   <p className="text-[10px] uppercase tracking-widest text-red-500">Leyendo ahora</p>
                   <p className="mt-1 font-medium leading-snug line-clamp-2">{reading[0].title}</p>
                   {reading[0].author && <p className="text-xs text-muted truncate mt-0.5">{reading[0].author}</p>}
-                </div>
-                <div>
-                  <p className="text-sm tabular-nums">{reading[0].page || 0} / {reading[0].pages || '?'} págs · {Math.round(bookPct(reading[0]) * 100)}%</p>
-                  <div className="mt-1.5 h-1.5 rounded-full bg-raised overflow-hidden">
-                    <div className="h-full rounded-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(reading[0]) * 100}%` }} />
-                  </div>
                 </div>
                 <p className="text-xs text-muted">{reading.length > 1 ? `+${reading.length - 1} más en curso` : '\u00a0'}</p>
               </div>

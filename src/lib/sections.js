@@ -115,51 +115,27 @@ export const BOOK_STATUS = [
   { id: 'want', label: 'Pendientes' },
   { id: 'done', label: 'Leídos' },
 ];
-export const bookPct = (b) => (b.status === 'done' ? 1 : b.pages > 0 ? Math.min((b.page || 0) / b.pages, 1) : 0);
-
-// Racha de lectura: días seguidos con páginas registradas (si hoy aún no, cuenta desde ayer)
-export function readingStreak(log, now) {
-  const days = new Set(log.filter((x) => Number(x.pages) > 0).map((x) => x.date));
-  let d = startOfDay(now);
-  if (!days.has(localDateStamp(d))) d = addDays(d, -1);
-  let n = 0;
-  while (days.has(localDateStamp(d))) {
-    n += 1;
-    d = addDays(d, -1);
-  }
-  return n;
-}
-
 // Año en que se terminó un libro «Leído». Sin finishedAt: año de addedAt, o 2026 si tampoco lo tuviera (no se modifica el libro)
 export const finishedYear = (b) => {
   const m = /^(\d{4})/.exec(b.finishedAt || '') || /^(\d{4})/.exec(b.addedAt || '');
   return m ? m[1] : '2026';
 };
 
-export function readingStats(books, log, now) {
+export function readingStats(books, now) {
   const year = String(now.getFullYear());
   const done = books.filter((b) => b.status === 'done');
-  const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
   const byYear = {};
   done.forEach((b) => { const y = finishedYear(b); byYear[y] = (byYear[y] || 0) + 1; });
   return {
     done: done.length,
     doneYear: byYear[year] || 0,
     byYear,
-    pagesRead,
-    streak: readingStreak(log, now),
   };
 }
 
-// Última lectura de un libro: «hoy · 25 págs», «ayer · …», «hace N d · …»
-export function lastReadLabel(log, bookId, now) {
-  const mine = log.filter((x) => x.bookId === bookId).sort((a, b) => (a.date < b.date ? 1 : -1));
-  if (!mine.length) return null;
-  const last = mine[0].date;
-  const pages = mine.filter((x) => x.date === last).reduce((a, x) => a + Number(x.pages), 0);
-  const diff = Math.round((startOfDay(now) - startOfDay(new Date(`${last}T12:00:00`))) / 86400000);
-  return `${diff <= 0 ? 'hoy' : diff === 1 ? 'ayer' : `hace ${diff} d`} · ${pages} págs`;
-}
+// La racha de lectura es la del hábito «Read» (Hábitos): se busca por nombre ignorando emojis, mayúsculas y signos
+export const readHabit = (habits) =>
+  habits.find((h) => String(h.name || '').replace(/[^\p{L}\p{N}]+/gu, '').toLowerCase() === 'read') || null;
 
 // ---------- Géneros de libros (v0.15) ----------
 export const DEFAULT_GENRES = ['Ciencia ficción', 'Terror', 'Ciencia', 'Fantasía', 'Filosofía', 'Desarrollo', 'Biografía', 'Otros'];
@@ -175,7 +151,6 @@ export const BOOK_SORTS = [
   { id: 'recent', l: 'Recientes' },
   { id: 'status', l: 'Estado' },
   { id: 'rating', l: 'Valoración' },
-  { id: 'progress', l: 'Progreso %' },
   { id: 'title', l: 'Título (A–Z)' },
   { id: 'finished', l: 'Fecha de lectura' },
 ];
@@ -187,7 +162,6 @@ export function librarySort(books, { status = 'all', genre = 'all', sort = 'rece
     recent: (a, b) => added(b).localeCompare(added(a)),
     status: (a, b) => (STATUS_ORDER[a.status] ?? 9) - (STATUS_ORDER[b.status] ?? 9) || added(b).localeCompare(added(a)),
     rating: (a, b) => (b.rating || 0) - (a.rating || 0) || added(b).localeCompare(added(a)),
-    progress: (a, b) => bookPct(b) - bookPct(a),
     title: (a, b) => a.title.localeCompare(b.title, 'es'),
     finished: (a, b) => (b.finishedAt || '').localeCompare(a.finishedAt || ''),
   }[sort] || (() => 0);

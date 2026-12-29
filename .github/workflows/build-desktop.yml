@@ -1,20 +1,22 @@
 name: Build PC (Windows)
 
-# Rama main → GiroLife (estable). Rama beta → GiroLife Beta (programa aparte, datos aparte, release marcada como pre-release).
-# Cada push a main: si la versión de desktop/package.json es NUEVA, compila el programa de PC,
-# crea la release (tag pc-vX.Y.Z) y adjunta GiroLife-PC-X.Y.Z-setup.exe.
-# Si esa versión ya está publicada no hace nada (sube "version" en desktop/package.json).
+# Rama main → GiroLife (estable). Rama beta → GiroLife Beta (programa aparte, datos aparte).
+# Cada push compila el programa de PC y lo PUBLICA en GitHub Releases con electron-builder (--publish always),
+# que sube el instalador y el manifiesto de actualización para el actualizador de la app:
+#   main → versión  MAJOR.MINOR.<nº de ejecución>          · release normal  · tag vX.Y.Z      · latest.yml
+#   beta → versión  MAJOR.MINOR.0-beta.<nº de ejecución>   · pre-release     · tag vX.Y.0-beta.N · beta.yml
+# MAJOR.MINOR se lee de desktop/package.json (súbelo ahí al sacar una versión nueva). La versión exacta se fija
+# solo dentro del runner: no se hace ningún commit de vuelta al repositorio.
 on:
   push:
     branches: [main, beta]
   workflow_dispatch:
 
-permissions:
-  contents: write
-
 jobs:
   build-desktop:
     runs-on: windows-latest
+    permissions:
+      contents: write
     defaults:
       run:
         shell: bash
@@ -24,63 +26,48 @@ jobs:
       - name: Calcular versión
         id: v
         run: |
-          V="$(node -p "require('./desktop/package.json').version")"
-          TAG="pc-v${V}"
+          BASE="$(node -p "require('./desktop/package.json').version")"
+          IFS=. read -r MAJ MIN _ <<< "${BASE%%-*}"
           if [ "${GITHUB_REF_NAME}" = "beta" ]; then
-            # Beta: cada push es una versión nueva (0.21.1-beta.<nº de ejecución>), sin tocar la release estable
-            V="${V}-beta.${GITHUB_RUN_NUMBER}"
-            TAG="pc-beta-v${V}"
+            V="${MAJ}.${MIN}.0-beta.${GITHUB_RUN_NUMBER}"
             echo "beta=true" >> "$GITHUB_OUTPUT"
-            echo "file=GiroLife-Beta-Setup-${V}.exe" >> "$GITHUB_OUTPUT"
-            echo "name=GiroLife Beta ${V}" >> "$GITHUB_OUTPUT"
           else
+            V="${MAJ}.${MIN}.${GITHUB_RUN_NUMBER}"
             echo "beta=false" >> "$GITHUB_OUTPUT"
-            echo "file=GiroLife-PC-${V}-setup.exe" >> "$GITHUB_OUTPUT"
-            echo "name=GiroLife PC ${V}" >> "$GITHUB_OUTPUT"
-          fi
-          if git ls-remote --exit-code --tags origin "refs/tags/${TAG}" >/dev/null 2>&1; then
-            echo "new=false" >> "$GITHUB_OUTPUT"
-            echo "::notice::La versión ${TAG} ya está publicada. Sube 'version' en desktop/package.json para generar un instalador nuevo."
-          else
-            echo "new=true" >> "$GITHUB_OUTPUT"
           fi
           echo "version=${V}" >> "$GITHUB_OUTPUT"
-          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "::notice::Versión de este build: ${V}"
 
       - name: Node 20
-        if: steps.v.outputs.new == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 20
 
       - name: Instalar dependencias de la interfaz
-        if: steps.v.outputs.new == 'true'
         run: npm install
 
       - name: Compilar la interfaz de PC
-        if: steps.v.outputs.new == 'true'
         env:
           VITE_GIRO_BETA: ${{ steps.v.outputs.beta == 'true' && '1' || '0' }}
         run: npx vite build --config vite.desktop.config.js
 
       - name: Instalar Electron
-        if: steps.v.outputs.new == 'true'
         working-directory: desktop
         run: npm install
 
-      - name: Crear el instalador
-        if: steps.v.outputs.new == 'true'
+      - name: Crear el instalador y publicarlo
         working-directory: desktop
         env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           # Hasta 3 intentos: en Windows a veces falla con EBUSY (archivo bloqueado un instante por el antivirus)
           ok=0
           for i in 1 2 3; do
             if [ "${{ steps.v.outputs.beta }}" = "true" ]; then
-              GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
+              GIRO_PUBLISH=1 GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
             else
-              npx electron-builder --win --publish never && ok=1
+              npx electron-builder --win --publish always -c.extraMetadata.version="${{ steps.v.outputs.version }}" && ok=1
             fi
             [ "$ok" = "1" ] && break
             echo "::warning::Intento $i fallido, reintentando…"
@@ -88,15 +75,3 @@ jobs:
             sleep 10
           done
           [ "$ok" = "1" ]
-
-      - name: Crear release con el instalador
-        if: steps.v.outputs.new == 'true'
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: ${{ steps.v.outputs.tag }}
-          target_commitish: ${{ github.sha }}
-          name: ${{ steps.v.outputs.name }}
-          prerelease: ${{ steps.v.outputs.beta == 'true' }}
-          make_latest: ${{ steps.v.outputs.beta != 'true' }}
-          generate_release_notes: true
-          files: desktop/${{ steps.v.outputs.beta == 'true' && 'release-beta' || 'release' }}/${{ steps.v.outputs.file }}

@@ -3,6 +3,7 @@ import { useStore } from '../store/StoreProvider.jsx';
 import { uid } from '../services/storage.js';
 import { icsToBlocks } from '../lib/ics.js';
 import { Card, Switch, inputCls } from '../components/ui.jsx';
+import { useUpdater } from './useUpdater.js';
 
 // Importación única de un calendario .ics (Google Calendar → Exportar): los eventos pasan a ser bloques propios.
 function IcsImport() {
@@ -107,6 +108,34 @@ function IcsImport() {
 }
 
 // Ajustes propios de la versión PC: widgets de escritorio e inicio con Windows.
+// Versión instalada + «Buscar actualizaciones»
+function UpdateCard() {
+  const { api, s } = useUpdater();
+  if (!api || !s) return null;
+  const busy = s.status === 'checking' || s.status === 'downloading';
+  let msg = '';
+  if (!s.supported) msg = 'Las actualizaciones solo funcionan en el programa instalado.';
+  else if (s.status === 'checking') msg = 'Buscando…';
+  else if (s.status === 'none') msg = 'Estás en la última versión.';
+  else if (s.status === 'available') msg = `Versión v${s.version} disponible.`;
+  else if (s.status === 'downloading') msg = `Descargando ${s.percent}%…`;
+  else if (s.status === 'downloaded') msg = `v${s.version} descargada: reinicia para instalarla.`;
+  else if (s.status === 'error') msg = `Error: ${s.message || 'no se pudo comprobar'}`;
+  return (
+    <div className="p-4 md:p-6 pb-0 max-w-3xl mx-auto">
+      <Card className="flex items-center gap-3 flex-wrap">
+        <div className="flex-1 min-w-[200px]">
+          <h2 className="text-sm font-semibold">GiroLife{s.beta ? ' Beta' : ''} <span className="text-muted font-normal tabular-nums">v{s.current}</span></h2>
+          {msg && <p className={`text-xs mt-0.5 ${s.status === 'error' ? 'text-red-400' : 'text-muted'}`} aria-live="polite">{msg}</p>}
+        </div>
+        {s.status === 'available' && <button onClick={() => api.download()} className="rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium">Actualizar</button>}
+        {s.status === 'downloaded' && <button onClick={() => api.install()} className="rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium">Reiniciar e instalar</button>}
+        <button onClick={() => api.check()} disabled={busy || !s.supported} className="rounded-xl border border-line px-3.5 py-2 text-sm text-muted hover:text-ink disabled:opacity-40">Buscar actualizaciones</button>
+      </Card>
+    </div>
+  );
+}
+
 export default function DesktopSettings() {
   const [prefs, setPrefs] = useState(null);
   useEffect(() => {
@@ -118,6 +147,7 @@ export default function DesktopSettings() {
   const api = window.giroDesktop;
   return (
     <>
+    <UpdateCard />
     {prefs && (
     <div className="p-4 md:p-6 pb-0 max-w-3xl mx-auto">
       <Card>

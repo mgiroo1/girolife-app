@@ -1,9 +1,9 @@
 import { useRef, useState } from 'react';
-import { BookOpen, Check, Flame, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Check, Flame, Library, Plus, Star, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { localDateStamp } from '../lib/dates.js';
-import { BOOK_SORTS, BOOK_STATUS, allGenres, bookGenres, bookPct, genreColor, lastReadLabel, librarySort, readingStats } from '../lib/sections.js';
+import { currentStreak } from '../lib/habits.js';
+import { BOOK_SORTS, BOOK_STATUS, allGenres, bookGenres, genreColor, librarySort, readHabit, readingStats } from '../lib/sections.js';
 import BookCover from '../components/BookCover.jsx';
 import { Card, ConfirmButton, Field, Modal, Segmented, inputCls } from '../components/ui.jsx';
 
@@ -51,7 +51,7 @@ function BookSheet({ book, onClose }) {
   const { actions, settings } = useStore();
   const custom = settings.bookGenres || [];
   const [newG, setNewG] = useState(null); // null = cerrado
-  const [f, setF] = useState(() => ({ title: '', author: '', genres: [], pages: '', page: 0, status: 'want', rating: 0, goal: '', notes: '', cover: '', ...book, genres: bookGenres(book) }));
+  const [f, setF] = useState(() => ({ title: '', author: '', genres: [], status: 'want', rating: 0, notes: '', cover: '', ...book, genres: bookGenres(book) }));
   const fileRef = useRef(null);
   const set = (patch) => setF((x) => ({ ...x, ...patch }));
   const addGenre = () => {
@@ -62,16 +62,11 @@ function BookSheet({ book, onClose }) {
   };
   const save = () => {
     if (!f.title.trim()) return;
-    const pages = Number(f.pages) || 0;
-    const page = Math.min(Math.max(Number(f.page) || 0, 0), pages || Infinity);
     const finishing = f.status === 'done' && book?.status !== 'done';
     actions.saveItem('books', {
       ...f,
       title: f.title.trim(),
       author: (f.author || '').trim(),
-      pages,
-      page: f.status === 'done' ? pages || page : f.status === 'want' ? 0 : page,
-      goal: Number(f.goal) || 0,
       addedAt: f.addedAt || new Date().toISOString(),
       finishedAt: f.status === 'done' ? (finishing || !f.finishedAt ? new Date().toISOString() : f.finishedAt) : null,
     });
@@ -92,11 +87,6 @@ function BookSheet({ book, onClose }) {
         <div className="space-y-3">
           <Field label="Título"><input autoFocus value={f.title} onChange={(e) => set({ title: e.target.value })} className={inputCls} /></Field>
           <Field label="Autor"><input value={f.author} onChange={(e) => set({ author: e.target.value })} className={inputCls} /></Field>
-          <div className="grid grid-cols-3 gap-3">
-            <Field label="Páginas"><input type="number" min="0" value={f.pages} onChange={(e) => set({ pages: e.target.value })} className={inputCls} /></Field>
-            <Field label="Página actual"><input type="number" min="0" value={f.page} onChange={(e) => set({ page: e.target.value })} className={inputCls} /></Field>
-            <Field label="Meta (págs/día)"><input type="number" min="0" value={f.goal} onChange={(e) => set({ goal: e.target.value })} className={inputCls} /></Field>
-          </div>
           <Field label="Géneros (opcional, puedes elegir varios)">
             <div className="flex flex-wrap gap-1.5">
               {allGenres(custom).map((g) => {
@@ -139,32 +129,8 @@ function BookSheet({ book, onClose }) {
   );
 }
 
-// Suma páginas sin abrir la ficha
-function AddPages({ book, onDone }) {
+function Hero({ book, onOpen, custom }) {
   const { actions } = useStore();
-  const [n, setN] = useState('');
-  const go = () => {
-    const v = Math.round(Number(n));
-    if (!(v > 0)) return;
-    const page = book.pages ? Math.min(book.page + v, book.pages) : (book.page || 0) + v;
-    actions.saveItem('books', { ...book, page });
-    actions.saveItem('readingLog', { bookId: book.id, date: localDateStamp(), pages: page - (book.page || 0) });
-    onDone();
-  };
-  return (
-    <span className="inline-flex items-center gap-1 fade-up">
-      <input autoFocus type="number" min="1" value={n} onChange={(e) => setN(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') go(); if (e.key === 'Escape') onDone(); }} placeholder="págs" aria-label="Páginas leídas" className="w-20 rounded-lg bg-raised border border-line px-2 py-1 text-sm" />
-      <button onClick={go} className="rounded-lg bg-red-600 text-white px-2.5 py-1 text-sm">Sumar</button>
-    </span>
-  );
-}
-
-function Hero({ book, log, now, onOpen, custom }) {
-  const { actions } = useStore();
-  const [adding, setAdding] = useState(false);
-  const [dismissed, setDismissed] = useState(false);
-  const pct = bookPct(book);
-  const last = lastReadLabel(log, book.id, now);
   return (
     <section className="rounded-2xl border border-line bg-surface p-5 transition-colors hover:border-red-500/30 shadow-[0_0_40px_-18px_rgba(249,115,22,0.5)]">
       <p className="text-[11px] tracking-[0.2em] text-red-500 font-medium mb-3">LEYENDO AHORA</p>
@@ -176,24 +142,9 @@ function Hero({ book, log, now, onOpen, custom }) {
           <h2 className="text-3xl font-semibold leading-tight">{book.title}</h2>
           {book.author && <p className="text-muted mt-1">{book.author}</p>}
           <div className="mt-2"><GenrePills book={book} custom={custom} /></div>
-          <p className="mt-4 font-medium tabular-nums">{book.page || 0} / {book.pages || '?'} págs · {Math.round(pct * 100)}%</p>
-          <div className="mt-2 h-2.5 rounded-full bg-raised overflow-hidden">
-            <div className="h-full rounded-full bg-gradient-to-r from-orange-600 to-orange-400 transition-[width] duration-700 ease-out shadow-[0_0_12px_rgba(249,115,22,0.7)]" style={{ width: `${pct * 100}%` }} />
+          <div className="mt-4">
+            <button onClick={() => actions.saveItem('books', { ...book, status: 'done', finishedAt: new Date().toISOString() })} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:border-red-500/60 hover:text-red-400"><Check size={12} /> Marcar como leído</button>
           </div>
-          <div className="mt-3 flex items-center gap-2 flex-wrap">
-            {book.goal > 0 && <span className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs"><Target size={12} className="text-red-500" /> Meta: {book.goal} págs/día</span>}
-            {adding ? <AddPages book={book} onDone={() => setAdding(false)} /> : (
-              <button onClick={() => setAdding(true)} className="inline-flex items-center gap-1.5 rounded-full border border-line px-3 py-1 text-xs hover:border-red-500/60 hover:text-red-400"><Plus size={12} /> Páginas</button>
-            )}
-          </div>
-          {pct >= 1 && book.status === 'reading' && !dismissed && (
-            <div className="mt-3 flex items-center gap-2 flex-wrap rounded-xl border border-red-500/40 bg-red-600/10 px-3 py-2 text-sm fade-up">
-              <span>¿Marcar como leído?</span>
-              <button onClick={() => actions.saveItem('books', { ...book, status: 'done', finishedAt: new Date().toISOString() })} className="rounded-lg bg-red-600 text-white px-3 py-1 text-xs">Sí, leído</button>
-              <button onClick={() => setDismissed(true)} className="rounded-lg border border-line px-3 py-1 text-xs text-muted hover:text-ink">Ahora no</button>
-            </div>
-          )}
-          {last && <p className="mt-3 text-xs text-muted">Última lectura: {last}</p>}
         </div>
       </div>
     </section>
@@ -201,7 +152,7 @@ function Hero({ book, log, now, onOpen, custom }) {
 }
 
 export default function ReadingPage() {
-  const { books, readingLog, settings, actions } = useStore();
+  const { books, habits, habitLog, settings, actions } = useStore();
   const custom = settings.bookGenres || [];
   const now = useNow(3600000);
   const [tab, setTab] = useState('all'); // filtro de estado: all | reading | want | done
@@ -210,7 +161,9 @@ export default function ReadingPage() {
   const sort = BOOK_SORTS.some((o) => o.id === settings.bookSort) ? settings.bookSort : 'recent';
   const [sheet, setSheet] = useState(null); // { book } | { new: true }
   const [heroId, setHeroId] = useState(null);
-  const st = readingStats(books, readingLog, now);
+  const st = readingStats(books, now);
+  const rh = readHabit(habits);
+  const streak = rh ? currentStreak(rh, habitLog, now) : 0;
   const reading = books.filter((b) => b.status === 'reading');
   const hero = reading.find((b) => b.id === heroId) || reading[0];
   const library = librarySort(books, { status: tab, genre: genreF, sort, year: tab === 'done' ? yearF : 'all' });
@@ -240,11 +193,8 @@ export default function ReadingPage() {
           <span className={pillCls} title={`${yearsTip} · Total: ${nn(st.done, 'libro', 'libros')}`}>
             <span className="text-muted">Leídos {yearNow}</span><span className="font-semibold tabular-nums">{st.doneYear}</span>
           </span>
-          <span className={pillCls} title="Páginas totales">
-            <span className="font-semibold tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</span><span className="text-muted">{st.pagesRead === 1 ? 'pág' : 'págs'}</span>
-          </span>
-          <span className={`${pillCls} ${st.streak ? 'text-amber-500' : 'text-muted'}`} title={`Racha de lectura: ${nn(st.streak, 'día seguido', 'días seguidos')}`}>
-            <Flame size={15} /><span className="font-semibold tabular-nums">{st.streak}</span>
+          <span className={`${pillCls} ${streak ? 'text-amber-500' : 'text-muted'}`} title={rh ? `Racha de lectura (hábito «${rh.name}»): ${nn(streak, 'día seguido', 'días seguidos')}` : 'Crea un hábito llamado «Read» en Hábitos para ver aquí tu racha'}>
+            <Flame size={15} /><span className="font-semibold tabular-nums">{streak}</span>
           </span>
           <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
         </div>
@@ -259,7 +209,7 @@ export default function ReadingPage() {
               ))}
             </div>
           )}
-          <Hero key={hero.id} custom={custom} book={hero} log={readingLog} now={now} onOpen={() => setSheet({ book: hero })} />
+          <Hero key={hero.id} custom={custom} book={hero} onOpen={() => setSheet({ book: hero })} />
         </>
       ) : (
         <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
@@ -301,12 +251,6 @@ export default function ReadingPage() {
                   {bookGenres(b).length > 0 && <div className="mt-1.5"><GenrePills book={b} custom={custom} /></div>}
                   {b.status === 'done' && (
                     <div className="flex gap-0.5 mt-2">{[1, 2, 3, 4, 5].map((n) => <Star key={n} size={13} className={n <= (b.rating || 0) ? 'fill-orange-400 text-orange-400' : 'text-muted/40'} />)}</div>
-                  )}
-                  {b.status === 'reading' && b.pages > 0 && (
-                    <div className="mt-2">
-                      <div className="h-1.5 rounded-full bg-raised overflow-hidden"><div className="h-full bg-red-500 transition-[width] duration-700" style={{ width: `${bookPct(b) * 100}%` }} /></div>
-                      <p className="mt-1 text-[11px] text-muted tabular-nums">{b.page || 0} / {b.pages} págs · {Math.round(bookPct(b) * 100)}%</p>
-                    </div>
                   )}
                   <span className="mt-auto pt-2 self-start">
                     <span className="inline-flex items-center gap-1 rounded-full border border-line px-2.5 py-0.5 text-[11px] text-muted">
