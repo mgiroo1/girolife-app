@@ -11,7 +11,7 @@ import { seedData } from '../lib/seed.js';
 
 const Ctx = createContext(null);
 
-const SECTION_LISTS = ['transactions', 'budgetRecurring', 'readingLog', 'englishSessions', 'englishTasks', 'books'];
+const SECTION_LISTS = ['transactions', 'budgetRecurring', 'readingLog', 'englishSessions', 'englishTasks', 'books', 'writings'];
 
 const newTask = (title) => ({
   id: uid(),
@@ -669,7 +669,7 @@ export function StoreProvider({ children }) {
   );
 
   const value = useMemo(
-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, readingLog: state.readingLog, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, readingLog: state.readingLog, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, writings: state.writings, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
     [state, actions],
   );
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Ban, RotateCcw } from 'lucide-react';
+import { Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { fmtDayLongComma } from '../lib/dates.js';
 import { blockKind, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
@@ -8,7 +8,7 @@ import { Field, Modal, inputCls } from './ui.jsx';
 
 // Al pulsar un bloque en un día concreto:
 //  · Puntual -> se edita directamente.
-//  · Recurrente -> «Solo este día» (cancelar/festivo o cambiar hora/fecha) o «Toda la serie».
+//  · Recurrente -> «Solo este día» (eliminar esa ocurrencia o cambiar hora/fecha) o «Toda la serie».
 export default function OccurrenceModal({ occ, onClose }) {
   const { fixed, actions } = useStore();
   const block = fixed.find((f) => f.id === occ.id);
@@ -37,7 +37,7 @@ export default function OccurrenceModal({ occ, onClose }) {
     <Modal open onClose={onClose} title={occ.title}>
       <p className="text-sm text-muted mb-4">
         {dayLabel} · {minToHHMM(occ.startMin)}–{minToHHMM(occ.endMin)}
-        {occ.cancelled ? ' · cancelado' : occ.modified ? ' · cambiado' : ''}
+        {occ.modified ? ' · cambiado' : ''}
       </p>
 
       {step === 'choose' && (
@@ -47,7 +47,7 @@ export default function OccurrenceModal({ occ, onClose }) {
             className="w-full text-left rounded-xl border border-line bg-raised px-4 py-3"
           >
             <span className="block font-medium text-sm">Solo este día</span>
-            <span className="block text-xs text-muted">Cambiar la hora o fecha, o marcarlo como cancelado / festivo.</span>
+            <span className="block text-xs text-muted">Cambiar la hora o fecha, o eliminarlo solo ese día.</span>
           </button>
           <button
             onClick={() => setStep('series')}
@@ -61,20 +61,13 @@ export default function OccurrenceModal({ occ, onClose }) {
 
       {step === 'day' && (
         <div className="space-y-4">
-          {occ.cancelled ? (
-            <button
-              onClick={() => override(null)}
-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/50 text-emerald-500 py-2.5 text-sm font-medium"
-            >
-              <RotateCcw size={16} /> Restaurar este día
-            </button>
-          ) : (
+          {(
             <>
               <button
                 onClick={() => override({ cancelled: true })}
-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/50 text-red-500 py-2.5 text-sm font-medium"
+                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 text-red-400 hover:border-red-500/60 py-2.5 text-sm"
               >
-                <Ban size={16} /> Cancelar solo este día (festivo)
+                <Trash2 size={16} /> Eliminar solo este día
               </button>
 
               <div className="border-t border-line pt-4 space-y-3">

@@ -130,13 +130,22 @@ export function readingStreak(log, now) {
   return n;
 }
 
+// Año en que se terminó un libro «Leído». Sin finishedAt: año de addedAt, o 2026 si tampoco lo tuviera (no se modifica el libro)
+export const finishedYear = (b) => {
+  const m = /^(\d{4})/.exec(b.finishedAt || '') || /^(\d{4})/.exec(b.addedAt || '');
+  return m ? m[1] : '2026';
+};
+
 export function readingStats(books, log, now) {
   const year = String(now.getFullYear());
   const done = books.filter((b) => b.status === 'done');
   const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
+  const byYear = {};
+  done.forEach((b) => { const y = finishedYear(b); byYear[y] = (byYear[y] || 0) + 1; });
   return {
     done: done.length,
-    doneYear: done.filter((b) => (b.finishedAt || '').startsWith(year)).length,
+    doneYear: byYear[year] || 0,
+    byYear,
     pagesRead,
     streak: readingStreak(log, now),
   };
@@ -171,8 +180,8 @@ export const BOOK_SORTS = [
   { id: 'finished', l: 'Fecha de lectura' },
 ];
 // Filtra y ordena la biblioteca (no modifica el array original)
-export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent' } = {}) {
-  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || bookGenres(b).includes(genre)));
+export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent', year = 'all' } = {}) {
+  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || bookGenres(b).includes(genre)) && (year === 'all' || (b.status === 'done' && finishedYear(b) === year)));
   const added = (b) => b.addedAt || '';
   const cmp = {
     recent: (a, b) => added(b).localeCompare(added(a)),

@@ -126,7 +126,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
               const f = it.f;
               const cat = resolveCat(categories, f.category, f.subcategory);
               const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === f.occKey);
-              const markable = f.track && !f.cancelled;
+              const markable = f.track;
               const dueNow = markable && !rec && new Date(f.end) <= now;
               const future = startOfDay(anchor) > startOfDay(now);
               return (
@@ -134,7 +134,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
                   key={`${f.id}-${f.occKey}`}
                   className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 ${
                     cat ? cat.fixed : 'border-line'
-                  } ${f.cancelled ? 'opacity-55' : ''}`}
+                  }`}
                   style={{
                     backgroundImage:
                       'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
@@ -160,7 +160,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
                       </button>
                     ) : (
                       <span
-                        title={f.cancelled ? 'Cancelado' : 'Informativo: no requiere confirmación'}
+                        title="Informativo: no requiere confirmación"
                         className="h-2 w-2 rounded-full bg-muted/50"
                       />
                     )}
@@ -171,7 +171,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
                     </span>
                     <span
                       className={`flex-1 min-w-0 truncate text-sm ${
-                        rec?.status === 'done' || f.cancelled ? 'line-through text-muted' : ''
+                        rec?.status === 'done' ? 'line-through text-muted' : ''
                       }`}
                     >
                       {f.title}

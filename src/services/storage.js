@@ -2,6 +2,7 @@
 // Si algún día cambias a SQLite/Firebase/etc., solo hay que tocar este archivo.
 import { localDateStamp } from '../lib/dates.js';
 import { defaultBalanceAreas } from '../lib/balance.js';
+import { cleanWriting } from '../lib/writings.js';
 import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/categories.js';
 
 const KEY = 'lifeos:v1';
@@ -37,6 +38,7 @@ export const emptyState = () => ({
   readingLog: [], // Reading: páginas leídas por día { id, bookId, date 'YYYY-MM-DD', pages }
   englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
   englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
+  writings: [], // English › Writings: { id, title, type, date, status, min, max, grade, prompt, image (dataURL comprimida), text, feedback }
   books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
   settings: { theme: 'dark', notifications: false, peek: true },
   meta: { initialized: true, createdAt: new Date().toISOString() },
@@ -88,6 +90,7 @@ export function normalize(raw) {
     readingLog: arr(raw.readingLog).filter((x) => x && x.id && x.bookId && typeof x.date === 'string' && Number.isFinite(Number(x.pages))),
     englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
     englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
+    writings: arr(raw.writings).filter((x) => x && x.id).map(cleanWriting),
     books: arr(raw.books)
       .filter((x) => x && x.id && typeof x.title === 'string')
       .map(({ genre, ...x }) => ({ ...x, genres: Array.isArray(x.genres) ? x.genres.filter(Boolean) : genre ? [genre] : [] })),

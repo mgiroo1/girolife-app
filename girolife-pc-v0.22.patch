@@ -1,0 +1,829 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 3bcdf6d..89ad4c3 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.21.1",
++  "version": "0.22.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/CalendarView.jsx b/src/components/CalendarView.jsx
+index 72cfbfe..116ccb8 100644
+--- a/src/components/CalendarView.jsx
++++ b/src/components/CalendarView.jsx
+@@ -141,7 +141,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+         const cat = resolveCat(categories, f.category, f.subcategory);
+         const key = `fx-${f.id}-${f.occKey}`;
+         const dr = drag && drag.id === key ? drag : null;
+-        const canDrag = !!onMoveFixed && !f.cancelled;
++        const canDrag = !!onMoveFixed;
+         const sMin = f.startMin;
+         const eMin = f.endMin;
+         return (
+@@ -163,7 +163,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+             onKeyDown={(ev) => ev.key === 'Enter' && onFixed?.(f)}
+             className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight select-none touch-none ${
+               canDrag ? 'cursor-grab' : 'cursor-pointer'
+-            } ${cat ? cat.fixed : 'border-line'} ${f.cancelled ? 'opacity-45' : ''} ${
++            } ${cat ? cat.fixed : 'border-line'} ${
+               dr ? 'z-30 shadow-xl shadow-black/50 !cursor-grabbing ring-2 ring-red-500/70' : 'transition-shadow duration-150 hover:shadow-lg hover:shadow-black/30'
+             }`}
+             style={{
+@@ -174,12 +174,12 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
+                 'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.06) 0 6px, transparent 6px 12px)',
+             }}
+           >
+-            <span className={`font-medium block truncate text-ink/80 ${f.cancelled ? 'line-through' : ''}`}>
++            <span className="font-medium block truncate text-ink/80">
+               {blockKind(f) === 'once' ? <Flag size={10} className="inline mr-0.5" /> : <Repeat size={10} className="inline mr-0.5" />}
+               {f.title}
+             </span>
+             <span className="text-muted">
+-              {f.cancelled ? 'Cancelado' : dr ? `${minToHHMM(sMin + dr.dMin)}–${minToHHMM(eMin + dr.dMin + dr.dDur)}` : `${minToHHMM(sMin)}–${minToHHMM(eMin)}`}
++              {dr ? `${minToHHMM(sMin + dr.dMin)}–${minToHHMM(eMin + dr.dMin + dr.dDur)}` : `${minToHHMM(sMin)}–${minToHHMM(eMin)}`}
+             </span>
+             {canDrag && (
+               <span
+diff --git a/src/components/FixedEditor.jsx b/src/components/FixedEditor.jsx
+index 0405408..247b4fb 100644
+--- a/src/components/FixedEditor.jsx
++++ b/src/components/FixedEditor.jsx
+@@ -1,17 +1,14 @@
+ import { useState } from 'react';
+ import { Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+-import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
+-import { addDays, fmtDay, localDateStamp } from '../lib/dates.js';
++import { WEEKDAY_LABELS, blockKind, dayIndex, hhmmToMin, minToHHMM } from '../lib/fixed.js';
++import { addDays, localDateStamp } from '../lib/dates.js';
+ import { CategoryPicker } from './CategoryUI.jsx';
+ import { ConfirmButton, Field, Modal, Segmented, Switch, inputCls } from './ui.jsx';
+ 
+ // Crear / editar un bloque de la Agenda: recurrente (días de la semana) o puntual (una fecha concreta).
+ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly', onClose, onSwitchKind }) {
+   const { actions, categories } = useStore();
+-  const cancelledDays = fixed && fixed.overrides
+-    ? Object.entries(fixed.overrides).filter(([, o]) => o.cancelled).map(([k]) => k).sort()
+-    : [];
+   const [d, setD] = useState(() => {
+     if (fixed) {
+       return {
+@@ -138,23 +135,6 @@ export default function FixedEditor({ fixed, initialStart, initialKind = 'weekly
+           </Field>
+         </div>
+ 
+-        {cancelledDays.length > 0 && (
+-          <Field label="Días cancelados">
+-            <div className="flex flex-wrap gap-2">
+-              {cancelledDays.map((k) => (
+-                <button
+-                  key={k}
+-                  type="button"
+-                  onClick={() => actions.overrideFixed(fixed.id, k, null)}
+-                  className="rounded-full border border-line bg-raised px-3 py-1 text-xs text-muted"
+-                  title="Restaurar este día"
+-                >
+-                  {fmtDay(stampToDate(k), { weekday: 'short', day: 'numeric', month: 'short' })} · restaurar
+-                </button>
+-              ))}
+-            </div>
+-          </Field>
+-        )}
+       </div>
+ 
+       <div className="flex items-center gap-2 mt-6">
+diff --git a/src/components/OccurrenceModal.jsx b/src/components/OccurrenceModal.jsx
+index 069453d..4ec20c4 100644
+--- a/src/components/OccurrenceModal.jsx
++++ b/src/components/OccurrenceModal.jsx
+@@ -1,5 +1,5 @@
+ import { useState } from 'react';
+-import { Ban, RotateCcw } from 'lucide-react';
++import { Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { fmtDayLongComma } from '../lib/dates.js';
+ import { blockKind, hhmmToMin, minToHHMM, stampToDate } from '../lib/fixed.js';
+@@ -8,7 +8,7 @@ import { Field, Modal, inputCls } from './ui.jsx';
+ 
+ // Al pulsar un bloque en un día concreto:
+ //  · Puntual -> se edita directamente.
+-//  · Recurrente -> «Solo este día» (cancelar/festivo o cambiar hora/fecha) o «Toda la serie».
++//  · Recurrente -> «Solo este día» (eliminar esa ocurrencia o cambiar hora/fecha) o «Toda la serie».
+ export default function OccurrenceModal({ occ, onClose }) {
+   const { fixed, actions } = useStore();
+   const block = fixed.find((f) => f.id === occ.id);
+@@ -37,7 +37,7 @@ export default function OccurrenceModal({ occ, onClose }) {
+     <Modal open onClose={onClose} title={occ.title}>
+       <p className="text-sm text-muted mb-4">
+         {dayLabel} · {minToHHMM(occ.startMin)}–{minToHHMM(occ.endMin)}
+-        {occ.cancelled ? ' · cancelado' : occ.modified ? ' · cambiado' : ''}
++        {occ.modified ? ' · cambiado' : ''}
+       </p>
+ 
+       {step === 'choose' && (
+@@ -47,7 +47,7 @@ export default function OccurrenceModal({ occ, onClose }) {
+             className="w-full text-left rounded-xl border border-line bg-raised px-4 py-3"
+           >
+             <span className="block font-medium text-sm">Solo este día</span>
+-            <span className="block text-xs text-muted">Cambiar la hora o fecha, o marcarlo como cancelado / festivo.</span>
++            <span className="block text-xs text-muted">Cambiar la hora o fecha, o eliminarlo solo ese día.</span>
+           </button>
+           <button
+             onClick={() => setStep('series')}
+@@ -61,20 +61,13 @@ export default function OccurrenceModal({ occ, onClose }) {
+ 
+       {step === 'day' && (
+         <div className="space-y-4">
+-          {occ.cancelled ? (
+-            <button
+-              onClick={() => override(null)}
+-              className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-emerald-500/50 text-emerald-500 py-2.5 text-sm font-medium"
+-            >
+-              <RotateCcw size={16} /> Restaurar este día
+-            </button>
+-          ) : (
++          {(
+             <>
+               <button
+                 onClick={() => override({ cancelled: true })}
+-                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/50 text-red-500 py-2.5 text-sm font-medium"
++                className="w-full inline-flex items-center justify-center gap-1.5 rounded-xl border border-red-500/30 bg-red-500/5 text-red-400 hover:border-red-500/60 py-2.5 text-sm"
+               >
+-                <Ban size={16} /> Cancelar solo este día (festivo)
++                <Trash2 size={16} /> Eliminar solo este día
+               </button>
+ 
+               <div className="border-t border-line pt-4 space-y-3">
+diff --git a/src/components/WritingsTab.jsx b/src/components/WritingsTab.jsx
+new file mode 100644
+index 0000000..1e701ee
+--- /dev/null
++++ b/src/components/WritingsTab.jsx
+@@ -0,0 +1,263 @@
++import { useEffect, useMemo, useRef, useState } from 'react';
++import { ArrowLeft, ChevronDown, ChevronRight, ImagePlus, PenLine, Plus, Trash2, X } from 'lucide-react';
++import { useStore } from '../store/StoreProvider.jsx';
++import { uid } from '../services/storage.js';
++import { localDateStamp } from '../lib/dates.js';
++import {
++  WORD_PRESETS, WRITING_STATUS, WRITING_TYPES, compressImage, countChars, countParagraphs, countWords,
++  newWriting, rangeState, statusOf, typeOf,
++} from '../lib/writings.js';
++import { Card, ConfirmButton, Field, Segmented, inputCls } from './ui.jsx';
++
++const STATUS_STYLE = {
++  draft: { color: '#a3a3a3' },
++  done: { color: '#fb923c' },
++  corrected: { color: '#34d399' },
++};
++const RANGE_STYLE = {
++  none: { color: 'rgb(var(--c-muted))', label: '' },
++  low: { color: '#fbbf24', label: 'por debajo del mínimo' },
++  ok: { color: '#34d399', label: 'dentro del rango' },
++  high: { color: '#f97316', label: 'por encima del máximo' },
++};
++
++function StatusBadge({ status }) {
++  const s = statusOf(status);
++  const c = STATUS_STYLE[s.id].color;
++  return <span className="rounded-full px-2 py-0.5 text-[11px] whitespace-nowrap" style={{ color: c, background: `${c}1f`, border: `1px solid ${c}55` }}>{s.label}</span>;
++}
++
++// ---------- Ampliar la foto del enunciado ----------
++function Lightbox({ src, onClose }) {
++  useEffect(() => {
++    const k = (e) => e.key === 'Escape' && onClose();
++    window.addEventListener('keydown', k);
++    return () => window.removeEventListener('keydown', k);
++  }, [onClose]);
++  return (
++    <div className="fixed inset-0 z-[60] bg-black/85 flex items-center justify-center p-4 cursor-zoom-out" onClick={onClose}>
++      <img src={src} alt="Enunciado ampliado" className="max-w-full max-h-full rounded-lg shadow-2xl" />
++      <button onClick={onClose} aria-label="Cerrar" className="absolute top-4 right-4 p-2 rounded-full bg-black/60 text-white"><X size={20} /></button>
++    </div>
++  );
++}
++
++// ---------- Editor ----------
++function Editor({ initial, onBack }) {
++  const { actions } = useStore();
++  const [w, setW] = useState(initial);
++  const [saved, setSaved] = useState('idle'); // idle | pending | saved
++  const [drag, setDrag] = useState(false);
++  const [zoom, setZoom] = useState(false);
++  const [fbOpen, setFbOpen] = useState(!!initial.feedback);
++  const fileRef = useRef(null);
++  const latest = useRef(initial);
++  const dirty = useRef(false);
++  const timer = useRef(0);
++
++  const flush = () => {
++    clearTimeout(timer.current);
++    if (!dirty.current) return;
++    dirty.current = false;
++    actions.saveItem('writings', { ...latest.current, updatedAt: new Date().toISOString() });
++    setSaved('saved');
++  };
++  const set = (patch) => {
++    const next = { ...latest.current, ...patch };
++    latest.current = next;
++    setW(next);
++    dirty.current = true;
++    setSaved('pending');
++    clearTimeout(timer.current);
++    timer.current = setTimeout(flush, 600);
++  };
++  // Al salir (o cambiar de pestaña) se guarda lo pendiente
++  useEffect(() => () => flush(), []); // eslint-disable-line
++
++  const addImage = async (file) => {
++    if (!file || !file.type.startsWith('image/')) return;
++    const data = await compressImage(file);
++    if (data) set({ image: data });
++  };
++  const onPaste = (e) => {
++    const item = [...(e.clipboardData?.items || [])].find((i) => i.type.startsWith('image/'));
++    if (!item) return; // si es texto, se pega normal
++    e.preventDefault();
++    addImage(item.getAsFile());
++  };
++  const onDrop = (e) => {
++    e.preventDefault();
++    setDrag(false);
++    addImage([...(e.dataTransfer?.files || [])].find((f) => f.type.startsWith('image/')));
++  };
++
++  const words = countWords(w.text);
++  const rs = rangeState(words, w.min, w.max);
++  const rangeTxt = w.min && w.max ? `${w.min}–${w.max}` : w.min ? `mín. ${w.min}` : w.max ? `máx. ${w.max}` : '';
++
++  return (
++    <div className="space-y-4" onPaste={onPaste}>
++      <div className="flex items-center gap-3 flex-wrap">
++        <button onClick={() => { flush(); onBack(); }} className="inline-flex items-center gap-1.5 rounded-xl border border-line px-3 py-1.5 text-sm text-muted hover:text-ink"><ArrowLeft size={15} /> Writings</button>
++        <h2 className="font-semibold truncate flex-1 min-w-0">{w.title || 'Nuevo writing'}</h2>
++        <span className="text-xs text-muted" aria-live="polite">{saved === 'pending' ? 'Guardando…' : saved === 'saved' ? 'Guardado' : ''}</span>
++      </div>
++
++      <div className="grid grid-cols-1 lg:grid-cols-[0.9fr_1.3fr] gap-4 items-start">
++        {/* Enunciado y datos */}
++        <Card className="space-y-3">
++          <Field label="Título"><input value={w.title} onChange={(e) => set({ title: e.target.value })} placeholder="Título" className={inputCls} /></Field>
++          <div className="grid grid-cols-2 gap-3">
++            <Field label="Tipo">
++              <select value={w.type} onChange={(e) => set({ type: e.target.value })} className={inputCls}>
++                {WRITING_TYPES.map((t) => <option key={t.id} value={t.id}>{t.label}</option>)}
++              </select>
++            </Field>
++            <Field label="Fecha"><input type="date" value={w.date} onChange={(e) => set({ date: e.target.value })} className={inputCls} /></Field>
++          </div>
++          <Field label="Estado">
++            <Segmented value={w.status} onChange={(v) => set({ status: v })} options={WRITING_STATUS.map((s) => ({ v: s.id, l: s.label }))} />
++          </Field>
++          <Field label="Objetivo de palabras (opcional)">
++            <div className="flex items-center gap-2">
++              <input type="number" min="0" value={w.min} onChange={(e) => set({ min: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="mín" aria-label="Mínimo de palabras" className={`${inputCls} tabular-nums`} />
++              <span className="text-muted">–</span>
++              <input type="number" min="0" value={w.max} onChange={(e) => set({ max: e.target.value === '' ? '' : Number(e.target.value) })} placeholder="máx" aria-label="Máximo de palabras" className={`${inputCls} tabular-nums`} />
++            </div>
++            <div className="flex flex-wrap gap-1.5 mt-2">
++              {WORD_PRESETS.map((p) => (
++                <button key={p.id} type="button" onClick={() => set({ min: p.min, max: p.max })} className={`rounded-full border px-2.5 py-1 text-xs transition-colors ${w.min === p.min && w.max === p.max ? 'border-red-500/60 text-red-400 bg-red-600/10' : 'border-line text-muted hover:text-ink'}`}>{p.label}</button>
++              ))}
++              {(w.min || w.max) && <button type="button" onClick={() => set({ min: '', max: '' })} className="rounded-full border border-dashed border-line px-2.5 py-1 text-xs text-muted hover:text-ink">Sin objetivo</button>}
++            </div>
++          </Field>
++          <Field label="Nota (opcional)"><input value={w.grade} onChange={(e) => set({ grade: e.target.value })} placeholder="ej. 16/20" className={inputCls} /></Field>
++          <Field label="Enunciado"><textarea value={w.prompt} onChange={(e) => set({ prompt: e.target.value })} rows={5} placeholder="Texto del enunciado…" className={`${inputCls} resize-y`} /></Field>
++          <Field label="Foto del enunciado">
++            {w.image ? (
++              <div className="space-y-2">
++                <button type="button" onClick={() => setZoom(true)} className="block w-full rounded-xl overflow-hidden border border-line cursor-zoom-in" aria-label="Ampliar foto"><img src={w.image} alt="Enunciado" className="w-full max-h-64 object-contain bg-black/30" /></button>
++                <div className="flex gap-2">
++                  <button type="button" onClick={() => fileRef.current?.click()} className="flex-1 rounded-lg border border-line py-1.5 text-xs text-muted hover:text-ink">Sustituir</button>
++                  <button type="button" onClick={() => set({ image: '' })} className="rounded-lg border border-line px-3 py-1.5 text-xs text-muted hover:text-red-400">Quitar</button>
++                </div>
++              </div>
++            ) : (
++              <button type="button" onClick={() => fileRef.current?.click()}
++                onDragOver={(e) => { e.preventDefault(); setDrag(true); }} onDragLeave={() => setDrag(false)} onDrop={onDrop}
++                className={`w-full rounded-xl border border-dashed px-3 py-5 text-center text-xs transition-colors ${drag ? 'border-red-500 bg-red-600/10 text-ink' : 'border-line text-muted hover:text-ink'}`}>
++                <ImagePlus size={20} className="mx-auto mb-1.5" />
++                Sube un archivo, arrástralo aquí o pega con <kbd className="border border-line rounded px-1">Ctrl</kbd>+<kbd className="border border-line rounded px-1">V</kbd>
++              </button>
++            )}
++            <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { addImage(e.target.files[0]); e.target.value = ''; }} />
++          </Field>
++        </Card>
++
++        {/* Escritura */}
++        <Card className="!p-0 flex flex-col overflow-hidden">
++          <textarea value={w.text} onChange={(e) => set({ text: e.target.value })} placeholder="Start writing here…" spellCheck
++            className="w-full min-h-[420px] lg:min-h-[520px] resize-y bg-transparent px-5 py-4 text-[15px] leading-relaxed focus:outline-none placeholder:text-muted" />
++          <div className="flex items-center gap-x-4 gap-y-1 flex-wrap border-t border-line bg-raised/60 px-5 py-2.5 text-sm">
++            <span className="font-semibold tabular-nums" style={{ color: RANGE_STYLE[rs].color }} title={RANGE_STYLE[rs].label}>
++              {words} {words === 1 ? 'palabra' : 'palabras'}{rangeTxt && <span className="font-normal opacity-80"> / {rangeTxt}</span>}
++            </span>
++            <span className="text-muted tabular-nums">{countChars(w.text)} caracteres</span>
++            <span className="text-muted tabular-nums">{countParagraphs(w.text)} {countParagraphs(w.text) === 1 ? 'párrafo' : 'párrafos'}</span>
++            {rs !== 'none' && <span className="text-xs" style={{ color: RANGE_STYLE[rs].color }}>{RANGE_STYLE[rs].label}</span>}
++          </div>
++        </Card>
++      </div>
++
++      <Card className="!p-0">
++        <button type="button" onClick={() => setFbOpen((o) => !o)} className="w-full flex items-center gap-2 px-4 py-3 text-sm font-medium text-left">
++          {fbOpen ? <ChevronDown size={16} /> : <ChevronRight size={16} />} Correcciones / Feedback
++          {!fbOpen && w.feedback && <span className="text-xs text-muted font-normal">· con apuntes</span>}
++        </button>
++        {fbOpen && (
++          <div className="px-4 pb-4">
++            <textarea value={w.feedback} onChange={(e) => set({ feedback: e.target.value })} rows={6} placeholder="Fallos, vocabulario útil, versión corregida…" className={`${inputCls} resize-y`} />
++          </div>
++        )}
++      </Card>
++      {zoom && w.image && <Lightbox src={w.image} onClose={() => setZoom(false)} />}
++    </div>
++  );
++}
++
++// ---------- Galería ----------
++export default function WritingsTab() {
++  const { writings, actions } = useStore();
++  const [editing, setEditing] = useState(null); // writing (nuevo o existente)
++  const [fStatus, setFStatus] = useState('all');
++  const [fType, setFType] = useState('all');
++
++  const list = useMemo(
++    () => [...writings]
++      .filter((x) => (fStatus === 'all' || x.status === fStatus) && (fType === 'all' || x.type === fType))
++      .sort((a, b) => (b.date || '').localeCompare(a.date || '') || (b.createdAt || '').localeCompare(a.createdAt || '')),
++    [writings, fStatus, fType],
++  );
++
++  if (editing) return <Editor key={editing.id} initial={editing} onBack={() => setEditing(null)} />;
++
++  const chip = (on) => `rounded-full border px-2.5 py-1 text-xs transition-colors ${on ? 'border-red-500/60 text-red-400 bg-red-600/10' : 'border-line text-muted hover:text-ink'}`;
++  const filtered = fStatus !== 'all' || fType !== 'all';
++
++  return (
++    <div className="space-y-4">
++      <div className="flex items-center gap-3 flex-wrap">
++        <h2 className="font-semibold">Writings <span className="text-muted font-normal text-sm">({filtered ? `${list.length} / ${writings.length}` : writings.length})</span></h2>
++        <span className="flex-1" />
++        <button onClick={() => setEditing(newWriting(uid(), localDateStamp()))} className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Nuevo writing</button>
++      </div>
++
++      {writings.length > 0 && (
++        <div className="space-y-2">
++          <div className="flex flex-wrap gap-1.5">
++            <button onClick={() => setFStatus('all')} className={chip(fStatus === 'all')}>Todos</button>
++            {WRITING_STATUS.map((s) => <button key={s.id} onClick={() => setFStatus(fStatus === s.id ? 'all' : s.id)} className={chip(fStatus === s.id)}>{s.label}</button>)}
++          </div>
++          <div className="flex flex-wrap gap-1.5">
++            <button onClick={() => setFType('all')} className={chip(fType === 'all')}>Todos</button>
++            {WRITING_TYPES.map((t) => <button key={t.id} onClick={() => setFType(fType === t.id ? 'all' : t.id)} className={chip(fType === t.id)}>{t.label}</button>)}
++          </div>
++        </div>
++      )}
++
++      {list.length === 0 ? (
++        <Card className="text-center py-10">
++          <PenLine size={26} className="mx-auto text-muted mb-2" />
++          <p className="text-sm text-muted">{writings.length ? 'Ningún writing coincide con los filtros.' : 'Aún no tienes writings. Empieza con «Nuevo writing».'}</p>
++        </Card>
++      ) : (
++        <div className="grid gap-3 grid-cols-1 md:grid-cols-2 xl:grid-cols-3">
++          {list.map((x) => {
++            const wc = countWords(x.text);
++            const rs = rangeState(wc, x.min, x.max);
++            return (
++              <div key={x.id} className="relative rounded-2xl border border-line bg-surface p-3 flex gap-3 transition-all duration-200 hover:border-red-500/40 hover:-translate-y-0.5 hover:shadow-lg hover:shadow-black/40 fade-up">
++                <button onClick={() => setEditing(x)} className="flex-1 min-w-0 flex gap-3 text-left" aria-label={`Abrir ${x.title || 'writing'}`}>
++                  {x.image && <img src={x.image} alt="" className="w-16 h-16 rounded-lg object-cover border border-line shrink-0" />}
++                  <div className="min-w-0 flex-1 space-y-1.5">
++                    <p className="font-medium leading-snug line-clamp-2 break-words pr-7">{x.title || 'Sin título'}</p>
++                    <div className="flex flex-wrap items-center gap-1.5">
++                      <span className="rounded-full border border-line px-2 py-0.5 text-[11px] text-muted">{typeOf(x.type).label}</span>
++                      <StatusBadge status={x.status} />
++                      {x.grade && <span className="rounded-full px-2 py-0.5 text-[11px] text-ink border border-red-500/40 bg-red-600/10">{x.grade}</span>}
++                    </div>
++                    <p className="text-xs text-muted tabular-nums">
++                      {x.date && <span>{new Date(`${x.date}T12:00:00`).toLocaleDateString('es-ES', { day: 'numeric', month: 'short', year: 'numeric' })} · </span>}
++                      <span style={rs !== 'none' ? { color: RANGE_STYLE[rs].color } : undefined}>{wc} {wc === 1 ? 'palabra' : 'palabras'}</span>
++                    </p>
++                  </div>
++                </button>
++                <ConfirmButton onConfirm={() => actions.deleteItem('writings', x.id)} className="!absolute top-2 right-2 !p-1.5 !rounded-lg" icon={<Trash2 size={13} />} confirmLabel="¿Borrar?" />
++              </div>
++            );
++          })}
++        </div>
++      )}
++    </div>
++  );
++}
+diff --git a/src/desktop/Parts.jsx b/src/desktop/Parts.jsx
+index d2ef39a..f8f0112 100644
+--- a/src/desktop/Parts.jsx
++++ b/src/desktop/Parts.jsx
+@@ -70,7 +70,7 @@ export function AgendaList({ items, now, limit, onTask }) {
+   return (
+     <ul className="space-y-1">
+       {shown.map((it) => {
+-        const current = it.startMin <= nowMin && nowMin < it.endMin && !it.cancelled;
++        const current = it.startMin <= nowMin && nowMin < it.endMin;
+         return (
+           <li
+             key={it.key}
+@@ -93,7 +93,7 @@ export function AgendaList({ items, now, limit, onTask }) {
+             </span>
+             <button
+               onClick={() => onTask && it.kind === 'task' && onTask(it.id)}
+-              className={`flex-1 min-w-0 truncate text-sm text-left ${it.done || it.cancelled ? 'line-through text-muted' : ''}`}
++              className={`flex-1 min-w-0 truncate text-sm text-left ${it.done ? 'line-through text-muted' : ''}`}
+             >
+               {it.title}
+             </button>
+diff --git a/src/desktop/today.js b/src/desktop/today.js
+index 88d609c..4887073 100644
+--- a/src/desktop/today.js
++++ b/src/desktop/today.js
+@@ -16,7 +16,6 @@ export function todayItems({ fixed, subjects, exams, labs, tasks, categories },
+       startMin: f.startMin,
+       endMin: f.endMin,
+       dot: cat ? cat.dot : 'bg-muted/50',
+-      cancelled: !!f.cancelled,
+       done: false,
+     });
+   }
+diff --git a/src/lib/sections.js b/src/lib/sections.js
+index 602fde5..124590a 100644
+--- a/src/lib/sections.js
++++ b/src/lib/sections.js
+@@ -130,13 +130,22 @@ export function readingStreak(log, now) {
+   return n;
+ }
+ 
++// Año en que se terminó un libro «Leído». Sin finishedAt: año de addedAt, o 2026 si tampoco lo tuviera (no se modifica el libro)
++export const finishedYear = (b) => {
++  const m = /^(\d{4})/.exec(b.finishedAt || '') || /^(\d{4})/.exec(b.addedAt || '');
++  return m ? m[1] : '2026';
++};
++
+ export function readingStats(books, log, now) {
+   const year = String(now.getFullYear());
+   const done = books.filter((b) => b.status === 'done');
+   const pagesRead = books.reduce((a, b) => a + (b.status === 'done' ? Number(b.pages) || 0 : Number(b.page) || 0), 0);
++  const byYear = {};
++  done.forEach((b) => { const y = finishedYear(b); byYear[y] = (byYear[y] || 0) + 1; });
+   return {
+     done: done.length,
+-    doneYear: done.filter((b) => (b.finishedAt || '').startsWith(year)).length,
++    doneYear: byYear[year] || 0,
++    byYear,
+     pagesRead,
+     streak: readingStreak(log, now),
+   };
+@@ -171,8 +180,8 @@ export const BOOK_SORTS = [
+   { id: 'finished', l: 'Fecha de lectura' },
+ ];
+ // Filtra y ordena la biblioteca (no modifica el array original)
+-export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent' } = {}) {
+-  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || bookGenres(b).includes(genre)));
++export function librarySort(books, { status = 'all', genre = 'all', sort = 'recent', year = 'all' } = {}) {
++  const list = books.filter((b) => (status === 'all' || b.status === status) && (genre === 'all' || bookGenres(b).includes(genre)) && (year === 'all' || (b.status === 'done' && finishedYear(b) === year)));
+   const added = (b) => b.addedAt || '';
+   const cmp = {
+     recent: (a, b) => added(b).localeCompare(added(a)),
+diff --git a/src/lib/writings.js b/src/lib/writings.js
+new file mode 100644
+index 0000000..8315e21
+--- /dev/null
++++ b/src/lib/writings.js
+@@ -0,0 +1,87 @@
++// English › Writings: lógica pura (tipos, estados, contadores e imagen del enunciado)
++export const WRITING_TYPES = [
++  { id: 'essay', label: 'Essay' },
++  { id: 'email', label: 'Email / Letter' },
++  { id: 'review', label: 'Review' },
++  { id: 'report', label: 'Report' },
++  { id: 'article', label: 'Article' },
++  { id: 'story', label: 'Story' },
++  { id: 'other', label: 'Otros' },
++];
++export const WRITING_STATUS = [
++  { id: 'draft', label: 'Borrador' },
++  { id: 'done', label: 'Hecho' },
++  { id: 'corrected', label: 'Corregido' },
++];
++export const WORD_PRESETS = [
++  { id: 'b2', label: 'B2 · 140–190', min: 140, max: 190 },
++  { id: 'c1', label: 'C1 · 220–260', min: 220, max: 260 },
++];
++export const typeOf = (id) => WRITING_TYPES.find((t) => t.id === id) || WRITING_TYPES[WRITING_TYPES.length - 1];
++export const statusOf = (id) => WRITING_STATUS.find((s) => s.id === id) || WRITING_STATUS[0];
++
++// Palabras = grupos de caracteres separados por espacios/saltos (los espacios sueltos y líneas vacías no cuentan)
++export const countWords = (text) => {
++  const t = String(text || '').trim();
++  return t ? t.split(/\s+/).length : 0;
++};
++export const countChars = (text) => String(text || '').length;
++export const countParagraphs = (text) => String(text || '').split(/\n\s*\n/).filter((p) => p.trim()).length;
++
++// 'none' (sin objetivo) | 'low' (por debajo del mínimo) | 'ok' | 'high' (por encima del máximo)
++export function rangeState(words, min, max) {
++  const lo = Number(min) || 0;
++  const hi = Number(max) || 0;
++  if (!lo && !hi) return 'none';
++  if (lo && words < lo) return 'low';
++  if (hi && words > hi) return 'high';
++  return 'ok';
++}
++
++export const newWriting = (id, today) => ({
++  id, title: '', type: 'essay', date: today, status: 'draft', min: '', max: '', grade: '',
++  prompt: '', image: '', text: '', feedback: '', createdAt: new Date().toISOString(),
++});
++
++// Limpieza al leer datos (copias antiguas sin `writings` o con campos que faltan)
++export function cleanWriting(w) {
++  return {
++    ...w,
++    title: String(w.title || ''),
++    type: WRITING_TYPES.some((t) => t.id === w.type) ? w.type : 'other',
++    status: WRITING_STATUS.some((s) => s.id === w.status) ? w.status : 'draft',
++    date: typeof w.date === 'string' ? w.date : '',
++    min: w.min === '' || w.min == null ? '' : Number(w.min) || '',
++    max: w.max === '' || w.max == null ? '' : Number(w.max) || '',
++    grade: String(w.grade || ''),
++    prompt: String(w.prompt || ''),
++    image: typeof w.image === 'string' ? w.image : '',
++    text: String(w.text || ''),
++    feedback: String(w.feedback || ''),
++  };
++}
++
++// Redimensiona (máx. 1200 px de ancho) y comprime a JPEG antes de guardar en localStorage
++export function compressImage(file, maxW = 1200, quality = 0.75) {
++  return new Promise((resolve) => {
++    const r = new FileReader();
++    r.onerror = () => resolve('');
++    r.onload = () => {
++      const img = new Image();
++      img.onerror = () => resolve('');
++      img.onload = () => {
++        const k = Math.min(1, maxW / img.width);
++        const c = document.createElement('canvas');
++        c.width = Math.max(1, Math.round(img.width * k));
++        c.height = Math.max(1, Math.round(img.height * k));
++        const ctx = c.getContext('2d');
++        ctx.fillStyle = '#fff'; // las capturas con transparencia no quedan negras al pasar a JPEG
++        ctx.fillRect(0, 0, c.width, c.height);
++        ctx.drawImage(img, 0, 0, c.width, c.height);
++        resolve(c.toDataURL('image/jpeg', quality));
++      };
++      img.src = r.result;
++    };
++    r.readAsDataURL(file);
++  });
++}
+diff --git a/src/pages/EnglishPage.jsx b/src/pages/EnglishPage.jsx
+index e46a4f6..8d028b4 100644
+--- a/src/pages/EnglishPage.jsx
++++ b/src/pages/EnglishPage.jsx
+@@ -5,6 +5,7 @@ import { useNow } from '../hooks/useNow.js';
+ import { addDays, fmtDay, localDateStamp, startOfWeek } from '../lib/dates.js';
+ import { DEFAULT_ENGLISH_GOAL, ENGLISH_KINDS, englishStreak, englishWeek, kindOf } from '../lib/sections.js';
+ import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
++import WritingsTab from '../components/WritingsTab.jsx';
+ 
+ // Pasa una tarea de English al calendario como bloque (categoría Personal · English si existe)
+ function ScheduleModal({ task, onClose }) {
+@@ -36,7 +37,8 @@ function ScheduleModal({ task, onClose }) {
+   );
+ }
+ 
+-export default function EnglishPage() {
++// Práctica: registro de minutos, tareas y sesiones (lo que ya había en English)
++function PracticeTab() {
+   const { englishSessions, englishTasks, tasks, settings, actions } = useStore();
+   const now = useNow(60000);
+   const goal = Number(settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
+@@ -68,9 +70,7 @@ export default function EnglishPage() {
+   };
+ 
+   return (
+-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
+-      <h1 className="text-xl font-semibold">English</h1>
+-
++    <div className="space-y-4">
+       <div className="grid gap-3 md:grid-cols-2">
+         <Card className="space-y-3">
+           <div className="flex items-center justify-between">
+@@ -161,3 +161,27 @@ export default function EnglishPage() {
+     </div>
+   );
+ }
++
++// Pestañas: Writings (activa por defecto) y Práctica. Hueco listo para Vocabulario, Listening/Speaking…
++const TABS = [{ id: 'writings', label: 'Writings' }, { id: 'practice', label: 'Práctica' }];
++
++export default function EnglishPage() {
++  const { settings, actions } = useStore();
++  const tab = TABS.some((t) => t.id === settings.englishTab) ? settings.englishTab : 'writings';
++  return (
++    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
++      <div className="flex items-center gap-4 flex-wrap">
++        <h1 className="text-2xl font-semibold">English</h1>
++        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5" role="tablist">
++          {TABS.map((t) => (
++            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => actions.setSettings({ englishTab: t.id })}
++              className={`px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === t.id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
++              {t.label}
++            </button>
++          ))}
++        </div>
++      </div>
++      {tab === 'writings' ? <WritingsTab /> : <PracticeTab />}
++    </div>
++  );
++}
+diff --git a/src/pages/ReadingPage.jsx b/src/pages/ReadingPage.jsx
+index 3bf95a3..a554251 100644
+--- a/src/pages/ReadingPage.jsx
++++ b/src/pages/ReadingPage.jsx
+@@ -1,5 +1,5 @@
+ import { useRef, useState } from 'react';
+-import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
++import { BookOpen, Check, Flame, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { localDateStamp } from '../lib/dates.js';
+@@ -206,16 +206,22 @@ export default function ReadingPage() {
+   const now = useNow(3600000);
+   const [tab, setTab] = useState('all'); // filtro de estado: all | reading | want | done
+   const [genreF, setGenreF] = useState('all');
++  const [yearF, setYearF] = useState('all');
+   const sort = BOOK_SORTS.some((o) => o.id === settings.bookSort) ? settings.bookSort : 'recent';
+   const [sheet, setSheet] = useState(null); // { book } | { new: true }
+   const [heroId, setHeroId] = useState(null);
+   const st = readingStats(books, readingLog, now);
+   const reading = books.filter((b) => b.status === 'reading');
+   const hero = reading.find((b) => b.id === heroId) || reading[0];
+-  const library = librarySort(books, { status: tab, genre: genreF, sort });
++  const library = librarySort(books, { status: tab, genre: genreF, sort, year: tab === 'done' ? yearF : 'all' });
+   const usedGenres = allGenres(custom).filter((g) => books.some((b) => bookGenres(b).includes(g)));
+-  const filtered = tab !== 'all' || genreF !== 'all';
+-  const clearFilters = () => { setTab('all'); setGenreF('all'); };
++  const doneYears = Object.keys(st.byYear).sort().reverse();
++  const filtered = tab !== 'all' || genreF !== 'all' || (tab === 'done' && yearF !== 'all');
++  const clearFilters = () => { setTab('all'); setGenreF('all'); setYearF('all'); };
++  const yearNow = String(now.getFullYear());
++  const yearsTip = Object.keys({ ...st.byYear, [yearNow]: 0 }).sort().reverse().map((y) => `${y}: ${st.byYear[y] || 0}`).join(' · ');
++  const nn = (v, one, many) => `${v} ${v === 1 ? one : many}`;
++  const pillCls = 'inline-flex items-center gap-1.5 h-9 rounded-xl border border-line bg-surface px-3 text-sm whitespace-nowrap';
+   const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
+ 
+   return (
+@@ -230,7 +236,18 @@ export default function ReadingPage() {
+           ))}
+         </div>
+         <span className="flex-1" />
+-        <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
++        <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
++          <span className={pillCls} title={`${yearsTip} · Total: ${nn(st.done, 'libro', 'libros')}`}>
++            <span className="text-muted">Leídos {yearNow}</span><span className="font-semibold tabular-nums">{st.doneYear}</span>
++          </span>
++          <span className={pillCls} title="Páginas totales">
++            <span className="font-semibold tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</span><span className="text-muted">{st.pagesRead === 1 ? 'pág' : 'págs'}</span>
++          </span>
++          <span className={`${pillCls} ${st.streak ? 'text-amber-500' : 'text-muted'}`} title={`Racha de lectura: ${nn(st.streak, 'día seguido', 'días seguidos')}`}>
++            <Flame size={15} /><span className="font-semibold tabular-nums">{st.streak}</span>
++          </span>
++          <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
++        </div>
+       </div>
+ 
+       {(tab === 'reading' || tab === 'all') && (hero ? (
+@@ -248,12 +265,6 @@ export default function ReadingPage() {
+         <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
+       ))}
+ 
+-      <div className="grid grid-cols-3 gap-3">
+-        <Card><p className="text-sm text-muted">Leídos {now.getFullYear()}</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.doneYear}</p><p className="text-xs text-muted">libros</p></Card>
+-        <Card><p className="text-sm text-muted">Páginas totales</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</p><p className="text-xs text-muted">páginas</p></Card>
+-        <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
+-      </div>
+-
+       <div className="flex flex-wrap items-center gap-2 pt-1">
+         <h2 className="font-semibold">Biblioteca ({filtered ? `${library.length} / ${books.length}` : library.length} {books.length === 1 ? 'libro' : 'libros'})</h2>
+         <select aria-label="Filtrar por estado" value={tab} onChange={(e) => setTab(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+@@ -269,6 +280,12 @@ export default function ReadingPage() {
+         <select aria-label="Ordenar" value={sort} onChange={(e) => actions.setSettings({ bookSort: e.target.value })} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+           {BOOK_SORTS.map((o) => <option key={o.id} value={o.id}>{o.l}</option>)}
+         </select>
++        {tab === 'done' && doneYears.length > 1 && (
++          <select aria-label="Filtrar por año" value={yearF} onChange={(e) => setYearF(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
++            <option value="all">Todos los años</option>
++            {doneYears.map((y) => <option key={y} value={y}>{y}</option>)}
++          </select>
++        )}
+         {filtered && <button onClick={clearFilters} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"><X size={12} /> Limpiar filtros</button>}
+       </div>
+       {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">{filtered ? 'Ningún libro coincide con los filtros. ' : 'Nada aquí todavía.'}{filtered && <button onClick={clearFilters} className="underline text-red-400">Limpiar filtros</button>}</p> : (
+diff --git a/src/pages/TodayPage.jsx b/src/pages/TodayPage.jsx
+index 290842c..2cc6be6 100644
+--- a/src/pages/TodayPage.jsx
++++ b/src/pages/TodayPage.jsx
+@@ -126,7 +126,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+               const f = it.f;
+               const cat = resolveCat(categories, f.category, f.subcategory);
+               const rec = fixedLog.find((r) => r.fixedId === f.id && r.date === f.occKey);
+-              const markable = f.track && !f.cancelled;
++              const markable = f.track;
+               const dueNow = markable && !rec && new Date(f.end) <= now;
+               const future = startOfDay(anchor) > startOfDay(now);
+               return (
+@@ -134,7 +134,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+                   key={`${f.id}-${f.occKey}`}
+                   className={`flex items-center gap-3 rounded-xl border border-dashed px-3 py-2 ${
+                     cat ? cat.fixed : 'border-line'
+-                  } ${f.cancelled ? 'opacity-55' : ''}`}
++                  }`}
+                   style={{
+                     backgroundImage:
+                       'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.05) 0 6px, transparent 6px 12px)',
+@@ -160,7 +160,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+                       </button>
+                     ) : (
+                       <span
+-                        title={f.cancelled ? 'Cancelado' : 'Informativo: no requiere confirmación'}
++                        title="Informativo: no requiere confirmación"
+                         className="h-2 w-2 rounded-full bg-muted/50"
+                       />
+                     )}
+@@ -171,7 +171,7 @@ export default function TodayPage({ onCloseDay, onOpenUni }) {
+                     </span>
+                     <span
+                       className={`flex-1 min-w-0 truncate text-sm ${
+-                        rec?.status === 'done' || f.cancelled ? 'line-through text-muted' : ''
++                        rec?.status === 'done' ? 'line-through text-muted' : ''
+                       }`}
+                     >
+                       {f.title}
+diff --git a/src/services/storage.js b/src/services/storage.js
+index 7e8811b..5782b66 100644
+--- a/src/services/storage.js
++++ b/src/services/storage.js
+@@ -2,6 +2,7 @@
+ // Si algún día cambias a SQLite/Firebase/etc., solo hay que tocar este archivo.
+ import { localDateStamp } from '../lib/dates.js';
+ import { defaultBalanceAreas } from '../lib/balance.js';
++import { cleanWriting } from '../lib/writings.js';
+ import { defaultCategories, migrateLegacyCategory, sanitizeRefs } from '../lib/categories.js';
+ 
+ const KEY = 'lifeos:v1';
+@@ -37,6 +38,7 @@ export const emptyState = () => ({
+   readingLog: [], // Reading: páginas leídas por día { id, bookId, date 'YYYY-MM-DD', pages }
+   englishSessions: [], // English: { id, date 'YYYY-MM-DD', minutes, kind, note }
+   englishTasks: [], // English: { id, title, done, taskId (tarea del calendario enlazada) | null }
++  writings: [], // English › Writings: { id, title, type, date, status, min, max, grade, prompt, image (dataURL comprimida), text, feedback }
+   books: [], // Lectura: { id, title, author, pages, page, status 'want'|'reading'|'done', rating, addedAt, finishedAt }
+   settings: { theme: 'dark', notifications: false, peek: true },
+   meta: { initialized: true, createdAt: new Date().toISOString() },
+@@ -88,6 +90,7 @@ export function normalize(raw) {
+     readingLog: arr(raw.readingLog).filter((x) => x && x.id && x.bookId && typeof x.date === 'string' && Number.isFinite(Number(x.pages))),
+     englishSessions: arr(raw.englishSessions).filter((x) => x && x.id && typeof x.date === 'string'),
+     englishTasks: arr(raw.englishTasks).filter((x) => x && x.id && typeof x.title === 'string'),
++    writings: arr(raw.writings).filter((x) => x && x.id).map(cleanWriting),
+     books: arr(raw.books)
+       .filter((x) => x && x.id && typeof x.title === 'string')
+       .map(({ genre, ...x }) => ({ ...x, genres: Array.isArray(x.genres) ? x.genres.filter(Boolean) : genre ? [genre] : [] })),
+diff --git a/src/store/StoreProvider.jsx b/src/store/StoreProvider.jsx
+index 46d9268..2816d5c 100644
+--- a/src/store/StoreProvider.jsx
++++ b/src/store/StoreProvider.jsx
+@@ -11,7 +11,7 @@ import { seedData } from '../lib/seed.js';
+ 
+ const Ctx = createContext(null);
+ 
+-const SECTION_LISTS = ['transactions', 'budgetRecurring', 'readingLog', 'englishSessions', 'englishTasks', 'books'];
++const SECTION_LISTS = ['transactions', 'budgetRecurring', 'readingLog', 'englishSessions', 'englishTasks', 'books', 'writings'];
+ 
+ const newTask = (title) => ({
+   id: uid(),
+@@ -669,7 +669,7 @@ export function StoreProvider({ children }) {
+   );
+ 
+   const value = useMemo(
+-    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, readingLog: state.readingLog, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
++    () => ({ state, categories: state.categories, moodLog: state.moodLog, gymRoutines: state.gymRoutines, gymSessions: state.gymSessions, gymActive: state.gymActive, notes: state.notes, transactions: state.transactions, readingLog: state.readingLog, budgetRecurring: state.budgetRecurring, englishSessions: state.englishSessions, englishTasks: state.englishTasks, writings: state.writings, books: state.books, balanceAreas: state.balanceAreas, balanceLog: state.balanceLog, subjects: state.subjects, exams: state.exams, assignments: state.assignments, labs: state.labs, topics: state.topics, habits: state.habits, habitLog: state.habitLog, tasks: state.tasks, log: state.log, fixed: state.fixed, fixedLog: state.fixedLog, settings: state.settings, actions }),
+     [state, actions],
+   );
+   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;

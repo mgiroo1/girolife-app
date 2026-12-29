@@ -141,7 +141,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
         const cat = resolveCat(categories, f.category, f.subcategory);
         const key = `fx-${f.id}-${f.occKey}`;
         const dr = drag && drag.id === key ? drag : null;
-        const canDrag = !!onMoveFixed && !f.cancelled;
+        const canDrag = !!onMoveFixed;
         const sMin = f.startMin;
         const eMin = f.endMin;
         return (
@@ -163,7 +163,7 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
             onKeyDown={(ev) => ev.key === 'Enter' && onFixed?.(f)}
             className={`absolute inset-x-0.5 rounded-md border border-dashed px-1.5 py-0.5 text-left overflow-hidden text-[11px] leading-tight select-none touch-none ${
               canDrag ? 'cursor-grab' : 'cursor-pointer'
-            } ${cat ? cat.fixed : 'border-line'} ${f.cancelled ? 'opacity-45' : ''} ${
+            } ${cat ? cat.fixed : 'border-line'} ${
               dr ? 'z-30 shadow-xl shadow-black/50 !cursor-grabbing ring-2 ring-red-500/70' : 'transition-shadow duration-150 hover:shadow-lg hover:shadow-black/30'
             }`}
             style={{
@@ -174,12 +174,12 @@ function DayColumn({ date, tasks, fixed, events = [], now, onSlot, onTask, onFix
                 'repeating-linear-gradient(135deg, rgb(var(--c-ink) / 0.06) 0 6px, transparent 6px 12px)',
             }}
           >
-            <span className={`font-medium block truncate text-ink/80 ${f.cancelled ? 'line-through' : ''}`}>
+            <span className="font-medium block truncate text-ink/80">
               {blockKind(f) === 'once' ? <Flag size={10} className="inline mr-0.5" /> : <Repeat size={10} className="inline mr-0.5" />}
               {f.title}
             </span>
             <span className="text-muted">
-              {f.cancelled ? 'Cancelado' : dr ? `${minToHHMM(sMin + dr.dMin)}–${minToHHMM(eMin + dr.dMin + dr.dDur)}` : `${minToHHMM(sMin)}–${minToHHMM(eMin)}`}
+              {dr ? `${minToHHMM(sMin + dr.dMin)}–${minToHHMM(eMin + dr.dMin + dr.dDur)}` : `${minToHHMM(sMin)}–${minToHHMM(eMin)}`}
             </span>
             {canDrag && (
               <span

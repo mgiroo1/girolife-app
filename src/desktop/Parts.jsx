@@ -70,7 +70,7 @@ export function AgendaList({ items, now, limit, onTask }) {
   return (
     <ul className="space-y-1">
       {shown.map((it) => {
-        const current = it.startMin <= nowMin && nowMin < it.endMin && !it.cancelled;
+        const current = it.startMin <= nowMin && nowMin < it.endMin;
         return (
           <li
             key={it.key}
@@ -93,7 +93,7 @@ export function AgendaList({ items, now, limit, onTask }) {
             </span>
             <button
               onClick={() => onTask && it.kind === 'task' && onTask(it.id)}
-              className={`flex-1 min-w-0 truncate text-sm text-left ${it.done || it.cancelled ? 'line-through text-muted' : ''}`}
+              className={`flex-1 min-w-0 truncate text-sm text-left ${it.done ? 'line-through text-muted' : ''}`}
             >
               {it.title}
             </button>

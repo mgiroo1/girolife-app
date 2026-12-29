@@ -16,7 +16,6 @@ export function todayItems({ fixed, subjects, exams, labs, tasks, categories }, 
       startMin: f.startMin,
       endMin: f.endMin,
       dot: cat ? cat.dot : 'bg-muted/50',
-      cancelled: !!f.cancelled,
       done: false,
     });
   }

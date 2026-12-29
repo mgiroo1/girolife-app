@@ -5,6 +5,7 @@ import { useNow } from '../hooks/useNow.js';
 import { addDays, fmtDay, localDateStamp, startOfWeek } from '../lib/dates.js';
 import { DEFAULT_ENGLISH_GOAL, ENGLISH_KINDS, englishStreak, englishWeek, kindOf } from '../lib/sections.js';
 import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
+import WritingsTab from '../components/WritingsTab.jsx';
 
 // Pasa una tarea de English al calendario como bloque (categoría Personal · English si existe)
 function ScheduleModal({ task, onClose }) {
@@ -36,7 +37,8 @@ function ScheduleModal({ task, onClose }) {
   );
 }
 
-export default function EnglishPage() {
+// Práctica: registro de minutos, tareas y sesiones (lo que ya había en English)
+function PracticeTab() {
   const { englishSessions, englishTasks, tasks, settings, actions } = useStore();
   const now = useNow(60000);
   const goal = Number(settings.englishGoal) || DEFAULT_ENGLISH_GOAL;
@@ -68,9 +70,7 @@ export default function EnglishPage() {
   };
 
   return (
-    <div className="p-4 md:p-6 max-w-3xl xl:max-w-5xl mx-auto space-y-4">
-      <h1 className="text-xl font-semibold">English</h1>
-
+    <div className="space-y-4">
       <div className="grid gap-3 md:grid-cols-2">
         <Card className="space-y-3">
           <div className="flex items-center justify-between">
@@ -158,6 +158,30 @@ export default function EnglishPage() {
         </Card>
       </div>
       {sched && <ScheduleModal task={sched} onClose={() => setSched(null)} />}
+    </div>
+  );
+}
+
+// Pestañas: Writings (activa por defecto) y Práctica. Hueco listo para Vocabulario, Listening/Speaking…
+const TABS = [{ id: 'writings', label: 'Writings' }, { id: 'practice', label: 'Práctica' }];
+
+export default function EnglishPage() {
+  const { settings, actions } = useStore();
+  const tab = TABS.some((t) => t.id === settings.englishTab) ? settings.englishTab : 'writings';
+  return (
+    <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+      <div className="flex items-center gap-4 flex-wrap">
+        <h1 className="text-2xl font-semibold">English</h1>
+        <div className="inline-flex rounded-xl border border-line bg-surface p-0.5" role="tablist">
+          {TABS.map((t) => (
+            <button key={t.id} role="tab" aria-selected={tab === t.id} onClick={() => actions.setSettings({ englishTab: t.id })}
+              className={`px-3 py-1 text-sm rounded-[10px] border transition-all duration-200 ${tab === t.id ? 'bg-red-600/20 text-red-500 border-red-500/40' : 'text-muted border-transparent hover:text-ink'}`}>
+              {t.label}
+            </button>
+          ))}
+        </div>
+      </div>
+      {tab === 'writings' ? <WritingsTab /> : <PracticeTab />}
     </div>
   );
 }

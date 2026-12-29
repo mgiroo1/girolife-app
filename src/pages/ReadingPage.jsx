@@ -1,5 +1,5 @@
 import { useRef, useState } from 'react';
-import { BookOpen, Check, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
+import { BookOpen, Check, Flame, Library, Plus, Star, Target, Timer, Trash2, Upload, X } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { localDateStamp } from '../lib/dates.js';
@@ -206,16 +206,22 @@ export default function ReadingPage() {
   const now = useNow(3600000);
   const [tab, setTab] = useState('all'); // filtro de estado: all | reading | want | done
   const [genreF, setGenreF] = useState('all');
+  const [yearF, setYearF] = useState('all');
   const sort = BOOK_SORTS.some((o) => o.id === settings.bookSort) ? settings.bookSort : 'recent';
   const [sheet, setSheet] = useState(null); // { book } | { new: true }
   const [heroId, setHeroId] = useState(null);
   const st = readingStats(books, readingLog, now);
   const reading = books.filter((b) => b.status === 'reading');
   const hero = reading.find((b) => b.id === heroId) || reading[0];
-  const library = librarySort(books, { status: tab, genre: genreF, sort });
+  const library = librarySort(books, { status: tab, genre: genreF, sort, year: tab === 'done' ? yearF : 'all' });
   const usedGenres = allGenres(custom).filter((g) => books.some((b) => bookGenres(b).includes(g)));
-  const filtered = tab !== 'all' || genreF !== 'all';
-  const clearFilters = () => { setTab('all'); setGenreF('all'); };
+  const doneYears = Object.keys(st.byYear).sort().reverse();
+  const filtered = tab !== 'all' || genreF !== 'all' || (tab === 'done' && yearF !== 'all');
+  const clearFilters = () => { setTab('all'); setGenreF('all'); setYearF('all'); };
+  const yearNow = String(now.getFullYear());
+  const yearsTip = Object.keys({ ...st.byYear, [yearNow]: 0 }).sort().reverse().map((y) => `${y}: ${st.byYear[y] || 0}`).join(' · ');
+  const nn = (v, one, many) => `${v} ${v === 1 ? one : many}`;
+  const pillCls = 'inline-flex items-center gap-1.5 h-9 rounded-xl border border-line bg-surface px-3 text-sm whitespace-nowrap';
   const T = [{ id: 'reading', l: 'Leyendo', I: BookOpen }, { id: 'want', l: 'Pendientes', I: Library }, { id: 'done', l: 'Leídos', I: Check }];
 
   return (
@@ -230,7 +236,18 @@ export default function ReadingPage() {
           ))}
         </div>
         <span className="flex-1" />
-        <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 py-2 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
+        <div className="flex flex-wrap items-center justify-end gap-2 whitespace-nowrap">
+          <span className={pillCls} title={`${yearsTip} · Total: ${nn(st.done, 'libro', 'libros')}`}>
+            <span className="text-muted">Leídos {yearNow}</span><span className="font-semibold tabular-nums">{st.doneYear}</span>
+          </span>
+          <span className={pillCls} title="Páginas totales">
+            <span className="font-semibold tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</span><span className="text-muted">{st.pagesRead === 1 ? 'pág' : 'págs'}</span>
+          </span>
+          <span className={`${pillCls} ${st.streak ? 'text-amber-500' : 'text-muted'}`} title={`Racha de lectura: ${nn(st.streak, 'día seguido', 'días seguidos')}`}>
+            <Flame size={15} /><span className="font-semibold tabular-nums">{st.streak}</span>
+          </span>
+          <button onClick={() => setSheet({ new: true })} className="inline-flex items-center gap-1.5 h-9 rounded-xl bg-red-600 hover:bg-red-500 text-white px-3.5 text-sm font-medium shadow-lg shadow-red-600/25"><Plus size={15} /> Añadir libro</button>
+        </div>
       </div>
 
       {(tab === 'reading' || tab === 'all') && (hero ? (
@@ -248,12 +265,6 @@ export default function ReadingPage() {
         <Card className="text-center py-8"><p className="text-muted text-sm">Ningún libro en curso. Empieza uno desde Pendientes o añade uno nuevo.</p></Card>
       ))}
 
-      <div className="grid grid-cols-3 gap-3">
-        <Card><p className="text-sm text-muted">Leídos {now.getFullYear()}</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.doneYear}</p><p className="text-xs text-muted">libros</p></Card>
-        <Card><p className="text-sm text-muted">Páginas totales</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.pagesRead.toLocaleString('es-ES')}</p><p className="text-xs text-muted">páginas</p></Card>
-        <Card><p className="text-sm text-muted">Racha lectura</p><p className="text-3xl font-semibold mt-1 tabular-nums">{st.streak} {st.streak === 1 ? 'día' : 'días'}</p><p className="text-xs text-muted">seguidos</p></Card>
-      </div>
-
       <div className="flex flex-wrap items-center gap-2 pt-1">
         <h2 className="font-semibold">Biblioteca ({filtered ? `${library.length} / ${books.length}` : library.length} {books.length === 1 ? 'libro' : 'libros'})</h2>
         <select aria-label="Filtrar por estado" value={tab} onChange={(e) => setTab(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
@@ -269,6 +280,12 @@ export default function ReadingPage() {
         <select aria-label="Ordenar" value={sort} onChange={(e) => actions.setSettings({ bookSort: e.target.value })} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
           {BOOK_SORTS.map((o) => <option key={o.id} value={o.id}>{o.l}</option>)}
         </select>
+        {tab === 'done' && doneYears.length > 1 && (
+          <select aria-label="Filtrar por año" value={yearF} onChange={(e) => setYearF(e.target.value)} className="rounded-lg bg-raised border border-line px-2 py-1 text-xs">
+            <option value="all">Todos los años</option>
+            {doneYears.map((y) => <option key={y} value={y}>{y}</option>)}
+          </select>
+        )}
         {filtered && <button onClick={clearFilters} className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink"><X size={12} /> Limpiar filtros</button>}
       </div>
       {library.length === 0 ? <p className="text-sm text-muted py-6 text-center">{filtered ? 'Ningún libro coincide con los filtros. ' : 'Nada aquí todavía.'}{filtered && <button onClick={clearFilters} className="underline text-red-400">Limpiar filtros</button>}</p> : (
