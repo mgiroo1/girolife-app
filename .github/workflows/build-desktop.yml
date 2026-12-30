@@ -55,14 +55,25 @@ jobs:
         working-directory: desktop
         run: npm install
 
+      - name: Apagar Defender en el runner (evita EBUSY al copiar icon.png)
+        shell: pwsh
+        run: |
+          try {
+            Set-MpPreference -DisableRealtimeMonitoring $true -ErrorAction Stop
+            Add-MpPreference -ExclusionPath "$env:GITHUB_WORKSPACE" -ErrorAction Stop
+            Write-Host "Defender: protección en tiempo real desactivada para este build"
+          } catch {
+            Write-Host "::warning::No se pudo desactivar Defender: $_"
+          }
+
       - name: Crear el instalador
         working-directory: desktop
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
-          # Hasta 3 intentos: en Windows a veces falla con EBUSY (archivo bloqueado un instante por el antivirus)
+          # Hasta 5 intentos: en Windows a veces falla con EBUSY (archivo bloqueado un instante por el antivirus)
           ok=0
-          for i in 1 2 3; do
+          for i in 1 2 3 4 5; do
             if [ "${{ steps.v.outputs.beta }}" = "true" ]; then
               GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
             else
@@ -71,7 +82,7 @@ jobs:
             [ "$ok" = "1" ] && break
             echo "::warning::Intento $i fallido, reintentando…"
             rm -rf release release-beta
-            sleep 10
+            sleep 15
           done
           [ "$ok" = "1" ]
 
