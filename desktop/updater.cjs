@@ -63,6 +63,18 @@ function setupUpdater({ beta, getMain, beforeInstall }) {
   autoUpdater.allowPrerelease = beta;
   autoUpdater.allowDowngrade = false; // …por eso se desactiva DESPUÉS
 
+  // electron-updater lee «app-update.yml» (lo genera electron-builder SOLO si hay `publish` en la config) para saber, entre otras
+  // cosas, el nombre de su carpeta de caché al descargar. Aquí no lo generamos (publicamos con publish-release.cjs), así que se
+  // le da esa configuración en memoria: sin esto, «Actualizar» fallaba con ENOENT …\resources\app-update.yml.
+  autoUpdater.configOnDisk = {
+    value: Promise.resolve({
+      provider: 'generic',
+      url: `https://github.com/${GH.owner}/${GH.repo}/releases/latest/download`,
+      channel,
+      updaterCacheDirName: beta ? 'girolife-pc-beta-updater' : 'girolife-pc-updater',
+    }),
+  };
+
   const baseName = (info) => {
     const f = (info && info.files && info.files[0] && info.files[0].url) || (info && info.path) || '';
     return path.basename(decodeURIComponent(String(f)));
