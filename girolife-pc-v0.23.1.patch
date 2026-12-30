@@ -1,0 +1,161 @@
+diff --git a/.github/workflows/build-desktop.yml b/.github/workflows/build-desktop.yml
+index 635ddbb..420c1be 100644
+--- a/.github/workflows/build-desktop.yml
++++ b/.github/workflows/build-desktop.yml
+@@ -1,8 +1,8 @@
+ name: Build PC (Windows)
+ 
+ # Rama main → GiroLife (estable). Rama beta → GiroLife Beta (programa aparte, datos aparte).
+-# Cada push compila el programa de PC y lo PUBLICA en GitHub Releases con electron-builder (--publish always),
+-# que sube el instalador y el manifiesto de actualización para el actualizador de la app:
++# Cada push compila el programa de PC y lo PUBLICA en GitHub Releases (desktop/publish-release.cjs con `gh`),
++# subiendo el instalador y el manifiesto de actualización que lee el actualizador de la app:
+ #   main → versión  MAJOR.MINOR.<nº de ejecución>          · release normal  · tag vX.Y.Z      · latest.yml
+ #   beta → versión  MAJOR.MINOR.0-beta.<nº de ejecución>   · pre-release     · tag vX.Y.0-beta.N · beta.yml
+ # MAJOR.MINOR se lee de desktop/package.json (súbelo ahí al sacar una versión nueva). La versión exacta se fija
+@@ -55,19 +55,18 @@ jobs:
+         working-directory: desktop
+         run: npm install
+ 
+-      - name: Crear el instalador y publicarlo
++      - name: Crear el instalador
+         working-directory: desktop
+         env:
+-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+           CSC_IDENTITY_AUTO_DISCOVERY: "false"
+         run: |
+           # Hasta 3 intentos: en Windows a veces falla con EBUSY (archivo bloqueado un instante por el antivirus)
+           ok=0
+           for i in 1 2 3; do
+             if [ "${{ steps.v.outputs.beta }}" = "true" ]; then
+-              GIRO_PUBLISH=1 GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
++              GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
+             else
+-              npx electron-builder --win --publish always -c.extraMetadata.version="${{ steps.v.outputs.version }}" && ok=1
++              npx electron-builder --win --publish never -c.extraMetadata.version="${{ steps.v.outputs.version }}" && ok=1
+             fi
+             [ "$ok" = "1" ] && break
+             echo "::warning::Intento $i fallido, reintentando…"
+@@ -75,3 +74,11 @@ jobs:
+             sleep 10
+           done
+           [ "$ok" = "1" ]
++
++      - name: Publicar en GitHub Releases
++        working-directory: desktop
++        env:
++          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
++        run: |
++          if [ "${{ steps.v.outputs.beta }}" = "true" ]; then DIR=release-beta; else DIR=release; fi
++          node publish-release.cjs "$DIR" "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.beta }}"
+diff --git a/desktop/build-beta.cjs b/desktop/build-beta.cjs
+index 692c994..88fd33a 100644
+--- a/desktop/build-beta.cjs
++++ b/desktop/build-beta.cjs
+@@ -15,13 +15,11 @@ const config = {
+     artifactName: 'GiroLife-Beta-Setup-${version}.exe',
+     shortcutName: 'GiroLife Beta',
+   },
+-  // Publica en GitHub Releases como pre-release con canal «beta» (genera beta.yml, no latest.yml)
+-  publish: [{ provider: 'github', owner: pkg.build.publish[0].owner, repo: pkg.build.publish[0].repo, channel: 'beta', releaseType: 'prerelease' }],
+   extraMetadata: { name: 'girolife-pc-beta', productName: 'GiroLife Beta', version, beta: true },
+ };
+ 
+-// GIRO_PUBLISH=1 (lo pone el workflow, con GH_TOKEN) sube el instalador y beta.yml a GitHub
+-build({ targets: Platform.WINDOWS.createTarget(), config, publish: process.env.GIRO_PUBLISH === '1' ? 'always' : 'never' })
++// La publicación en GitHub Releases la hace publish-release.cjs (el workflow), no electron-builder.
++build({ targets: Platform.WINDOWS.createTarget(), config, publish: 'never' })
+   .then((files) => console.log('Instalador beta:', files.join(', ')))
+   .catch((e) => {
+     console.error(e);
+diff --git a/desktop/package.json b/desktop/package.json
+index eb4a6c5..1cd5ace 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.23.0",
++  "version": "0.23.1",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+@@ -55,15 +55,6 @@
+       "perMachine": false,
+       "artifactName": "GiroLife-Setup-${version}.exe",
+       "shortcutName": "GiroLife"
+-    },
+-    "publish": [
+-      {
+-        "provider": "github",
+-        "owner": "mgiroo1",
+-        "repo": "girolife-app",
+-        "channel": "latest",
+-        "releaseType": "release"
+-      }
+-    ]
++    }
+   }
+ }
+diff --git a/desktop/publish-release.cjs b/desktop/publish-release.cjs
+new file mode 100644
+index 0000000..45fe2db
+--- /dev/null
++++ b/desktop/publish-release.cjs
+@@ -0,0 +1,55 @@
++// Publica el instalador de PC en GitHub Releases SIN pasar por la validación de «publish» de electron-builder.
++// Genera el manifiesto que lee el actualizador (latest.yml en estable, beta.yml en beta) y crea el release con `gh`.
++// Uso (desde desktop/):  node publish-release.cjs <carpeta-de-salida> <versión> <beta:true|false>
++// Requiere GH_TOKEN (en Actions: secrets.GITHUB_TOKEN). Con DRY_RUN=1 solo escribe el .yml y muestra el comando.
++const fs = require('fs');
++const path = require('path');
++const crypto = require('crypto');
++const { spawnSync } = require('child_process');
++
++const [dir, version, betaArg] = process.argv.slice(2);
++if (!dir || !version) {
++  console.error('Uso: node publish-release.cjs <carpeta> <versión> <true|false>');
++  process.exit(2);
++}
++const beta = betaArg === 'true';
++const prefix = beta ? 'GiroLife-Beta-Setup-' : 'GiroLife-Setup-';
++const installer = `${prefix}${version}.exe`;
++const exe = path.join(dir, installer);
++if (!fs.existsSync(exe)) {
++  console.error(`No existe el instalador esperado: ${exe}\nContenido de ${dir}: ${fs.readdirSync(dir).join(', ')}`);
++  process.exit(1);
++}
++
++const buf = fs.readFileSync(exe);
++const sha512 = crypto.createHash('sha512').update(buf).digest('base64');
++const ymlName = beta ? 'beta.yml' : 'latest.yml';
++const yml =
++  `version: ${version}\n` +
++  `files:\n  - url: ${installer}\n    sha512: ${sha512}\n    size: ${buf.length}\n` +
++  `path: ${installer}\nsha512: ${sha512}\nreleaseDate: '${new Date().toISOString()}'\n`;
++const ymlPath = path.join(dir, ymlName);
++fs.writeFileSync(ymlPath, yml);
++console.log(`Escrito ${ymlPath}\n${yml}`);
++
++const tag = `v${version}`;
++const files = [exe, ymlPath];
++const bm = `${exe}.blockmap`; // (si existe; el actualizador cae a descarga completa si falta)
++if (fs.existsSync(bm)) files.push(bm);
++
++const title = `${beta ? 'GiroLife Beta' : 'GiroLife'} ${version}`;
++const notes = beta ? 'Versión BETA del programa de PC (pruebas).' : 'Programa de PC GiroLife.';
++const create = ['release', 'create', tag, ...files, '--title', title, '--notes', notes, beta ? '--prerelease' : '--latest'];
++if (process.env.GITHUB_SHA) create.push('--target', process.env.GITHUB_SHA);
++
++if (process.env.DRY_RUN === '1') {
++  console.log('DRY_RUN: gh', create.join(' '));
++  process.exit(0);
++}
++let r = spawnSync('gh', create, { stdio: 'inherit', shell: false });
++if (r.status !== 0) {
++  // ¿ya existía (reintento)? subimos/reemplazamos los archivos
++  console.log('create falló; intento subir a un release existente…');
++  r = spawnSync('gh', ['release', 'upload', tag, ...files, '--clobber'], { stdio: 'inherit' });
++}
++process.exit(r.status === 0 ? 0 : 1);

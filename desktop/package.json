@@ -1,7 +1,7 @@
 {
   "name": "girolife-pc",
   "productName": "GiroLife",
-  "version": "0.23.0",
+  "version": "0.23.1",
   "description": "GiroLife para Windows",
   "author": "mgiroo1",
   "main": "main.cjs",
@@ -55,15 +55,6 @@
       "perMachine": false,
       "artifactName": "GiroLife-Setup-${version}.exe",
       "shortcutName": "GiroLife"
-    },
-    "publish": [
-      {
-        "provider": "github",
-        "owner": "mgiroo1",
-        "repo": "girolife-app",
-        "channel": "latest",
-        "releaseType": "release"
-      }
-    ]
+    }
   }
 }

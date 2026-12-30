@@ -1,8 +1,8 @@
 name: Build PC (Windows)
 
 # Rama main → GiroLife (estable). Rama beta → GiroLife Beta (programa aparte, datos aparte).
-# Cada push compila el programa de PC y lo PUBLICA en GitHub Releases con electron-builder (--publish always),
-# que sube el instalador y el manifiesto de actualización para el actualizador de la app:
+# Cada push compila el programa de PC y lo PUBLICA en GitHub Releases (desktop/publish-release.cjs con `gh`),
+# subiendo el instalador y el manifiesto de actualización que lee el actualizador de la app:
 #   main → versión  MAJOR.MINOR.<nº de ejecución>          · release normal  · tag vX.Y.Z      · latest.yml
 #   beta → versión  MAJOR.MINOR.0-beta.<nº de ejecución>   · pre-release     · tag vX.Y.0-beta.N · beta.yml
 # MAJOR.MINOR se lee de desktop/package.json (súbelo ahí al sacar una versión nueva). La versión exacta se fija
@@ -55,19 +55,18 @@ jobs:
         working-directory: desktop
         run: npm install
 
-      - name: Crear el instalador y publicarlo
+      - name: Crear el instalador
         working-directory: desktop
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           CSC_IDENTITY_AUTO_DISCOVERY: "false"
         run: |
           # Hasta 3 intentos: en Windows a veces falla con EBUSY (archivo bloqueado un instante por el antivirus)
           ok=0
           for i in 1 2 3; do
             if [ "${{ steps.v.outputs.beta }}" = "true" ]; then
-              GIRO_PUBLISH=1 GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
+              GIRO_BETA_VERSION="${{ steps.v.outputs.version }}" node build-beta.cjs && ok=1
             else
-              npx electron-builder --win --publish always -c.extraMetadata.version="${{ steps.v.outputs.version }}" && ok=1
+              npx electron-builder --win --publish never -c.extraMetadata.version="${{ steps.v.outputs.version }}" && ok=1
             fi
             [ "$ok" = "1" ] && break
             echo "::warning::Intento $i fallido, reintentando…"
@@ -75,3 +74,11 @@ jobs:
             sleep 10
           done
           [ "$ok" = "1" ]
+
+      - name: Publicar en GitHub Releases
+        working-directory: desktop
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          if [ "${{ steps.v.outputs.beta }}" = "true" ]; then DIR=release-beta; else DIR=release; fi
+          node publish-release.cjs "$DIR" "${{ steps.v.outputs.version }}" "${{ steps.v.outputs.beta }}"
