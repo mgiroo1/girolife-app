@@ -1,7 +1,7 @@
 {
   "name": "girolife-pc",
   "productName": "GiroLife",
-  "version": "0.25.0",
+  "version": "0.25.1",
   "description": "GiroLife para Windows",
   "author": "mgiroo1",
   "main": "main.cjs",
@@ -26,16 +26,13 @@
       "main.cjs",
       "preload.cjs",
       "updater.cjs",
+      "icon.png",
       "package.json"
     ],
     "extraResources": [
       {
         "from": "../dist-desktop",
         "to": "web"
-      },
-      {
-        "from": "../build/icon.png",
-        "to": "icon.png"
       }
     ],
     "win": {
@@ -47,7 +44,7 @@
           ]
         }
       ],
-      "icon": "../build/icon.png",
+      "icon": "icon.png",
       "verifyUpdateCodeSignature": false
     },
     "nsis": {

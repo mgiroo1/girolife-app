@@ -15,7 +15,11 @@ if (BETA) {
 }
 
 const WEB = app.isPackaged ? path.join(process.resourcesPath, 'web') : path.join(__dirname, '..', 'dist-desktop');
-const ICON = app.isPackaged ? path.join(process.resourcesPath, 'icon.png') : path.join(__dirname, '..', 'build', 'icon.png');
+// El icono va dentro del paquete (desktop/icon.png, copia de build/icon.png): así no hay que copiarlo aparte al compilar.
+const ICON_PATH = path.join(__dirname, 'icon.png');
+// Se lee como buffer (fs entiende el paquete asar); si fallara, la app arranca igual con el icono por defecto.
+let ICON;
+try { ICON = nativeImage.createFromBuffer(fs.readFileSync(ICON_PATH)); if (ICON.isEmpty()) ICON = undefined; } catch { ICON = undefined; }
 const PAGE = path.join(WEB, 'desktop.html');
 
 // Tamaños de cada widget: plegado (pequeño) y desplegado (mini ventana con la sección completa)
@@ -293,8 +297,8 @@ function setAutostart(on) {
 // ---------- Bandeja ----------
 function buildTray() {
   if (!tray) {
-    const img = nativeImage.createFromPath(ICON).resize({ width: 16, height: 16 });
-    tray = new Tray(img);
+    if (!ICON) return;
+    tray = new Tray(ICON.resize({ width: 16, height: 16 }));
     tray.setToolTip(APP_NAME);
     tray.on('click', () => openMain());
   }
