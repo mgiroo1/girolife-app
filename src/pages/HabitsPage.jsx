@@ -1,11 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { addDays, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
+import { addDays, fmtLongDay, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
 import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
 import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
 import ReorderList from '../components/ReorderList.jsx';
+import DayNav from '../components/DayNav.jsx';
 import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
 
 // Todos los hábitos son verdes (sin opción de color)
@@ -180,9 +181,17 @@ function MiniCal({ habits, habitId, onPick, now }) {
 }
 
 // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
-export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true }) {
+// `marker` (opcional, fecha): día seleccionado, se marca con un cometa y el gráfico (con nav) salta a su mes.
+// `onPickDay(fecha)` (opcional): al pulsar un día del gráfico se selecciona ese día.
+export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true, marker = null, onPickDay = null }) {
   const [sel, setSel] = useState(null);
-  const [off, setOff] = useState(0); // desplazamiento de mes propio del gráfico (solo con nav)
+  const monthsTo = (d) => (d.getFullYear() - monthProp.getFullYear()) * 12 + d.getMonth() - monthProp.getMonth();
+  const [off, setOff] = useState(() => (nav && marker ? monthsTo(marker) : 0)); // desplazamiento de mes propio del gráfico (solo con nav)
+  const markerKey = marker ? localDateStamp(marker) : '';
+  useEffect(() => {
+    if (nav && marker) { setOff(monthsTo(marker)); setSel(null); }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [markerKey]);
   const month = nav ? new Date(monthProp.getFullYear(), monthProp.getMonth() + off, 1) : monthProp;
   const y = month.getFullYear();
   const m = month.getMonth();
@@ -212,6 +221,7 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
   const px = (i) => L + cw * i + cw / 2;
   const py = (v) => T + (H - T - B) * (1 - v / max);
   const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
+  const mi = marker && marker.getFullYear() === y && marker.getMonth() === m ? marker.getDate() - 1 : null; // índice del día marcado en este mes
 
   const line = pts.length ? `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L')}` : '';
   const Wrap = bare ? 'div' : Card;
@@ -267,13 +277,22 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
             <circle key={`p${i}`} r="2.6" fill="rgb(239 68 68)" style={{ cx: px(i), cy: py(c), transition: 'cx .45s, cy .45s cubic-bezier(.2,.8,.2,1)' }} />
           ),
         )}
+        {mi !== null && (
+          <g style={{ transform: `translate(${px(mi)}px, ${py(counts[mi])}px)`, transition: 'transform .5s cubic-bezier(.2,.8,.2,1)' }} aria-label="Día seleccionado">
+            <circle r="9" fill="#fbbf24" fillOpacity="0.18">
+              <animate attributeName="r" values="7;11;7" dur="2.4s" repeatCount="indefinite" />
+              <animate attributeName="fill-opacity" values="0.28;0.06;0.28" dur="2.4s" repeatCount="indefinite" />
+            </circle>
+            <circle r="4.2" fill="#fde68a" stroke="#f59e0b" strokeWidth="1.4" />
+          </g>
+        )}
         {Array.from({ length: dim }, (_, i) => i + 1)
           .filter((d) => d === 1 || d === dim || (d % 5 === 0 && dim - d >= 3)) // sin solapar el último día (30/31)
           .map((d) => (
             <text key={d} x={px(d - 1)} y={H - 6} textAnchor="middle" fontSize="9" fill="currentColor">{d}</text>
           ))}
         {Array.from({ length: dim }, (_, i) => (
-          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => setSel(sel === i ? null : i)} />
+          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => (onPickDay && new Date(y, m, i + 1) <= today ? onPickDay(new Date(y, m, i + 1)) : setSel(sel === i ? null : i))} />
         ))}
       </svg>
       {hint && (
@@ -356,10 +375,14 @@ export default function HabitsPage() {
   const [openId, setOpenId] = useState(null); // hábito abierto en su propia vista
   const [showOthers, setShowOthers] = useState(false);
   const today = startOfDay(now);
-  const todayKey = localDateStamp(today);
+  const realToday = localDateStamp(today);
+  const [selKey, setSelKey] = useState(null); // día que se está viendo/marcando (null = hoy)
+  const todayKey = selKey && selKey < realToday ? selKey : realToday; // «día activo»
+  const isToday = todayKey === realToday;
+  const day = new Date(`${todayKey}T00:00:00`);
 
-  // Hoy: los que tocan + los ya marcados aunque no tocaran; el resto, en «Otros hábitos»
-  const todayList = useMemo(() => habits.filter((h) => isDue(h, today) || isDone(habitLog, h.id, todayKey)), [habits, habitLog, todayKey]);
+  // Día activo: los que tocan + los ya marcados aunque no tocaran; el resto, en «Otros hábitos»
+  const todayList = useMemo(() => habits.filter((h) => isDue(h, day) || isDone(habitLog, h.id, todayKey)), [habits, habitLog, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
   const others = useMemo(() => habits.filter((h) => !todayList.includes(h)), [habits, todayList]);
 
   // 3 hábitos de los mini calendarios (predeterminados guardados en ajustes)
@@ -406,8 +429,11 @@ export default function HabitsPage() {
 
   return (
     <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
-      <div className="flex items-center justify-between">
-        <h1 className="text-xl font-semibold">Hábitos</h1>
+      <div className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="space-y-1.5">
+          <h1 className="text-xl font-semibold">Hábitos</h1>
+          <DayNav day={day} today={today} onChange={(d) => setSelKey(localDateStamp(d))} />
+        </div>
         <div className="flex items-center gap-2">
           {habits.length > 1 && (
             <button
@@ -453,8 +479,8 @@ export default function HabitsPage() {
         <>
           <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(340px,1fr)_minmax(0,1.5fr)] xl:gap-4 xl:items-start">
             <Card>
-              <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
-              {todayList.length ? <ul className="space-y-1">{todayList.map((h) => row(h))}</ul> : <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>}
+              <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">{isToday ? 'Hoy' : fmtLongDay(day)}</h2>
+              {todayList.length ? <ul className="space-y-1">{todayList.map((h) => row(h))}</ul> : <p className="text-sm text-muted">{isToday ? 'Hoy no toca ningún hábito.' : 'Ese día no tocaba ningún hábito.'}</p>}
               {others.length > 0 && (
                 <div className="mt-2 border-t border-line pt-2">
                   <button
@@ -462,13 +488,13 @@ export default function HabitsPage() {
                     className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink transition-colors"
                   >
                     <ChevronRight size={13} className={`transition-transform duration-200 ${showOthers ? 'rotate-90' : ''}`} />
-                    Marcar otro hábito (no previsto hoy)
+                    Marcar otro hábito (no previsto {isToday ? 'hoy' : 'ese día'})
                   </button>
                   {showOthers && <ul className="mt-1 space-y-1 fade-up">{others.map((h) => row(h, true))}</ul>}
                 </div>
               )}
             </Card>
-            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} nav />
+            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} nav marker={day} onPickDay={(d) => setSelKey(localDateStamp(d))} />
           </div>
 
           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">

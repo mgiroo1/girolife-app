@@ -1,0 +1,306 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 5df342a..05a272f 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.24.0",
++  "version": "0.25.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/DayNav.jsx b/src/components/DayNav.jsx
+new file mode 100644
+index 0000000..72e2aaf
+--- /dev/null
++++ b/src/components/DayNav.jsx
+@@ -0,0 +1,48 @@
++import { useRef } from 'react';
++import { CalendarDays, ChevronLeft, ChevronRight } from 'lucide-react';
++import { addDays, fmtLongDay, localDateStamp, startOfDay } from '../lib/dates.js';
++
++// Selector de día:  [‹]  Miércoles, 30 de diciembre  [›]  [Hoy]
++// `day` y `today` son fechas; `onChange(fecha)` recibe siempre el inicio de un día (nunca posterior a hoy).
++export default function DayNav({ day, today, onChange, className = '' }) {
++  const ref = useRef(null);
++  const key = localDateStamp(day);
++  const todayKey = localDateStamp(today);
++  const isToday = key === todayKey;
++  const go = (d) => onChange(localDateStamp(d) >= todayKey ? startOfDay(today) : startOfDay(d));
++  const btn = 'p-1.5 rounded-lg border border-line bg-raised text-muted hover:text-ink transition-colors';
++  return (
++    <div className={`inline-flex items-center gap-1.5 ${className}`}>
++      <button type="button" onClick={() => go(addDays(day, -1))} aria-label="Día anterior" className={btn}>
++        <ChevronLeft size={16} />
++      </button>
++      <button
++        type="button"
++        onClick={() => (ref.current?.showPicker ? ref.current.showPicker() : ref.current?.focus())}
++        aria-label="Elegir día"
++        title="Elegir otro día"
++        className="relative inline-flex items-center gap-1.5 rounded-lg px-2 py-1 text-sm font-medium text-red-500 hover:bg-raised transition-colors min-w-[11rem] justify-center"
++      >
++        <CalendarDays size={14} className="opacity-70" /> {fmtLongDay(day)}
++        <input
++          ref={ref}
++          type="date"
++          value={key}
++          max={todayKey}
++          tabIndex={-1}
++          aria-hidden="true"
++          onChange={(e) => e.target.value && go(new Date(`${e.target.value}T00:00:00`))}
++          className="absolute inset-0 opacity-0 pointer-events-none"
++        />
++      </button>
++      <button type="button" onClick={() => go(addDays(day, 1))} disabled={isToday} aria-label="Día siguiente" className={`${btn} disabled:opacity-30`}>
++        <ChevronRight size={16} />
++      </button>
++      {!isToday && (
++        <button type="button" onClick={() => go(today)} className="text-xs rounded-lg border border-line px-2.5 py-1.5 text-muted hover:text-ink transition-colors">
++          Hoy
++        </button>
++      )}
++    </div>
++  );
++}
+diff --git a/src/desktop/CierrePage.jsx b/src/desktop/CierrePage.jsx
+index 74d6ebc..9012b90 100644
+--- a/src/desktop/CierrePage.jsx
++++ b/src/desktop/CierrePage.jsx
+@@ -1,11 +1,12 @@
+ import { useState } from 'react';
+-import { Check, History, Moon, Repeat } from 'lucide-react';
++import { Check, Moon, Repeat } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { addDays, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
++import { isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { isDone, isDue } from '../lib/habits.js';
+ import { tasksOnDay } from '../lib/selectors.js';
+ import DayCloseModal from '../components/DayCloseModal.jsx';
++import DayNav from '../components/DayNav.jsx';
+ import MoodCard from '../components/MoodCard.jsx';
+ import { Card } from '../components/ui.jsx';
+ 
+@@ -14,48 +15,39 @@ export default function CierrePage() {
+   const { tasks, habits, habitLog, moodLog } = useStore();
+   const now = useNow(60000);
+   const [open, setOpen] = useState(false);
+-  const [initialDay, setInitialDay] = useState(null); // 'YYYY-MM-DD' para abrir el cierre de otro día
+-  const day = startOfDay(now);
+-  const stamp = localDateStamp(now);
++  const [selKey, setSelKey] = useState(null); // día que se está viendo (null = hoy)
++  const today = startOfDay(now);
++  const todayKey = localDateStamp(today);
++  const stamp = selKey && selKey < todayKey ? selKey : todayKey;
++  const isToday = stamp === todayKey;
++  const day = new Date(`${stamp}T00:00:00`);
+ 
+-  const doneToday = tasks.filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now)).length;
++  const doneToday = tasks.filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), day)).length;
+   const planned = tasksOnDay(tasks, day);
+   const pending = planned.filter((t) => t.status !== 'done').length;
+-  const due = habits.filter((h) => isDue(h, now));
++  const due = habits.filter((h) => isDue(h, day));
+   const habitsDone = due.filter((h) => isDone(habitLog, h.id, stamp)).length;
+   const review = moodLog.find((r) => r.date === stamp);
+-  const yStamp = localDateStamp(addDays(day, -1));
+-  const yReview = moodLog.find((r) => r.date === yStamp);
+-  const openDay = (d) => { setInitialDay(d); setOpen(true); };
+ 
+   const stats = [
+-    { l: 'Tareas hechas hoy', v: doneToday, I: Check },
+-    { l: 'Pendientes de hoy', v: pending, I: Moon },
++    { l: isToday ? 'Tareas hechas hoy' : 'Tareas hechas ese día', v: doneToday, I: Check },
++    { l: isToday ? 'Pendientes de hoy' : 'Pendientes de ese día', v: pending, I: Moon },
+     { l: 'Hábitos cumplidos', v: `${habitsDone}/${due.length}`, I: Repeat },
+   ];
+ 
+   return (
+     <div className="p-4 md:p-6 max-w-5xl mx-auto space-y-4">
+       <div className="flex items-end justify-between gap-3">
+-        <div>
++        <div className="space-y-1.5">
+           <h1 className="text-xl font-semibold">Cierre del día</h1>
+-          <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
+-        </div>
+-        <div className="flex flex-wrap justify-end gap-2">
+-          <button
+-            onClick={() => openDay(yStamp)}
+-            className="inline-flex items-center gap-2 rounded-xl border border-line bg-raised text-muted hover:text-ink font-medium px-3 py-2 transition-colors"
+-            title="Cerrar ayer o cualquier otro día (en la ventana puedes cambiar la fecha)"
+-          >
+-            <History size={16} /> {yReview ? 'Otro día' : 'Cerrar ayer'}
+-          </button>
+-          <button
+-            onClick={() => openDay(null)}
+-            className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
+-          >
+-            <Moon size={16} /> {review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy'}
+-          </button>
++          <DayNav day={day} today={today} onChange={(d) => setSelKey(localDateStamp(d))} />
+         </div>
++        <button
++          onClick={() => setOpen(true)}
++          className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
++        >
++          <Moon size={16} /> {isToday ? (review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy') : review ? 'Revisar el cierre de este día' : 'Hacer el cierre de este día'}
++        </button>
+       </div>
+ 
+       <div className="grid grid-cols-3 gap-3">
+@@ -73,19 +65,19 @@ export default function CierrePage() {
+       </div>
+ 
+       <Card>
+-        <h2 className="text-[11px] uppercase tracking-wider text-muted mb-1">Revisión de hoy</h2>
++        <h2 className="text-[11px] uppercase tracking-wider text-muted mb-1">{isToday ? 'Revisión de hoy' : 'Revisión de ese día'}</h2>
+         {review ? (
+           <p className="text-sm">
+             Ánimo <b>{review.mood ?? '—'}</b>/5 · Energía <b>{review.energy ?? '—'}</b>/5
+             {review.note ? <span className="text-muted"> · «{review.note}»</span> : null}
+           </p>
+         ) : (
+-          <p className="text-sm text-muted">Aún no has hecho el cierre de hoy.</p>
++          <p className="text-sm text-muted">{isToday ? 'Aún no has hecho el cierre de hoy.' : 'Ese día no tiene cierre todavía.'}</p>
+         )}
+       </Card>
+ 
+       <MoodCard />
+-      <DayCloseModal open={open} onClose={() => setOpen(false)} initialDay={initialDay} />
++      <DayCloseModal open={open} onClose={() => setOpen(false)} initialDay={stamp} />
+     </div>
+   );
+ }
+diff --git a/src/pages/HabitsPage.jsx b/src/pages/HabitsPage.jsx
+index e501e5a..7d88515 100644
+--- a/src/pages/HabitsPage.jsx
++++ b/src/pages/HabitsPage.jsx
+@@ -1,11 +1,12 @@
+-import { useMemo, useState } from 'react';
++import { useEffect, useMemo, useState } from 'react';
+ import { ArrowUpDown, Check, ChevronLeft, ChevronRight, Flame, Pencil, Plus, Trash2 } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { addDays, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
++import { addDays, fmtLongDay, fmtMonthYear, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { WEEKDAY_LABELS, dayIndex } from '../lib/fixed.js';
+ import { ALL_DAYS, bestStreak, currentStreak, isDone, isDue } from '../lib/habits.js';
+ import ReorderList from '../components/ReorderList.jsx';
++import DayNav from '../components/DayNav.jsx';
+ import { Card, ConfirmButton, Field, Modal, inputCls } from '../components/ui.jsx';
+ 
+ // Todos los hábitos son verdes (sin opción de color)
+@@ -180,9 +181,17 @@ function MiniCal({ habits, habitId, onPick, now }) {
+ }
+ 
+ // Gráfico del mes: nº de hábitos completados cada día (eje Y 0..total de hábitos)
+-export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true }) {
++// `marker` (opcional, fecha): día seleccionado, se marca con un cometa y el gráfico (con nav) salta a su mes.
++// `onPickDay(fecha)` (opcional): al pulsar un día del gráfico se selecciona ese día.
++export function MonthChart({ habits, habitLog, month: monthProp, now, bare = false, nav = false, hint = true, marker = null, onPickDay = null }) {
+   const [sel, setSel] = useState(null);
+-  const [off, setOff] = useState(0); // desplazamiento de mes propio del gráfico (solo con nav)
++  const monthsTo = (d) => (d.getFullYear() - monthProp.getFullYear()) * 12 + d.getMonth() - monthProp.getMonth();
++  const [off, setOff] = useState(() => (nav && marker ? monthsTo(marker) : 0)); // desplazamiento de mes propio del gráfico (solo con nav)
++  const markerKey = marker ? localDateStamp(marker) : '';
++  useEffect(() => {
++    if (nav && marker) { setOff(monthsTo(marker)); setSel(null); }
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [markerKey]);
+   const month = nav ? new Date(monthProp.getFullYear(), monthProp.getMonth() + off, 1) : monthProp;
+   const y = month.getFullYear();
+   const m = month.getMonth();
+@@ -212,6 +221,7 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
+   const px = (i) => L + cw * i + cw / 2;
+   const py = (v) => T + (H - T - B) * (1 - v / max);
+   const pts = shown.map((c, i) => (c === null ? null : [px(i), py(c)])).filter(Boolean);
++  const mi = marker && marker.getFullYear() === y && marker.getMonth() === m ? marker.getDate() - 1 : null; // índice del día marcado en este mes
+ 
+   const line = pts.length ? `M${pts.map((p) => `${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join(' L')}` : '';
+   const Wrap = bare ? 'div' : Card;
+@@ -267,13 +277,22 @@ export function MonthChart({ habits, habitLog, month: monthProp, now, bare = fal
+             <circle key={`p${i}`} r="2.6" fill="rgb(239 68 68)" style={{ cx: px(i), cy: py(c), transition: 'cx .45s, cy .45s cubic-bezier(.2,.8,.2,1)' }} />
+           ),
+         )}
++        {mi !== null && (
++          <g style={{ transform: `translate(${px(mi)}px, ${py(counts[mi])}px)`, transition: 'transform .5s cubic-bezier(.2,.8,.2,1)' }} aria-label="Día seleccionado">
++            <circle r="9" fill="#fbbf24" fillOpacity="0.18">
++              <animate attributeName="r" values="7;11;7" dur="2.4s" repeatCount="indefinite" />
++              <animate attributeName="fill-opacity" values="0.28;0.06;0.28" dur="2.4s" repeatCount="indefinite" />
++            </circle>
++            <circle r="4.2" fill="#fde68a" stroke="#f59e0b" strokeWidth="1.4" />
++          </g>
++        )}
+         {Array.from({ length: dim }, (_, i) => i + 1)
+           .filter((d) => d === 1 || d === dim || (d % 5 === 0 && dim - d >= 3)) // sin solapar el último día (30/31)
+           .map((d) => (
+             <text key={d} x={px(d - 1)} y={H - 6} textAnchor="middle" fontSize="9" fill="currentColor">{d}</text>
+           ))}
+         {Array.from({ length: dim }, (_, i) => (
+-          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => setSel(sel === i ? null : i)} />
++          <rect key={`h${i}`} x={L + cw * i} y={T} width={cw} height={H - T - B} fill="transparent" onMouseEnter={() => setSel(i)} onMouseLeave={() => setSel(null)} onClick={() => (onPickDay && new Date(y, m, i + 1) <= today ? onPickDay(new Date(y, m, i + 1)) : setSel(sel === i ? null : i))} />
+         ))}
+       </svg>
+       {hint && (
+@@ -356,10 +375,14 @@ export default function HabitsPage() {
+   const [openId, setOpenId] = useState(null); // hábito abierto en su propia vista
+   const [showOthers, setShowOthers] = useState(false);
+   const today = startOfDay(now);
+-  const todayKey = localDateStamp(today);
++  const realToday = localDateStamp(today);
++  const [selKey, setSelKey] = useState(null); // día que se está viendo/marcando (null = hoy)
++  const todayKey = selKey && selKey < realToday ? selKey : realToday; // «día activo»
++  const isToday = todayKey === realToday;
++  const day = new Date(`${todayKey}T00:00:00`);
+ 
+-  // Hoy: los que tocan + los ya marcados aunque no tocaran; el resto, en «Otros hábitos»
+-  const todayList = useMemo(() => habits.filter((h) => isDue(h, today) || isDone(habitLog, h.id, todayKey)), [habits, habitLog, todayKey]);
++  // Día activo: los que tocan + los ya marcados aunque no tocaran; el resto, en «Otros hábitos»
++  const todayList = useMemo(() => habits.filter((h) => isDue(h, day) || isDone(habitLog, h.id, todayKey)), [habits, habitLog, todayKey]); // eslint-disable-line react-hooks/exhaustive-deps
+   const others = useMemo(() => habits.filter((h) => !todayList.includes(h)), [habits, todayList]);
+ 
+   // 3 hábitos de los mini calendarios (predeterminados guardados en ajustes)
+@@ -406,8 +429,11 @@ export default function HabitsPage() {
+ 
+   return (
+     <div className="p-4 md:p-6 max-w-3xl xl:max-w-6xl mx-auto space-y-4">
+-      <div className="flex items-center justify-between">
+-        <h1 className="text-xl font-semibold">Hábitos</h1>
++      <div className="flex items-center justify-between gap-3 flex-wrap">
++        <div className="space-y-1.5">
++          <h1 className="text-xl font-semibold">Hábitos</h1>
++          <DayNav day={day} today={today} onChange={(d) => setSelKey(localDateStamp(d))} />
++        </div>
+         <div className="flex items-center gap-2">
+           {habits.length > 1 && (
+             <button
+@@ -453,8 +479,8 @@ export default function HabitsPage() {
+         <>
+           <div className="space-y-4 xl:space-y-0 xl:grid xl:grid-cols-[minmax(340px,1fr)_minmax(0,1.5fr)] xl:gap-4 xl:items-start">
+             <Card>
+-              <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">Hoy</h2>
+-              {todayList.length ? <ul className="space-y-1">{todayList.map((h) => row(h))}</ul> : <p className="text-sm text-muted">Hoy no toca ningún hábito.</p>}
++              <h2 className="text-[11px] uppercase tracking-wider text-muted mb-2">{isToday ? 'Hoy' : fmtLongDay(day)}</h2>
++              {todayList.length ? <ul className="space-y-1">{todayList.map((h) => row(h))}</ul> : <p className="text-sm text-muted">{isToday ? 'Hoy no toca ningún hábito.' : 'Ese día no tocaba ningún hábito.'}</p>}
+               {others.length > 0 && (
+                 <div className="mt-2 border-t border-line pt-2">
+                   <button
+@@ -462,13 +488,13 @@ export default function HabitsPage() {
+                     className="inline-flex items-center gap-1 text-xs text-muted hover:text-ink transition-colors"
+                   >
+                     <ChevronRight size={13} className={`transition-transform duration-200 ${showOthers ? 'rotate-90' : ''}`} />
+-                    Marcar otro hábito (no previsto hoy)
++                    Marcar otro hábito (no previsto {isToday ? 'hoy' : 'ese día'})
+                   </button>
+                   {showOthers && <ul className="mt-1 space-y-1 fade-up">{others.map((h) => row(h, true))}</ul>}
+                 </div>
+               )}
+             </Card>
+-            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} nav />
++            <MonthChart habits={habits} habitLog={habitLog} month={new Date(now.getFullYear(), now.getMonth(), 1)} now={now} nav marker={day} onPickDay={(d) => setSelKey(localDateStamp(d))} />
+           </div>
+ 
+           <div className="grid gap-3 grid-cols-1 sm:grid-cols-3">
