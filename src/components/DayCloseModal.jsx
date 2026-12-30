@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { CalendarClock, Check, Smile, Trash2, Zap } from 'lucide-react';
+import { CalendarClock, Check, ChevronLeft, ChevronRight, Smile, Trash2, Zap } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
 import { resolveCat } from '../lib/categories.js';
-import { addDays, ageLabel, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+import { addDays, ageLabel, fmtLongDay, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
 import { SCALE_BG } from '../lib/mood.js';
 import { isStale, tasksOnDay } from '../lib/selectors.js';
 import { Modal } from './ui.jsx';
@@ -92,33 +92,48 @@ function PendingActions({ task }) {
   );
 }
 
-export default function DayCloseModal({ open, onClose }) {
+// `initialDay` (opcional, 'YYYY-MM-DD'): día que se abre al entrar (p. ej. ayer). Se puede cambiar con ‹ › o con el calendario.
+export default function DayCloseModal({ open, onClose, initialDay = null }) {
   const { tasks, moodLog, actions } = useStore();
   const now = useNow(60000);
   const today = startOfDay(now);
   const todayKey = localDateStamp(today);
 
-  // Revisión rápida de hoy (se rellena con lo ya guardado si reabres el cierre)
+  // Día que se está cerrando (por defecto hoy; nunca uno futuro). Sirve para cerrar ayer si se pasó la medianoche.
+  const [sel, setSel] = useState(null);
+  useEffect(() => {
+    if (open) setSel(initialDay && initialDay < todayKey ? initialDay : null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [open, initialDay]);
+  const dayKey = sel && sel < todayKey ? sel : todayKey;
+  const isToday = dayKey === todayKey;
+  const day = new Date(`${dayKey}T00:00:00`);
+  const shift = (n) => {
+    const k = localDateStamp(addDays(day, n));
+    setSel(k >= todayKey ? null : k);
+  };
+
+  // Revisión rápida del día (se rellena con lo ya guardado si reabres el cierre)
   const [mood, setMood] = useState(null);
   const [energy, setEnergy] = useState(null);
   const [note, setNote] = useState('');
   useEffect(() => {
     if (!open) return;
-    const r = moodLog.find((x) => x.date === todayKey);
+    const r = moodLog.find((x) => x.date === dayKey);
     setMood(r?.mood ?? null);
     setEnergy(r?.energy ?? null);
     setNote(r?.note || '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open]);
+  }, [open, dayKey]);
   const closeDay = () => {
-    actions.saveDayReview({ date: todayKey, mood, energy, note });
+    actions.saveDayReview({ date: dayKey, mood, energy, note });
     onClose();
   };
-  const tomorrow = addDays(today, 1);
+  const tomorrow = addDays(day, 1);
 
-  // Completado hoy, ordenado de la hora más temprana a la más tardía
+  // Completado ese día, ordenado de la hora más temprana a la más tardía
   const doneToday = tasks
-    .filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now))
+    .filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), day))
     .sort((a, b) => new Date(a.start || a.completedAt) - new Date(b.start || b.completedAt));
   // Pendiente: planificadas hasta hoy (incluye vencidas de días anteriores)
   const pending = tasks
@@ -129,7 +144,30 @@ export default function DayCloseModal({ open, onClose }) {
 
   return (
     <Modal open={open} onClose={onClose} title="Cierre del día" wide>
-      <Section title="Completado hoy" count={doneToday.length}>
+      <div className="flex items-center gap-2 mb-5">
+        <button type="button" onClick={() => shift(-1)} aria-label="Día anterior" className="p-2 rounded-xl border border-line bg-raised text-muted hover:text-ink">
+          <ChevronLeft size={16} />
+        </button>
+        <div className="flex-1 min-w-0 text-center">
+          <p className="text-sm font-semibold">{fmtLongDay(day, true)}</p>
+          <input
+            type="date"
+            value={dayKey}
+            max={todayKey}
+            onChange={(e) => e.target.value && setSel(e.target.value >= todayKey ? null : e.target.value)}
+            aria-label="Elegir día a cerrar"
+            className="mt-1 rounded-lg bg-raised border border-line px-2 py-0.5 text-xs text-muted"
+          />
+        </div>
+        <button type="button" onClick={() => shift(1)} disabled={isToday} aria-label="Día siguiente" className="p-2 rounded-xl border border-line bg-raised text-muted hover:text-ink disabled:opacity-30">
+          <ChevronRight size={16} />
+        </button>
+        {!isToday && (
+          <button type="button" onClick={() => setSel(null)} className="text-xs rounded-lg border border-line px-2.5 py-1.5 text-muted hover:text-ink">Hoy</button>
+        )}
+      </div>
+
+      <Section title={isToday ? 'Completado hoy' : 'Completado ese día'} count={doneToday.length}>
         {doneToday.length ? (
           <ul>
             {doneToday.map((t) => (
@@ -141,7 +179,7 @@ export default function DayCloseModal({ open, onClose }) {
             ))}
           </ul>
         ) : (
-          <Empty>Aún no has completado nada hoy.</Empty>
+          <Empty>{isToday ? 'Aún no has completado nada hoy.' : 'No completaste nada ese día.'}</Empty>
         )}
       </Section>
 
@@ -186,7 +224,7 @@ export default function DayCloseModal({ open, onClose }) {
         )}
       </Section>
 
-      <Section title="Mañana" count={tomorrowTasks.length}>
+      <Section title={isToday ? 'Mañana' : 'Día siguiente'} count={tomorrowTasks.length}>
         {tomorrowTasks.length ? (
           <ul>
             {tomorrowTasks.map((t) => (
@@ -194,7 +232,7 @@ export default function DayCloseModal({ open, onClose }) {
             ))}
           </ul>
         ) : (
-          <Empty>Mañana no tienes nada planificado.</Empty>
+          <Empty>{isToday ? 'Mañana no tienes nada planificado.' : 'Nada planificado para el día siguiente.'}</Empty>
         )}
       </Section>
 
@@ -207,14 +245,14 @@ export default function DayCloseModal({ open, onClose }) {
             maxLength={80}
             onChange={(e) => setNote(e.target.value)}
             onKeyDown={(e) => e.key === 'Enter' && closeDay()}
-            placeholder="Resumen / Lo mejor de hoy (opcional)"
+            placeholder={isToday ? 'Resumen / Lo mejor de hoy (opcional)' : 'Resumen / Lo mejor de ese día (opcional)'}
             className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm outline-none focus:border-red-500"
           />
         </div>
       </Section>
 
       <button onClick={closeDay} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
-        Cerrar el día
+        {isToday ? 'Cerrar el día' : 'Cerrar este día'}
       </button>
     </Modal>
   );

@@ -1,0 +1,390 @@
+diff --git a/desktop/package.json b/desktop/package.json
+index 1cd5ace..5df342a 100644
+--- a/desktop/package.json
++++ b/desktop/package.json
+@@ -1,7 +1,7 @@
+ {
+   "name": "girolife-pc",
+   "productName": "GiroLife",
+-  "version": "0.23.1",
++  "version": "0.24.0",
+   "description": "GiroLife para Windows",
+   "author": "mgiroo1",
+   "main": "main.cjs",
+diff --git a/src/components/DayCloseModal.jsx b/src/components/DayCloseModal.jsx
+index f6be6a7..4cc0075 100644
+--- a/src/components/DayCloseModal.jsx
++++ b/src/components/DayCloseModal.jsx
+@@ -1,9 +1,9 @@
+ import { useEffect, useState } from 'react';
+-import { CalendarClock, Check, Smile, Trash2, Zap } from 'lucide-react';
++import { CalendarClock, Check, ChevronLeft, ChevronRight, Smile, Trash2, Zap } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+ import { resolveCat } from '../lib/categories.js';
+-import { addDays, ageLabel, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
++import { addDays, ageLabel, fmtLongDay, fmtTime, isSameDay, localDateStamp, startOfDay } from '../lib/dates.js';
+ import { SCALE_BG } from '../lib/mood.js';
+ import { isStale, tasksOnDay } from '../lib/selectors.js';
+ import { Modal } from './ui.jsx';
+@@ -92,33 +92,48 @@ function PendingActions({ task }) {
+   );
+ }
+ 
+-export default function DayCloseModal({ open, onClose }) {
++// `initialDay` (opcional, 'YYYY-MM-DD'): día que se abre al entrar (p. ej. ayer). Se puede cambiar con ‹ › o con el calendario.
++export default function DayCloseModal({ open, onClose, initialDay = null }) {
+   const { tasks, moodLog, actions } = useStore();
+   const now = useNow(60000);
+   const today = startOfDay(now);
+   const todayKey = localDateStamp(today);
+ 
+-  // Revisión rápida de hoy (se rellena con lo ya guardado si reabres el cierre)
++  // Día que se está cerrando (por defecto hoy; nunca uno futuro). Sirve para cerrar ayer si se pasó la medianoche.
++  const [sel, setSel] = useState(null);
++  useEffect(() => {
++    if (open) setSel(initialDay && initialDay < todayKey ? initialDay : null);
++    // eslint-disable-next-line react-hooks/exhaustive-deps
++  }, [open, initialDay]);
++  const dayKey = sel && sel < todayKey ? sel : todayKey;
++  const isToday = dayKey === todayKey;
++  const day = new Date(`${dayKey}T00:00:00`);
++  const shift = (n) => {
++    const k = localDateStamp(addDays(day, n));
++    setSel(k >= todayKey ? null : k);
++  };
++
++  // Revisión rápida del día (se rellena con lo ya guardado si reabres el cierre)
+   const [mood, setMood] = useState(null);
+   const [energy, setEnergy] = useState(null);
+   const [note, setNote] = useState('');
+   useEffect(() => {
+     if (!open) return;
+-    const r = moodLog.find((x) => x.date === todayKey);
++    const r = moodLog.find((x) => x.date === dayKey);
+     setMood(r?.mood ?? null);
+     setEnergy(r?.energy ?? null);
+     setNote(r?.note || '');
+     // eslint-disable-next-line react-hooks/exhaustive-deps
+-  }, [open]);
++  }, [open, dayKey]);
+   const closeDay = () => {
+-    actions.saveDayReview({ date: todayKey, mood, energy, note });
++    actions.saveDayReview({ date: dayKey, mood, energy, note });
+     onClose();
+   };
+-  const tomorrow = addDays(today, 1);
++  const tomorrow = addDays(day, 1);
+ 
+-  // Completado hoy, ordenado de la hora más temprana a la más tardía
++  // Completado ese día, ordenado de la hora más temprana a la más tardía
+   const doneToday = tasks
+-    .filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), now))
++    .filter((t) => t.status === 'done' && t.completedAt && isSameDay(new Date(t.completedAt), day))
+     .sort((a, b) => new Date(a.start || a.completedAt) - new Date(b.start || b.completedAt));
+   // Pendiente: planificadas hasta hoy (incluye vencidas de días anteriores)
+   const pending = tasks
+@@ -129,7 +144,30 @@ export default function DayCloseModal({ open, onClose }) {
+ 
+   return (
+     <Modal open={open} onClose={onClose} title="Cierre del día" wide>
+-      <Section title="Completado hoy" count={doneToday.length}>
++      <div className="flex items-center gap-2 mb-5">
++        <button type="button" onClick={() => shift(-1)} aria-label="Día anterior" className="p-2 rounded-xl border border-line bg-raised text-muted hover:text-ink">
++          <ChevronLeft size={16} />
++        </button>
++        <div className="flex-1 min-w-0 text-center">
++          <p className="text-sm font-semibold">{fmtLongDay(day, true)}</p>
++          <input
++            type="date"
++            value={dayKey}
++            max={todayKey}
++            onChange={(e) => e.target.value && setSel(e.target.value >= todayKey ? null : e.target.value)}
++            aria-label="Elegir día a cerrar"
++            className="mt-1 rounded-lg bg-raised border border-line px-2 py-0.5 text-xs text-muted"
++          />
++        </div>
++        <button type="button" onClick={() => shift(1)} disabled={isToday} aria-label="Día siguiente" className="p-2 rounded-xl border border-line bg-raised text-muted hover:text-ink disabled:opacity-30">
++          <ChevronRight size={16} />
++        </button>
++        {!isToday && (
++          <button type="button" onClick={() => setSel(null)} className="text-xs rounded-lg border border-line px-2.5 py-1.5 text-muted hover:text-ink">Hoy</button>
++        )}
++      </div>
++
++      <Section title={isToday ? 'Completado hoy' : 'Completado ese día'} count={doneToday.length}>
+         {doneToday.length ? (
+           <ul>
+             {doneToday.map((t) => (
+@@ -141,7 +179,7 @@ export default function DayCloseModal({ open, onClose }) {
+             ))}
+           </ul>
+         ) : (
+-          <Empty>Aún no has completado nada hoy.</Empty>
++          <Empty>{isToday ? 'Aún no has completado nada hoy.' : 'No completaste nada ese día.'}</Empty>
+         )}
+       </Section>
+ 
+@@ -186,7 +224,7 @@ export default function DayCloseModal({ open, onClose }) {
+         )}
+       </Section>
+ 
+-      <Section title="Mañana" count={tomorrowTasks.length}>
++      <Section title={isToday ? 'Mañana' : 'Día siguiente'} count={tomorrowTasks.length}>
+         {tomorrowTasks.length ? (
+           <ul>
+             {tomorrowTasks.map((t) => (
+@@ -194,7 +232,7 @@ export default function DayCloseModal({ open, onClose }) {
+             ))}
+           </ul>
+         ) : (
+-          <Empty>Mañana no tienes nada planificado.</Empty>
++          <Empty>{isToday ? 'Mañana no tienes nada planificado.' : 'Nada planificado para el día siguiente.'}</Empty>
+         )}
+       </Section>
+ 
+@@ -207,14 +245,14 @@ export default function DayCloseModal({ open, onClose }) {
+             maxLength={80}
+             onChange={(e) => setNote(e.target.value)}
+             onKeyDown={(e) => e.key === 'Enter' && closeDay()}
+-            placeholder="Resumen / Lo mejor de hoy (opcional)"
++            placeholder={isToday ? 'Resumen / Lo mejor de hoy (opcional)' : 'Resumen / Lo mejor de ese día (opcional)'}
+             className="w-full rounded-xl border border-line bg-raised px-3 py-2.5 text-sm outline-none focus:border-red-500"
+           />
+         </div>
+       </Section>
+ 
+       <button onClick={closeDay} className="w-full rounded-xl bg-red-600 text-white font-medium py-2.5">
+-        Cerrar el día
++        {isToday ? 'Cerrar el día' : 'Cerrar este día'}
+       </button>
+     </Modal>
+   );
+diff --git a/src/components/TaskForm.jsx b/src/components/TaskForm.jsx
+index 85e77e2..5cea60a 100644
+--- a/src/components/TaskForm.jsx
++++ b/src/components/TaskForm.jsx
+@@ -1,5 +1,4 @@
+ import { DURATIONS, PRIORITIES } from '../lib/constants.js';
+-import { addDays, localDateStamp, startOfDay, toLocalInput } from '../lib/dates.js';
+ import { Chip, Field, inputCls } from './ui.jsx';
+ import { CategoryPicker } from './CategoryUI.jsx';
+ 
+@@ -7,20 +6,14 @@ import { CategoryPicker } from './CategoryUI.jsx';
+ export default function TaskForm({ draft, onChange, showTitle = false }) {
+   const set = (patch) => onChange({ ...draft, ...patch });
+ 
+-  const quick = (kind) => {
+-    const d = new Date();
+-    if (kind === 'hour') d.setHours(d.getHours() + 1, 0, 0, 0);
+-    if (kind === 'tonight') {
+-      d.setHours(21, 0, 0, 0);
+-      if (d < new Date()) d.setDate(d.getDate() + 1);
+-    }
+-    if (kind === 'tomorrow') {
+-      d.setDate(d.getDate() + 1);
+-      d.setHours(9, 0, 0, 0);
+-    }
+-    set({ start: toLocalInput(d.toISOString()), due: '' });
++  // Fecha de calendario + hora opcional. Solo fecha → día límite (draft.due); fecha y hora → draft.start.
++  const date = draft.start ? draft.start.slice(0, 10) : draft.due || '';
++  const time = draft.start ? draft.start.slice(11, 16) : '';
++  const setWhen = (d, tm) => {
++    if (!d) return set({ start: '', due: '' });
++    if (tm) return set({ start: `${d}T${tm}`, due: '' });
++    set({ start: '', due: d });
+   };
+-  const dueIn = (n) => set({ due: localDateStamp(addDays(startOfDay(new Date()), n)), start: '' });
+ 
+   return (
+     <div className="space-y-4">
+@@ -43,36 +36,29 @@ export default function TaskForm({ draft, onChange, showTitle = false }) {
+         />
+       </Field>
+ 
+-      <Field label="Fecha y hora">
+-        <input
+-          type="datetime-local"
+-          value={draft.start}
+-          onChange={(e) => set({ start: e.target.value, due: e.target.value ? '' : draft.due })}
+-          className={inputCls}
+-        />
+-        <div className="flex flex-wrap gap-2 mt-2">
+-          <Chip onClick={() => quick('hour')}>En 1 h</Chip>
+-          <Chip onClick={() => quick('tonight')}>Esta noche</Chip>
+-          <Chip onClick={() => quick('tomorrow')}>Mañana 9:00</Chip>
+-          <Chip active={!draft.start && !draft.due} onClick={() => set({ start: '', due: '' })}>
+-            Sin hora
+-          </Chip>
+-        </div>
+-      </Field>
+-
+-      <Field label="O solo un día límite (sin hora)">
+-        <input
+-          type="date"
+-          value={draft.due || ''}
+-          onChange={(e) => set({ due: e.target.value, start: e.target.value ? '' : draft.start })}
+-          className={inputCls}
+-        />
+-        <div className="flex flex-wrap gap-2 mt-2">
+-          <Chip onClick={() => dueIn(0)}>Hoy</Chip>
+-          <Chip onClick={() => dueIn(1)}>Mañana</Chip>
+-          <Chip onClick={() => dueIn(7)}>En una semana</Chip>
+-          {draft.due && <Chip onClick={() => set({ due: '' })}>Quitar</Chip>}
++      <Field label="Fecha">
++        <div className="flex gap-2">
++          <input
++            type="date"
++            value={date}
++            onChange={(e) => setWhen(e.target.value, time)}
++            className={inputCls}
++          />
++          <input
++            type="time"
++            value={time}
++            disabled={!date}
++            onChange={(e) => setWhen(date, e.target.value)}
++            aria-label="Hora (opcional)"
++            className={`${inputCls} max-w-[8.5rem] disabled:opacity-40`}
++          />
+         </div>
++        <p className="text-xs text-muted mt-1.5">La hora es opcional: sin hora queda como día límite.</p>
++        {date && (
++          <div className="flex flex-wrap gap-2 mt-2">
++            <Chip onClick={() => setWhen('', '')}>Quitar fecha</Chip>
++          </div>
++        )}
+       </Field>
+ 
+       <Field label="Duración estimada">
+diff --git a/src/desktop/CierrePage.jsx b/src/desktop/CierrePage.jsx
+index 3bcb9a2..74d6ebc 100644
+--- a/src/desktop/CierrePage.jsx
++++ b/src/desktop/CierrePage.jsx
+@@ -1,8 +1,8 @@
+ import { useState } from 'react';
+-import { Check, Moon, Repeat } from 'lucide-react';
++import { Check, History, Moon, Repeat } from 'lucide-react';
+ import { useStore } from '../store/StoreProvider.jsx';
+ import { useNow } from '../hooks/useNow.js';
+-import { fmtDay, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
++import { addDays, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
+ import { isDone, isDue } from '../lib/habits.js';
+ import { tasksOnDay } from '../lib/selectors.js';
+ import DayCloseModal from '../components/DayCloseModal.jsx';
+@@ -14,6 +14,7 @@ export default function CierrePage() {
+   const { tasks, habits, habitLog, moodLog } = useStore();
+   const now = useNow(60000);
+   const [open, setOpen] = useState(false);
++  const [initialDay, setInitialDay] = useState(null); // 'YYYY-MM-DD' para abrir el cierre de otro día
+   const day = startOfDay(now);
+   const stamp = localDateStamp(now);
+ 
+@@ -23,6 +24,9 @@ export default function CierrePage() {
+   const due = habits.filter((h) => isDue(h, now));
+   const habitsDone = due.filter((h) => isDone(habitLog, h.id, stamp)).length;
+   const review = moodLog.find((r) => r.date === stamp);
++  const yStamp = localDateStamp(addDays(day, -1));
++  const yReview = moodLog.find((r) => r.date === yStamp);
++  const openDay = (d) => { setInitialDay(d); setOpen(true); };
+ 
+   const stats = [
+     { l: 'Tareas hechas hoy', v: doneToday, I: Check },
+@@ -37,12 +41,21 @@ export default function CierrePage() {
+           <h1 className="text-xl font-semibold">Cierre del día</h1>
+           <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
+         </div>
+-        <button
+-          onClick={() => setOpen(true)}
+-          className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
+-        >
+-          <Moon size={16} /> {review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy'}
+-        </button>
++        <div className="flex flex-wrap justify-end gap-2">
++          <button
++            onClick={() => openDay(yStamp)}
++            className="inline-flex items-center gap-2 rounded-xl border border-line bg-raised text-muted hover:text-ink font-medium px-3 py-2 transition-colors"
++            title="Cerrar ayer o cualquier otro día (en la ventana puedes cambiar la fecha)"
++          >
++            <History size={16} /> {yReview ? 'Otro día' : 'Cerrar ayer'}
++          </button>
++          <button
++            onClick={() => openDay(null)}
++            className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
++          >
++            <Moon size={16} /> {review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy'}
++          </button>
++        </div>
+       </div>
+ 
+       <div className="grid grid-cols-3 gap-3">
+@@ -72,7 +85,7 @@ export default function CierrePage() {
+       </Card>
+ 
+       <MoodCard />
+-      <DayCloseModal open={open} onClose={() => setOpen(false)} />
++      <DayCloseModal open={open} onClose={() => setOpen(false)} initialDay={initialDay} />
+     </div>
+   );
+ }
+diff --git a/src/pages/TasksGraphPage.jsx b/src/pages/TasksGraphPage.jsx
+index d38839a..4ca5f06 100644
+--- a/src/pages/TasksGraphPage.jsx
++++ b/src/pages/TasksGraphPage.jsx
+@@ -208,8 +208,8 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+   const [title, setTitle] = useState('');
+   const [cat, setCat] = useState(null);
+   const [sub, setSub] = useState(null);
+-  const [when, setWhen] = useState('none'); // none | today | tomorrow | time
+-  const [dt, setDt] = useState('');
++  const [dt, setDt] = useState(''); // fecha (YYYY-MM-DD)
++  const [tm, setTm] = useState(''); // hora opcional (HH:mm)
+   const [dur, setDur] = useState(null);
+   const [prio, setPrio] = useState(2);
+   const [addingSub, setAddingSub] = useState(false);
+@@ -229,7 +229,7 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+   }, [open, defaultCat]);
+ 
+   const reset = () => {
+-    setTitle(''); setSub(null); setSubj(null); setWhen('none'); setDt(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
++    setTitle(''); setSub(null); setSubj(null); setDt(''); setTm(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
+   };
+   const addSub = () => {
+     const label = newSub.trim();
+@@ -245,9 +245,9 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+     const now = new Date();
+     const t = { title: title.trim(), category: cat, subcategory: cat ? sub : null, priority: prio, duration: dur };
+     if (showSubjects && subj) t.subjectId = subj;
+-    if (when === 'today') t.due = localDateStamp(now);
+-    else if (when === 'tomorrow') t.due = localDateStamp(addDays(now, 1));
+-    else if (when === 'time' && dt) t.start = new Date(dt).toISOString();
++    // Solo fecha → día límite (sin hora); fecha + hora → tarea con hora
++    if (dt && tm) t.start = new Date(`${dt}T${tm}`).toISOString();
++    else if (dt) t.due = dt;
+     actions.createTask(t);
+     reset();
+     onClose();
+@@ -304,15 +304,15 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
+           </div>
+         )}
+         <div>
+-          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Fecha y hora</p>
+-          <div className="flex flex-wrap gap-1.5">
+-            <Chip active={when === 'today'} onClick={() => setWhen(when === 'today' ? 'none' : 'today')}>Hoy</Chip>
+-            <Chip active={when === 'tomorrow'} onClick={() => setWhen(when === 'tomorrow' ? 'none' : 'tomorrow')}>Mañana</Chip>
+-            <Chip active={when === 'time'} onClick={() => setWhen(when === 'time' ? 'none' : 'time')}>+ Hora</Chip>
+-            <Chip active={when === 'none'} onClick={() => setWhen('none')}>Sin fecha</Chip>
++          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Fecha <span className="normal-case tracking-normal">(la hora es opcional)</span></p>
++          <div className="flex gap-2">
++            <input type="date" value={dt} onChange={(e) => { setDt(e.target.value); if (!e.target.value) setTm(''); }} aria-label="Fecha"
++              className="flex-1 min-w-0 rounded-xl bg-raised border border-line px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
++            <input type="time" value={tm} onChange={(e) => setTm(e.target.value)} disabled={!dt} aria-label="Hora (opcional)"
++              className="w-28 rounded-xl bg-raised border border-line px-3 py-2 text-sm focus:outline-none focus:border-red-500 disabled:opacity-40" />
+           </div>
+-          {when === 'time' && (
+-            <input type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} className="mt-2 w-full rounded-xl bg-raised border border-line px-3 py-2 text-sm fade-up" />
++          {dt && (
++            <button type="button" onClick={() => { setDt(''); setTm(''); }} className="mt-1.5 text-xs text-muted hover:text-ink">Quitar fecha</button>
+           )}
+         </div>
+         <div>

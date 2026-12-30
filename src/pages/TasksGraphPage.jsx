@@ -208,8 +208,8 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
   const [title, setTitle] = useState('');
   const [cat, setCat] = useState(null);
   const [sub, setSub] = useState(null);
-  const [when, setWhen] = useState('none'); // none | today | tomorrow | time
-  const [dt, setDt] = useState('');
+  const [dt, setDt] = useState(''); // fecha (YYYY-MM-DD)
+  const [tm, setTm] = useState(''); // hora opcional (HH:mm)
   const [dur, setDur] = useState(null);
   const [prio, setPrio] = useState(2);
   const [addingSub, setAddingSub] = useState(false);
@@ -229,7 +229,7 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
   }, [open, defaultCat]);
 
   const reset = () => {
-    setTitle(''); setSub(null); setSubj(null); setWhen('none'); setDt(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
+    setTitle(''); setSub(null); setSubj(null); setDt(''); setTm(''); setDur(null); setPrio(2); setAddingSub(false); setNewSub('');
   };
   const addSub = () => {
     const label = newSub.trim();
@@ -245,9 +245,9 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
     const now = new Date();
     const t = { title: title.trim(), category: cat, subcategory: cat ? sub : null, priority: prio, duration: dur };
     if (showSubjects && subj) t.subjectId = subj;
-    if (when === 'today') t.due = localDateStamp(now);
-    else if (when === 'tomorrow') t.due = localDateStamp(addDays(now, 1));
-    else if (when === 'time' && dt) t.start = new Date(dt).toISOString();
+    // Solo fecha → día límite (sin hora); fecha + hora → tarea con hora
+    if (dt && tm) t.start = new Date(`${dt}T${tm}`).toISOString();
+    else if (dt) t.due = dt;
     actions.createTask(t);
     reset();
     onClose();
@@ -304,15 +304,15 @@ function NewTaskPanel({ open, defaultCat, onClose }) {
           </div>
         )}
         <div>
-          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Fecha y hora</p>
-          <div className="flex flex-wrap gap-1.5">
-            <Chip active={when === 'today'} onClick={() => setWhen(when === 'today' ? 'none' : 'today')}>Hoy</Chip>
-            <Chip active={when === 'tomorrow'} onClick={() => setWhen(when === 'tomorrow' ? 'none' : 'tomorrow')}>Mañana</Chip>
-            <Chip active={when === 'time'} onClick={() => setWhen(when === 'time' ? 'none' : 'time')}>+ Hora</Chip>
-            <Chip active={when === 'none'} onClick={() => setWhen('none')}>Sin fecha</Chip>
+          <p className="text-[11px] uppercase tracking-wider text-muted mb-1.5">Fecha <span className="normal-case tracking-normal">(la hora es opcional)</span></p>
+          <div className="flex gap-2">
+            <input type="date" value={dt} onChange={(e) => { setDt(e.target.value); if (!e.target.value) setTm(''); }} aria-label="Fecha"
+              className="flex-1 min-w-0 rounded-xl bg-raised border border-line px-3 py-2 text-sm focus:outline-none focus:border-red-500" />
+            <input type="time" value={tm} onChange={(e) => setTm(e.target.value)} disabled={!dt} aria-label="Hora (opcional)"
+              className="w-28 rounded-xl bg-raised border border-line px-3 py-2 text-sm focus:outline-none focus:border-red-500 disabled:opacity-40" />
           </div>
-          {when === 'time' && (
-            <input type="datetime-local" value={dt} onChange={(e) => setDt(e.target.value)} className="mt-2 w-full rounded-xl bg-raised border border-line px-3 py-2 text-sm fade-up" />
+          {dt && (
+            <button type="button" onClick={() => { setDt(''); setTm(''); }} className="mt-1.5 text-xs text-muted hover:text-ink">Quitar fecha</button>
           )}
         </div>
         <div>

@@ -1,8 +1,8 @@
 import { useState } from 'react';
-import { Check, Moon, Repeat } from 'lucide-react';
+import { Check, History, Moon, Repeat } from 'lucide-react';
 import { useStore } from '../store/StoreProvider.jsx';
 import { useNow } from '../hooks/useNow.js';
-import { fmtDay, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
+import { addDays, isSameDay, localDateStamp, startOfDay, fmtLongDay } from '../lib/dates.js';
 import { isDone, isDue } from '../lib/habits.js';
 import { tasksOnDay } from '../lib/selectors.js';
 import DayCloseModal from '../components/DayCloseModal.jsx';
@@ -14,6 +14,7 @@ export default function CierrePage() {
   const { tasks, habits, habitLog, moodLog } = useStore();
   const now = useNow(60000);
   const [open, setOpen] = useState(false);
+  const [initialDay, setInitialDay] = useState(null); // 'YYYY-MM-DD' para abrir el cierre de otro día
   const day = startOfDay(now);
   const stamp = localDateStamp(now);
 
@@ -23,6 +24,9 @@ export default function CierrePage() {
   const due = habits.filter((h) => isDue(h, now));
   const habitsDone = due.filter((h) => isDone(habitLog, h.id, stamp)).length;
   const review = moodLog.find((r) => r.date === stamp);
+  const yStamp = localDateStamp(addDays(day, -1));
+  const yReview = moodLog.find((r) => r.date === yStamp);
+  const openDay = (d) => { setInitialDay(d); setOpen(true); };
 
   const stats = [
     { l: 'Tareas hechas hoy', v: doneToday, I: Check },
@@ -37,12 +41,21 @@ export default function CierrePage() {
           <h1 className="text-xl font-semibold">Cierre del día</h1>
           <p className="text-sm text-red-500">{fmtLongDay(now)}</p>
         </div>
-        <button
-          onClick={() => setOpen(true)}
-          className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
-        >
-          <Moon size={16} /> {review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy'}
-        </button>
+        <div className="flex flex-wrap justify-end gap-2">
+          <button
+            onClick={() => openDay(yStamp)}
+            className="inline-flex items-center gap-2 rounded-xl border border-line bg-raised text-muted hover:text-ink font-medium px-3 py-2 transition-colors"
+            title="Cerrar ayer o cualquier otro día (en la ventana puedes cambiar la fecha)"
+          >
+            <History size={16} /> {yReview ? 'Otro día' : 'Cerrar ayer'}
+          </button>
+          <button
+            onClick={() => openDay(null)}
+            className="inline-flex items-center gap-2 rounded-xl bg-red-600 text-black font-medium px-4 py-2 hover:bg-red-500 transition-colors"
+          >
+            <Moon size={16} /> {review ? 'Revisar el cierre de hoy' : 'Hacer el cierre de hoy'}
+          </button>
+        </div>
       </div>
 
       <div className="grid grid-cols-3 gap-3">
@@ -72,7 +85,7 @@ export default function CierrePage() {
       </Card>
 
       <MoodCard />
-      <DayCloseModal open={open} onClose={() => setOpen(false)} />
+      <DayCloseModal open={open} onClose={() => setOpen(false)} initialDay={initialDay} />
     </div>
   );
 }
